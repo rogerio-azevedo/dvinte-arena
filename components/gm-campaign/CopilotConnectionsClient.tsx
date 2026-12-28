@@ -157,9 +157,32 @@ interface PendingGrimoireQuoteView {
   campaignId: string | null;
   actorRole: "owner" | "gm";
   status: string;
+  requiresGmTimeApproval?: boolean;
+  sessionId?: string | null;
+  sheetApproved?: boolean;
+  gmTimeApproved?: boolean;
   summary: {
     operations?: Array<{ labelPt?: string }>;
     totalCostCp?: number;
+  };
+  approvalUrl: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+interface PendingGmTimeGrimoireQuoteView {
+  quoteId: string;
+  clientName: string;
+  characterId: string;
+  characterName: string;
+  campaignId: string | null;
+  campaignTitle: string;
+  status: string;
+  sessionId: string | null;
+  sheetApproved: boolean;
+  gmTimeApproved: boolean;
+  summary: {
+    operations?: Array<{ labelPt?: string }>;
   };
   approvalUrl: string;
   expiresAt: string;
@@ -178,6 +201,7 @@ interface ConnectionsResponse {
   heroGrimoirePermissions?: HeroGrimoirePermissionView[];
   pendingShopQuotes?: PendingShopQuoteView[];
   pendingGrimoireQuotes?: PendingGrimoireQuoteView[];
+  pendingGmTimeGrimoireQuotes?: PendingGmTimeGrimoireQuoteView[];
   availableScopes: GmCopilotScopeDescriptor[];
 }
 
@@ -524,6 +548,7 @@ export function CopilotConnectionsClient() {
   const heroGrimoirePermissions = data?.heroGrimoirePermissions ?? [];
   const pendingShopQuotes = data?.pendingShopQuotes ?? [];
   const pendingGrimoireQuotes = data?.pendingGrimoireQuotes ?? [];
+  const pendingGmTimeGrimoireQuotes = data?.pendingGmTimeGrimoireQuotes ?? [];
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
@@ -608,6 +633,47 @@ export function CopilotConnectionsClient() {
         </section>
       )}
 
+      {/* Autorizações de relógio (+15 min Anyspell na Mesa) aguardando o Mestre */}
+      {pendingGmTimeGrimoireQuotes.length > 0 && (
+        <section className="rounded-2xl border border-amber-600/70 bg-amber-950/35 p-5 space-y-3">
+          <h2 className="text-base font-semibold text-amber-200">
+            Autorizações de Mestre (+15 min · Anyspell na Mesa) ({pendingGmTimeGrimoireQuotes.length})
+          </h2>
+          <p className="text-xs text-amber-100/80">
+            Jogadores solicitaram preparo Anyspell em sessão aberta da Mesa. Como Mestre ativo,
+            revise o impacto no relógio compartilhado (+15 min / +900s) antes de autorizar.
+          </p>
+          <div className="divide-y divide-[#3a2a1c] rounded-xl border border-[#3a2a1c] bg-[#140f0c]">
+            {pendingGmTimeGrimoireQuotes.map((q) => (
+              <div
+                key={q.quoteId}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-[#f3e6d0]">
+                    {q.characterName}{" "}
+                    <span className="font-normal text-[#b9a48a]">
+                      (Campanha {q.campaignTitle} · {q.clientName})
+                    </span>
+                  </p>
+                  <p className="text-[#b9a48a]">
+                    Ficha: {q.sheetApproved ? "Aprovada" : "Pendente"} · Relógio +15 min:{" "}
+                    {q.gmTimeApproved ? "Autorizado" : "Aguardando Mestre"} · Expira:{" "}
+                    {formatDateTime(q.expiresAt)}
+                  </p>
+                </div>
+                <Link
+                  href={q.approvalUrl}
+                  className="rounded-lg bg-[#c45c26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d9692f]"
+                >
+                  Revisar e autorizar +15 min →
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Propostas de grimório aguardando confirmação */}
       {pendingGrimoireQuotes.length > 0 && (
         <section className="rounded-2xl border border-indigo-700/60 bg-indigo-950/30 p-5 space-y-3">
@@ -629,8 +695,10 @@ export function CopilotConnectionsClient() {
                     </span>
                   </p>
                   <p className="text-[#b9a48a]">
-                    Operações: {q.summary.operations?.length ?? 0} · Expira:{" "}
-                    {formatDateTime(q.expiresAt)}
+                    {q.requiresGmTimeApproval
+                      ? `Anyspell na Mesa (+15 min) · Ficha: ${q.sheetApproved ? "Aprovada" : "Pendente"} · Mestre: ${q.gmTimeApproved ? "Autorizado" : "Pendente"}`
+                      : `Operações: ${q.summary.operations?.length ?? 0}`}{" "}
+                    · Expira: {formatDateTime(q.expiresAt)}
                   </p>
                 </div>
                 <Link

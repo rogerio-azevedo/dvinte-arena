@@ -138,6 +138,8 @@ export const gmHero = pgTable(
     }),
     supersededByHeroId: text("superseded_by_hero_id"),
     preservedRosterId: text("preserved_roster_id"),
+    /** Experimental B2b guard pointer. App has no acquisition ingress yet. */
+    wizardDowntimeHoldId: text("wizard_downtime_hold_id"),
     createdAt: time("created_at").defaultNow().notNull(),
     updatedAt: time("updated_at").defaultNow().notNull(),
   },

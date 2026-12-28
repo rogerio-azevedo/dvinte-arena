@@ -246,6 +246,41 @@
       "when": 1798397812436,
       "tag": "0034_gm_peer_delegation",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798397813436,
+      "tag": "0035_mcp_grimoire_anyspell_mesa",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798397814436,
+      "tag": "0036_gm_wizard_downtime",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798397815436,
+      "tag": "0037_gm_wizard_spellbook",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798397816436,
+      "tag": "0038_gm_wizard_resource_hold_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798397817436,
+      "tag": "0039_gm_wizard_inscription",
+      "breakpoints": true
     }
   ]
 }

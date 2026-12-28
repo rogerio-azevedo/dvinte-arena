@@ -45,6 +45,38 @@ interface GrimoireCircleDiffSummary {
   spellbookAfter: string[];
 }
 
+interface SessionAnyspellPartyImpact {
+  elapsedSeconds: number;
+  elapsedMinutes: number;
+  clockBeforeSeconds: number;
+  clockAfterSeconds: number;
+  activePartyHeroCount: number;
+  otherHeroesCount: number;
+  casterExpiringEffectLabels: string[];
+  casterTransformationExpires: boolean;
+  otherHeroesAffectedCount: number;
+  otherHeroesExpiringEffectsTotal: number;
+  otherHeroesExpiringTransformationsTotal: number;
+}
+
+interface SessionAnyspellContextView {
+  sessionId: string;
+  sessionTitle?: string;
+  sessionRevision: number;
+  clockBeforeSeconds: number;
+  clockAfterSeconds: number;
+  partyImpact?: SessionAnyspellPartyImpact;
+}
+
+type ResolveAction =
+  | "approve"
+  | "approve_and_execute"
+  | "approve_gm_time"
+  | "approve_gm_time_and_execute"
+  | "approve_dual"
+  | "approve_dual_and_execute"
+  | "reject";
+
 interface GrimoireQuoteDetailResponse {
   quoteId: string;
   clientId: string;
@@ -55,6 +87,20 @@ interface GrimoireQuoteDetailResponse {
   campaignId: string | null;
   campaignTitle: string | null;
   actorRole: "owner" | "gm";
+  viewerRole?: "principal_owner" | "principal_gm_dual" | "campaign_gm_time_approver";
+  requiresGmTimeApproval?: boolean;
+  sessionId?: string | null;
+  expectedSessionRevision?: number | null;
+  expectedClockSeconds?: number | null;
+  sessionContext?: SessionAnyspellContextView | null;
+  sheetApproved?: boolean;
+  gmTimeApproved?: boolean;
+  gmTimeApprovedAt?: string | null;
+  gmTimeApprovedByMe?: boolean;
+  canApproveSheet?: boolean;
+  canApproveGmTime?: boolean;
+  canDualApprove?: boolean;
+  canExecuteOnThisApproval?: boolean;
   expectedRevision: number;
   expectedGrimoireRevision: number;
   previewHash: string;
@@ -89,6 +135,10 @@ interface GrimoireQuoteDetailResponse {
       sourceLabel: string;
       arcaneSpellFailurePercent: number;
       runtimeExecutable: boolean;
+      requiresGmTimeApproval?: boolean;
+      clockBeforeSeconds?: number;
+      clockAfterSeconds?: number;
+      partyImpact?: SessionAnyspellPartyImpact;
     }>;
     consumedResources?: Array<{
       spellNamePt: string;
@@ -108,6 +158,7 @@ interface GrimoireQuoteDetailResponse {
     ambiguities?: Array<{ code: string; messagePt: string }>;
     warnings: string[];
     isolationNote?: string;
+    sessionAnyspellContext?: SessionAnyspellContextView;
   };
   approvedAt: string | null;
   rejectedAt: string | null;
@@ -115,6 +166,12 @@ interface GrimoireQuoteDetailResponse {
   executionReceipt: Record<string, unknown> | null;
   expiresAt: string;
   createdAt: string;
+}
+
+function formatClockMinutesPt(seconds: number | null | undefined): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) return "0 min";
+  const mins = Math.round((seconds / 60) * 100) / 100;
+  return `${mins.toLocaleString("pt-BR")} min`;
 }
 
 function formatCpPt(cp: number): string {
@@ -205,9 +262,9 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busyAction, setBusyAction] = useState<
-    "approve" | "approve_and_execute" | "reject" | null
-  >(null);
+  const [busyAction, setBusyAction] = useState<ResolveAction | null>(null);
+  const [confirmSheetApproval, setConfirmSheetApproval] = useState(false);
+  const [confirmGmTimeApproval, setConfirmGmTimeApproval] = useState(false);
 
   async function reloadQuote() {
     try {
@@ -251,30 +308,53 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
     };
   }, [quoteId]);
 
-  async function submitAction(action: "approve" | "approve_and_execute" | "reject") {
+  async function submitAction(action: ResolveAction) {
     if (busyAction) return;
     setBusyAction(action);
     setError(null);
     setNotice(null);
     try {
+      const isDual = action === "approve_dual" || action === "approve_dual_and_execute";
       const res = await gmFetch<{
         ok: true;
         status: string;
+        sheetApproved?: boolean;
+        gmTimeApproved?: boolean;
         receipt?: Record<string, unknown>;
       }>(`/api/mesa/conexoes-ia/grimorio/${encodeURIComponent(quoteId)}`, {
         method: "POST",
-        json: { action },
+        json: isDual
+          ? {
+              action,
+              confirmSheetApproval,
+              confirmGmTimeApproval,
+            }
+          : { action },
       });
       if (res.status === "executed") {
         setNotice(
-          "Seleção de grimório aprovada e aplicada atomicamente no servidor! Você já pode voltar ao assistente ou à ficha.",
+          quote?.requiresGmTimeApproval
+            ? "Ritual Anyspell na Mesa aplicado atomicamente (+15 min / +900s no relógio compartilhado do grupo)!"
+            : "Seleção de grimório aprovada e aplicada atomicamente no servidor! Você já pode voltar ao assistente ou à ficha.",
         );
       } else if (res.status === "approved") {
         setNotice(
-          "Seleção aprovada! Agora informe ao assistente MCP para concluir execute_character_grimoire_changes.",
+          quote?.requiresGmTimeApproval
+            ? "Dupla aprovação concluída (ficha + relógio do Mestre)! O assistente MCP já pode concluir execute_character_grimoire_changes."
+            : "Seleção aprovada! Agora informe ao assistente MCP para concluir execute_character_grimoire_changes.",
         );
+      } else if (res.status === "pending_approval") {
+        if (action === "approve_gm_time") {
+          setNotice(
+            "Autorização de +15 min (+900s) do Mestre registrada! Ainda falta a aprovação humana da ficha pelo jogador.",
+          );
+        } else {
+          setNotice(
+            "Alteração na ficha aprovada! Agora aguarde o Mestre ativo da campanha autorizar o avanço de +15 min (+900s) no relógio compartilhado da Mesa.",
+          );
+        }
       } else {
-        setNotice("Proposta recusada. Nenhuma alteração foi feita no grimório.");
+        setNotice("Proposta recusada. Nenhuma alteração foi feita no grimório nem no relógio.");
       }
       await reloadQuote();
     } catch (err) {
@@ -311,13 +391,34 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
   }
 
   const s = quote.summary;
-  const statusInfo = STATUS_BANNER[quote.status];
-  const canConfirm =
+  const isMesaAnyspell = Boolean(quote.requiresGmTimeApproval);
+  const sessionCtx = quote.sessionContext ?? s.sessionAnyspellContext ?? null;
+  const partyImpact = sessionCtx?.partyImpact ?? s.anyspellDiffs?.[0]?.partyImpact ?? null;
+  const sheetApproved = Boolean(quote.sheetApproved ?? quote.approvedAt);
+  const gmTimeApproved = Boolean(quote.gmTimeApproved ?? !isMesaAnyspell);
+  const viewerRole = quote.viewerRole ?? "principal_owner";
+
+  const statusInfo =
+    isMesaAnyspell && quote.status === "pending_approval"
+      ? {
+          label:
+            sheetApproved && !gmTimeApproved
+              ? "Ficha aprovada — aguardando Mestre (+15 min)"
+              : !sheetApproved && gmTimeApproved
+                ? "Mestre autorizou +15 min — aguardando dono da ficha"
+                : "Aguardando dupla aprovação (Ficha + Mestre)",
+          className: "border-[#d4a054]/60 bg-[#261a0f] text-[#f0c36a]",
+        }
+      : STATUS_BANNER[quote.status];
+
+  const canConfirmStandard =
+    !isMesaAnyspell &&
     (quote.status === "pending_approval" || quote.status === "approved") &&
     !quote.liveStaleReason &&
     quote.activeState?.canModifyNow !== false;
   const canReject =
     quote.status === "pending_approval" || quote.status === "approved";
+  const dualCheckboxesReady = confirmSheetApproval && confirmGmTimeApproval;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6 sm:py-10">
@@ -330,7 +431,9 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-semibold text-[#f3e6d0] sm:text-2xl">
-            Confirmar Alterações de Grimório
+            {isMesaAnyspell
+              ? "Confirmar Ritual Anyspell na Mesa (+15 min)"
+              : "Confirmar Alterações de Grimório"}
           </h1>
           <span
             className={`rounded-full border px-3 py-1 text-xs font-medium ${statusInfo.className}`}
@@ -339,9 +442,9 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
           </span>
         </div>
         <p className="text-xs text-[#b9a48a] sm:text-sm">
-          Revise a lista exata de magias, círculos, espaços, custos/tempo e suporte. Uma única
-          confirmação autoriza o lote inteiro de forma atômica (tudo ou nada, sem descanso e sem
-          edição parcial).
+          {isMesaAnyspell
+            ? "Este ritual prepara uma magia arcana no espaço de domínio Anyspell na sessão ativa da Mesa e avança o relógio compartilhado do grupo em +15 minutos (+900s). Exige aprovação humana da ficha e autorização explícita do Mestre ativo."
+            : "Revise a lista exata de magias, círculos, espaços, custos/tempo e suporte. Uma única confirmação autoriza o lote inteiro de forma atômica (tudo ou nada, sem descanso e sem edição parcial)."}
         </p>
       </div>
 
@@ -361,7 +464,7 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
           uma nova prévia.
         </div>
       )}
-      {quote.activeState && !quote.activeState.canModifyNow && (
+      {!isMesaAnyspell && quote.activeState && !quote.activeState.canModifyNow && (
         <div className="rounded-xl border border-amber-700/60 bg-amber-950/40 px-4 py-3 text-sm text-amber-200">
           <strong>Checkpoint seguro necessário:</strong> {quote.activeState.blockedReason}
         </div>
@@ -371,16 +474,123 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
           <p className="font-semibold text-emerald-200">
             Recibo de aplicação atômica
           </p>
-          <p className="font-mono text-[11px] text-emerald-100/90">
-            Revisão da ficha: {String(quote.executionReceipt.previousRevision ?? quote.expectedRevision)}{" "}
-            → {String(quote.executionReceipt.newRevision ?? "?")}
-            {" · "}
-            Grimório: {String(quote.executionReceipt.grimoireRevisionBefore ?? quote.expectedGrimoireRevision)}{" "}
-            → {String(quote.executionReceipt.grimoireRevisionAfter ?? "?")}
-          </p>
+          {quote.executionReceipt.executionMode === "mesa_anyspell" ? (
+            <>
+              <p className="font-mono text-[11px] text-emerald-100/90">
+                Sessão rev:{" "}
+                {String(
+                  quote.executionReceipt.previousSessionRevision ??
+                    quote.expectedSessionRevision ??
+                    "?",
+                )}{" "}
+                → {String(quote.executionReceipt.newSessionRevision ?? "?")}
+                {" · "}
+                Relógio:{" "}
+                {formatClockMinutesPt(
+                  Number(quote.executionReceipt.previousClockSeconds ?? 0),
+                )}{" "}
+                →{" "}
+                {formatClockMinutesPt(
+                  Number(quote.executionReceipt.nextClockSeconds ?? 900),
+                )}{" "}
+                (+15 min / +900s)
+              </p>
+              <p className="text-[11px] text-emerald-100/90">
+                Heróis atualizados na passagem de tempo:{" "}
+                {String(quote.executionReceipt.affectedHeroCount ?? 1)} · Build permanente
+                preservado na revisão {String(quote.executionReceipt.previousRevision ?? quote.expectedRevision)}.
+              </p>
+            </>
+          ) : (
+            <p className="font-mono text-[11px] text-emerald-100/90">
+              Revisão da ficha: {String(quote.executionReceipt.previousRevision ?? quote.expectedRevision)}{" "}
+              → {String(quote.executionReceipt.newRevision ?? "?")}
+              {" · "}
+              Grimório: {String(quote.executionReceipt.grimoireRevisionBefore ?? quote.expectedGrimoireRevision)}{" "}
+              → {String(quote.executionReceipt.grimoireRevisionAfter ?? "?")}
+            </p>
+          )}
           <p className="text-[11px] text-emerald-200/80">
             Aplicado em {formatDateTime(quote.executedAt)}
           </p>
+        </section>
+      )}
+
+      {/* Bloco dedicado A2: Dupla aprovação + impacto compartilhado de +15 min na Mesa */}
+      {isMesaAnyspell && (
+        <section className="rounded-2xl border border-amber-700/60 bg-[#23180f] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-[#f0c36a]">
+              Relógio Compartilhado da Mesa (+15 min / +900s) &amp; Dupla Aprovação
+            </h2>
+            {sessionCtx && (
+              <span className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-0.5 font-mono text-[11px] text-[#cbb89e]">
+                Sessão rev {sessionCtx.sessionRevision}
+              </span>
+            )}
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs space-y-1">
+              <p className="text-[10px] uppercase tracking-wider text-[#b9a48a]">
+                1. Aprovação da ficha ({quote.characterName})
+              </p>
+              <p className={sheetApproved ? "font-semibold text-emerald-300" : "font-semibold text-amber-200"}>
+                {sheetApproved
+                  ? `Aprovada em ${formatDateTime(quote.approvedAt)}`
+                  : "Pendente de confirmação"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs space-y-1">
+              <p className="text-[10px] uppercase tracking-wider text-[#b9a48a]">
+                2. Autorização do Mestre (+15 min no relógio)
+              </p>
+              <p className={gmTimeApproved ? "font-semibold text-emerald-300" : "font-semibold text-amber-200"}>
+                {gmTimeApproved
+                  ? `Autorizada em ${formatDateTime(quote.gmTimeApprovedAt ?? null)}`
+                  : "Pendente de autorização do Mestre ativo"}
+              </p>
+            </div>
+          </div>
+
+          {sessionCtx && (
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs space-y-1.5">
+              <p className="font-semibold text-[#f3e6d0]">
+                Sessão: {sessionCtx.sessionTitle ?? sessionCtx.sessionId}
+              </p>
+              <p className="text-[#cbb89e]">
+                Relógio de exploração:{" "}
+                <strong className="text-[#f0c36a]">
+                  {formatClockMinutesPt(sessionCtx.clockBeforeSeconds)} →{" "}
+                  {formatClockMinutesPt(sessionCtx.clockAfterSeconds)} (+15 min / +900s)
+                </strong>
+              </p>
+              {partyImpact && (
+                <div className="space-y-1 pt-1 text-[11px] text-[#b9a48a]">
+                  <p>
+                    <strong className="text-[#f3e6d0]">Conjurador ({quote.characterName}):</strong>{" "}
+                    {partyImpact.casterExpiringEffectLabels.length > 0
+                      ? `efeito(s) que expiram nestes 15 min: ${partyImpact.casterExpiringEffectLabels.join(", ")}`
+                      : "nenhum efeito ativo expira nestes 15 min."}
+                    {partyImpact.casterTransformationExpires
+                      ? " Transformação ativa expira neste intervalo."
+                      : ""}
+                  </p>
+                  <p>
+                    <strong className="text-[#f3e6d0]">Demais heróis ativos ({partyImpact.otherHeroesCount}):</strong>{" "}
+                    {partyImpact.otherHeroesExpiringEffectsTotal > 0 ||
+                    partyImpact.otherHeroesExpiringTransformationsTotal > 0
+                      ? `${partyImpact.otherHeroesExpiringEffectsTotal} efeito(s) e ${partyImpact.otherHeroesExpiringTransformationsTotal} transformação(ões) expiram no grupo (contagem agregada, sem expor detalhes privados de terceiros).`
+                      : "nenhum efeito ou transformação de outros heróis expira nestes 15 min (contagem agregada)."}
+                  </p>
+                </div>
+              )}
+              <p className="pt-1 text-[11px] text-[#8f7c66]">
+                Garantia: a fonte escrita não é consumida, a magia arcana não é aprendida permanentemente,
+                nenhum espaço gasto é recuperado e nenhum descanso é concedido.
+              </p>
+            </div>
+          )}
         </section>
       )}
 
@@ -399,7 +609,11 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
               : `Campanha · ${quote.campaignTitle ?? quote.campaignId}`}
           </span>
           <span className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-0.5 text-[11px] text-[#cbb89e]">
-            {quote.actorRole === "owner" ? "Sua própria ficha" : "Ação como Mestre autorizado"}
+            {viewerRole === "campaign_gm_time_approver"
+              ? "Solicitação do jogador · Revisão do Mestre (+15 min)"
+              : quote.actorRole === "owner"
+                ? "Sua própria ficha"
+                : "Ação como Mestre autorizado"}
           </span>
         </div>
 
@@ -639,7 +853,57 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
         </section>
       )}
 
-      {/* Ações de confirmação em 1 clique */}
+      {/* Confirmação explícita dupla para Mestre autorizado da ficha (ambos checkboxes desmarcados por padrão) */}
+      {isMesaAnyspell && quote.canDualApprove && (
+        <section className="rounded-2xl border border-[#d4a054]/60 bg-[#1f160e] p-4 space-y-3 text-xs text-[#f3e6d0]">
+          <p className="font-semibold text-[#f0c36a]">
+            Confirmação dupla explícita (Mestre autorizado para a ficha)
+          </p>
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={confirmSheetApproval}
+              onChange={(e) => setConfirmSheetApproval(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#c45c26]"
+            />
+            <span>
+              <strong>1. Ficha do herói:</strong> confirmo preparar a magia arcana via Anyspell na
+              ficha de <strong>{quote.characterName}</strong> conforme a autorização ativa.
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={confirmGmTimeApproval}
+              onChange={(e) => setConfirmGmTimeApproval(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[#c45c26]"
+            />
+            <span>
+              <strong>2. Relógio compartilhado da Mesa:</strong> como Mestre ativo, autorizo avançar
+              o relógio de exploração da sessão em <strong>+15 minutos (+900s)</strong> e aplicar a
+              passagem de tempo sobre todos os heróis ativos do grupo.
+            </span>
+          </label>
+        </section>
+      )}
+
+      {/* Aviso de espera quando 1 de 2 aprovações já foi dada por este usuário */}
+      {isMesaAnyspell &&
+        quote.status === "pending_approval" &&
+        !quote.liveStaleReason &&
+        !quote.canApproveSheet &&
+        !quote.canApproveGmTime &&
+        !quote.canDualApprove && (
+          <section className="rounded-xl border border-sky-700/60 bg-sky-950/30 p-3.5 text-xs text-sky-100">
+            {viewerRole === "principal_owner" && sheetApproved && !gmTimeApproved
+              ? "Sua aprovação da ficha já foi registrada. Aguarde o Mestre ativo da campanha abrir este link (ou /mesa/conexoes-ia) para autorizar o avanço de +15 min (+900s) no relógio da Mesa."
+              : viewerRole === "campaign_gm_time_approver" && gmTimeApproved && !sheetApproved
+                ? "Sua autorização de +15 min (+900s) como Mestre já foi registrada. Aguarde o jogador dono aprovar a alteração na ficha."
+                : "Aguardando a conclusão da dupla aprovação."}
+          </section>
+        )}
+
+      {/* Ações de confirmação */}
       <section className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
         {canReject && (
           <button
@@ -651,7 +915,9 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
             {busyAction === "reject" ? "Recusando..." : "Recusar proposta"}
           </button>
         )}
-        {canConfirm && quote.status === "pending_approval" && (
+
+        {/* Fluxo P1 padrão */}
+        {canConfirmStandard && quote.status === "pending_approval" && (
           <button
             type="button"
             disabled={busyAction !== null}
@@ -663,7 +929,7 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
               : "Aprovar para o assistente executar"}
           </button>
         )}
-        {canConfirm && (
+        {canConfirmStandard && (
           <button
             type="button"
             disabled={busyAction !== null}
@@ -674,6 +940,92 @@ export function GrimoireQuoteApprovalClient({ quoteId }: { quoteId: string }) {
               ? "Aplicando grimório..."
               : "Aprovar e aplicar grimório agora"}
           </button>
+        )}
+
+        {/* Fluxo A2: Dono da ficha (não-GM) */}
+        {isMesaAnyspell && quote.canApproveSheet && (
+          <>
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void submitAction("approve")}
+              className="w-full rounded-xl border border-[#d4a054]/60 bg-[#241a10] px-4 py-3 text-sm font-medium text-[#f0c36a] hover:bg-[#332415] disabled:opacity-40 sm:w-auto"
+            >
+              {busyAction === "approve"
+                ? "Aprovando ficha..."
+                : gmTimeApproved
+                  ? "Aprovar ficha (aguardar assistente)"
+                  : "Aprovar ficha (aguardar Mestre +15 min)"}
+            </button>
+            {quote.canExecuteOnThisApproval && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void submitAction("approve_and_execute")}
+                className="w-full rounded-xl bg-[#c45c26] px-5 py-3 text-sm font-semibold text-white shadow hover:bg-[#d9692f] disabled:opacity-40 sm:w-auto"
+              >
+                {busyAction === "approve_and_execute"
+                  ? "Aplicando Anyspell (+15 min)..."
+                  : "Aprovar ficha e aplicar +15 min agora"}
+              </button>
+            )}
+          </>
+        )}
+
+        {/* Fluxo A2: Mestre ativo aprovando +15 min em solicitação do jogador */}
+        {isMesaAnyspell && quote.canApproveGmTime && (
+          <>
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => void submitAction("approve_gm_time")}
+              className="w-full rounded-xl border border-[#d4a054]/60 bg-[#241a10] px-4 py-3 text-sm font-medium text-[#f0c36a] hover:bg-[#332415] disabled:opacity-40 sm:w-auto"
+            >
+              {busyAction === "approve_gm_time"
+                ? "Autorizando +15 min..."
+                : sheetApproved
+                  ? "Autorizar +15 min (aguardar assistente)"
+                  : "Autorizar +15 min no relógio (aguardar jogador)"}
+            </button>
+            {quote.canExecuteOnThisApproval && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void submitAction("approve_gm_time_and_execute")}
+                className="w-full rounded-xl bg-[#c45c26] px-5 py-3 text-sm font-semibold text-white shadow hover:bg-[#d9692f] disabled:opacity-40 sm:w-auto"
+              >
+                {busyAction === "approve_gm_time_and_execute"
+                  ? "Aplicando Anyspell (+15 min)..."
+                  : "Autorizar +15 min e aplicar agora"}
+              </button>
+            )}
+          </>
+        )}
+
+        {/* Fluxo A2: Mestre autorizado para a ficha com 2 checkboxes obrigatórios */}
+        {isMesaAnyspell && quote.canDualApprove && (
+          <>
+            <button
+              type="button"
+              disabled={busyAction !== null || !dualCheckboxesReady}
+              onClick={() => void submitAction("approve_dual")}
+              className="w-full rounded-xl border border-[#d4a054]/60 bg-[#241a10] px-4 py-3 text-sm font-medium text-[#f0c36a] hover:bg-[#332415] disabled:opacity-40 sm:w-auto"
+            >
+              {busyAction === "approve_dual"
+                ? "Confirmando ambos..."
+                : "Confirmar ambos (aguardar assistente)"}
+            </button>
+            <button
+              type="button"
+              disabled={busyAction !== null || !dualCheckboxesReady}
+              onClick={() => void submitAction("approve_dual_and_execute")}
+              className="w-full rounded-xl bg-[#c45c26] px-5 py-3 text-sm font-semibold text-white shadow hover:bg-[#d9692f] disabled:opacity-40 sm:w-auto"
+            >
+              {busyAction === "approve_dual_and_execute"
+                ? "Aplicando Anyspell (+15 min)..."
+                : "Confirmar ambos e aplicar +15 min agora"}
+            </button>
+          </>
         )}
       </section>
 

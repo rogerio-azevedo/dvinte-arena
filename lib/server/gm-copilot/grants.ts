@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { JWTPayload } from "jose";
 import { db } from "@/lib/db/client";
 import {
@@ -1115,6 +1115,10 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
       campaignId: mcpGrimoireQuote.campaignId,
       actorRole: mcpGrimoireQuote.actorRole,
       status: mcpGrimoireQuote.status,
+      requiresGmTimeApproval: mcpGrimoireQuote.requiresGmTimeApproval,
+      sessionId: mcpGrimoireQuote.sessionId,
+      approvedAt: mcpGrimoireQuote.approvedAt,
+      gmTimeApprovedAt: mcpGrimoireQuote.gmTimeApprovedAt,
       summaryJson: mcpGrimoireQuote.summaryJson,
       expiresAt: mcpGrimoireQuote.expiresAt,
       createdAt: mcpGrimoireQuote.createdAt,
@@ -1130,6 +1134,58 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
     .orderBy(desc(mcpGrimoireQuote.createdAt))
     .limit(20)
     .catch(() => []);
+
+  const activeGmCampaignIds = gmCampaignRows
+    .filter((c) => c.status === "active")
+    .map((c) => c.id);
+  const gmCampaignTitleById = new Map(gmCampaignRows.map((c) => [c.id, c.title]));
+
+  const pendingGmTimeGrimoireQuoteRows =
+    activeGmCampaignIds.length > 0
+      ? await db
+          .select({
+            id: mcpGrimoireQuote.id,
+            clientName: mcpGrimoireQuote.clientName,
+            characterId: mcpGrimoireQuote.characterId,
+            characterName: mcpGrimoireQuote.characterName,
+            campaignId: mcpGrimoireQuote.campaignId,
+            status: mcpGrimoireQuote.status,
+            sessionId: mcpGrimoireQuote.sessionId,
+            approvedAt: mcpGrimoireQuote.approvedAt,
+            gmTimeApprovedAt: mcpGrimoireQuote.gmTimeApprovedAt,
+            summaryJson: mcpGrimoireQuote.summaryJson,
+            expiresAt: mcpGrimoireQuote.expiresAt,
+            createdAt: mcpGrimoireQuote.createdAt,
+          })
+          .from(mcpGrimoireQuote)
+          .innerJoin(
+            gmHero,
+            and(
+              eq(gmHero.id, mcpGrimoireQuote.characterId),
+              eq(gmHero.campaignId, mcpGrimoireQuote.campaignId),
+              eq(gmHero.ownerId, mcpGrimoireQuote.targetOwnerUserId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(mcpGrimoireQuote.contextType, "gm_hero"),
+              eq(mcpGrimoireQuote.requiresGmTimeApproval, true),
+              inArray(mcpGrimoireQuote.campaignId, activeGmCampaignIds),
+              ne(mcpGrimoireQuote.userId, userId),
+              inArray(mcpGrimoireQuote.status, ["pending_approval", "approved"]),
+              gt(mcpGrimoireQuote.expiresAt, now),
+              sql`EXISTS (SELECT 1 FROM ${gmMember} AS target_member
+                WHERE target_member.campaign_id = ${mcpGrimoireQuote.campaignId}
+                  AND target_member.user_id = ${mcpGrimoireQuote.targetOwnerUserId}
+                  AND target_member.status = 'active')`,
+            ),
+          )
+          .orderBy(desc(mcpGrimoireQuote.createdAt))
+          .limit(20)
+          .catch(() => [])
+      : [];
 
   const consentRows = await db
     .select({
@@ -1423,11 +1479,31 @@ export async function listUserCopilotOverview(userId: string, email?: string | n
         campaignId: q.campaignId,
         actorRole: q.actorRole,
         status: q.status,
+        requiresGmTimeApproval: q.requiresGmTimeApproval,
+        sessionId: q.sessionId,
+        sheetApproved: Boolean(q.approvedAt),
+        gmTimeApproved: !q.requiresGmTimeApproval || Boolean(q.gmTimeApprovedAt),
         summary: q.summaryJson,
         approvalUrl: `/mesa/conexoes-ia/grimorio/${q.id}`,
         expiresAt: q.expiresAt.toISOString(),
         createdAt: q.createdAt.toISOString(),
       })),
+    pendingGmTimeGrimoireQuotes: pendingGmTimeGrimoireQuoteRows.map((q) => ({
+      quoteId: q.id,
+      clientName: q.clientName,
+      characterId: q.characterId,
+      characterName: q.characterName,
+      campaignId: q.campaignId,
+      campaignTitle: q.campaignId ? (gmCampaignTitleById.get(q.campaignId) ?? "Campanha") : "Campanha",
+      status: q.status,
+      sessionId: q.sessionId,
+      sheetApproved: Boolean(q.approvedAt),
+      gmTimeApproved: Boolean(q.gmTimeApprovedAt),
+      summary: q.summaryJson,
+      approvalUrl: `/mesa/conexoes-ia/grimorio/${q.id}`,
+      expiresAt: q.expiresAt.toISOString(),
+      createdAt: q.createdAt.toISOString(),
+    })),
   };
 }
 

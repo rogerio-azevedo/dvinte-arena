@@ -192,6 +192,7 @@ function resolveInitialSection(params: {
 
 export function CampaignHubClient({
   campaignId,
+  wizardStudiesEnabled = false,
   initialSection,
   initialView,
   initialMapId,
@@ -206,6 +207,7 @@ export function CampaignHubClient({
   initialEncounterId,
 }: {
   campaignId: string;
+  wizardStudiesEnabled?: boolean;
   initialSection?: string;
   initialView?: string;
   initialMapId?: string;
@@ -928,6 +930,14 @@ export function CampaignHubClient({
               </button>
             );
           })}
+          {wizardStudiesEnabled && detail.status !== "archived" && (
+            <Link
+              href={`/mesa/${detail.id}/grimorio-estudos`}
+              className="my-1.5 inline-flex items-center gap-1 rounded-lg border border-[#d4a054]/50 bg-[#261b13] px-3 py-1 text-xs font-semibold text-[#f0c36a] transition hover:border-[#d4a054] hover:bg-[#312217] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]/75"
+            >
+              Grimório físico · Estudos →
+            </Link>
+          )}
           {isGm && detail.status !== "archived" && (activeGroup === "table" || activeGroup === "prep") && (
             <Link
               href={`/mesa/${detail.id}/acampamento`}

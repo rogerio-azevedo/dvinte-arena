@@ -1,3 +1,5 @@
+import type { CopilotDbTx } from "./gm-copilot/grants";
+import { and, asc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { hydrateLegacyInventory } from "@/lib/data/compendium/adapters";
 import { foldSearchText, normalizeSearchTokens } from "@/lib/data/compendium/glossary";
@@ -9,7 +11,17 @@ import {
   type SupportLevel,
 } from "@/lib/data/compendium/schema";
 import { getShardByKind } from "@/lib/data/compendium/shards";
-
+import {
+  arena,
+  arenaParticipant,
+  gmEncounterRun,
+  gmHero,
+  gmMember,
+  gmPcControlLease,
+  gmSession,
+  lobby,
+  lobbyPlayer,
+} from "@/lib/db/schema";
 import { resolveLoadout } from "@/lib/data/srd";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { findDomainSpellCircle } from "@/lib/game/domain-spells";
@@ -68,6 +80,12 @@ import {
   validateSpellAlignmentRestrictions,
   validateWizardProhibitedSchool,
 } from "@/lib/server/grimoire";
+import {
+  ANYSPELL_PREPARATION_SECONDS,
+  computeSessionClockSeconds,
+  previewSessionAnyspellPartyImpact,
+  type SessionAnyspellPartyImpactPreview,
+} from "@/lib/server/gm-campaign/anyspell-session";
 import { validateSpentPreparationMutation } from "@/lib/server/gm-campaign/spent-preparations";
 import { checkMcpCharacterActiveStateTx, type McpCharacterActiveState, type GrimoireSessionStateSnapshot } from "./mcp-character-active-state";
 import { hashPayload } from "./gm-copilot/tools";
@@ -342,6 +360,50 @@ export function inspectGrimoireAmbiguities(build: CharacterBuild): GrimoireAmbig
 
 export type { GrimoireSessionStateSnapshot } from "./mcp-character-active-state";
 
+export interface MesaAnyspellSessionSnapshotForHash {
+  sessionId: string;
+  sessionRevision: number;
+  phase: string;
+  clockBeforeSeconds: number;
+  partyVitalsHash: string;
+}
+
+export type MesaAnyspellSessionEligibilityResult =
+  | {
+      eligible: true;
+      sessionId: string;
+      sessionTitle: string;
+      sessionRevision: number;
+      clockBeforeSeconds: number;
+      clockAfterSeconds: number;
+      partyImpact: SessionAnyspellPartyImpactPreview;
+      partyStateSnapshot: MesaAnyspellSessionSnapshotForHash;
+    }
+  | {
+      eligible: false;
+      code:
+        | "NO_OPEN_MESA_SESSION"
+        | "AMBIGUOUS_OPEN_SESSIONS"
+        | "SESSION_ID_MISMATCH"
+        | "SESSION_NOT_IN_EXPLORATION"
+        | "ACTIVE_ENCOUNTER_BLOCKED"
+        | "ACTIVE_ARENA_BLOCKED"
+        | "ACTIVE_LOBBY_BLOCKED"
+        | "ACTIVE_PC_CONTROL_LEASE_BLOCKED"
+        | "SESSION_REVISION_CONFLICT"
+        | "SESSION_CLOCK_DRIFT";
+      reason: string;
+      currentSessionId?: string;
+      currentSessionRevision?: number;
+      currentClockSeconds?: number;
+    };
+
+export function isSingleAnyspellMesaOperation(
+  operations: readonly GrimoireMcpOperation[],
+): boolean {
+  return operations.length === 1 && operations[0]?.action === "prepare-anyspell";
+}
+
 export function computeCharacterGrimoireStateHash(params: {
   build: CharacterBuild;
   contextType: "global" | "gm_hero";
@@ -349,9 +411,17 @@ export function computeCharacterGrimoireStateHash(params: {
   vitals: HeroVitals | null;
   sessionSnapshot: GrimoireSessionStateSnapshot | null;
   policySnapshotHash: string;
+  mesaAnyspellPartySnapshot?: MesaAnyspellSessionSnapshotForHash | null;
 }): string {
-  const { build, contextType, heroRevision, vitals, sessionSnapshot, policySnapshotHash } =
-    params;
+  const {
+    build,
+    contextType,
+    heroRevision,
+    vitals,
+    sessionSnapshot,
+    policySnapshotHash,
+    mesaAnyspellPartySnapshot,
+  } = params;
 
   const instances = build.inventoryInstances
     ? build.inventoryInstances
@@ -444,9 +514,288 @@ export function computeCharacterGrimoireStateHash(params: {
       : null,
     sessionSnapshot,
     policySnapshotHash,
+    ...(mesaAnyspellPartySnapshot ? { mesaAnyspellPartySnapshot } : {}),
   };
 
   return hashPayload(payload);
+}
+
+/**
+ * Inspeciona elegibilidade estrita (fail-closed) para executar `prepare-anyspell` via MCP
+ * em uma sessão aberta da Mesa GM (etapa A2):
+ * - Exatamente 1 sessão aberta (`closedAt IS NULL` ou `phase IN ('scene','combat','paused')`)
+ * - Sessão em exploração ativa (`phase === 'scene'`, `closedAt === null`, `pausedReason === null`, `activeRunId === null`)
+ * - Zero encontros `active`/`paused`, zero Arena persistente ativa, zero lobby `open`/`running`, zero `gm_pc_control_lease` ativa
+ * - Valida opcionalmente `requestedSessionId`, `requestedSessionRevision` e `expectedClockSeconds`
+ * - Computa `partyImpact` com privacidade (nomes só para o conjurador; outros heróis só contagens agregadas)
+ *   e `partyStateSnapshot` determinístico para detectar drift de efeitos/relógio antes do commit.
+ */
+export async function inspectMesaAnyspellSessionEligibilityTx(
+  tx: CopilotDbTx,
+  params: {
+    campaignId: string;
+    heroId: string;
+    requestedSessionId?: string;
+    requestedSessionRevision?: number;
+    expectedClockSeconds?: number;
+  },
+): Promise<MesaAnyspellSessionEligibilityResult> {
+  const now = new Date();
+  const openSessions = await tx
+    .select({
+      id: gmSession.id,
+      title: gmSession.title,
+      phase: gmSession.phase,
+      revision: gmSession.revision,
+      closedAt: gmSession.closedAt,
+      pausedReason: gmSession.pausedReason,
+      activeRunId: gmSession.activeRunId,
+      scene: gmSession.scene,
+    })
+    .from(gmSession)
+    .where(
+      and(
+        eq(gmSession.campaignId, params.campaignId),
+        or(
+          isNull(gmSession.closedAt),
+          inArray(gmSession.phase, ["scene", "combat", "paused"]),
+        ),
+      ),
+    )
+    .orderBy(asc(gmSession.id));
+
+  if (openSessions.length === 0) {
+    return {
+      eligible: false,
+      code: "NO_OPEN_MESA_SESSION",
+      reason:
+        "Anyspell via MCP na Mesa exige uma sessão aberta em exploração ativa (fora de combate e pausa) para contabilizar +15 minutos (+900s) no relógio compartilhado do grupo.",
+    };
+  }
+
+  if (openSessions.length > 1) {
+    return {
+      eligible: false,
+      code: "AMBIGUOUS_OPEN_SESSIONS",
+      reason:
+        "Há múltiplas sessões abertas simultaneamente nesta campanha; encerre sessões redundantes antes de executar Anyspell via MCP (bloqueio fail-closed contra relógio ambíguo).",
+    };
+  }
+
+  const sess = openSessions[0]!;
+  if (params.requestedSessionId && params.requestedSessionId !== sess.id) {
+    return {
+      eligible: false,
+      code: "SESSION_ID_MISMATCH",
+      reason: `sessionId informado (${params.requestedSessionId}) não corresponde à sessão aberta atual (${sess.id}).`,
+      currentSessionId: sess.id,
+      currentSessionRevision: sess.revision,
+    };
+  }
+
+  if (
+    sess.phase !== "scene" ||
+    sess.closedAt !== null ||
+    sess.pausedReason !== null ||
+    sess.activeRunId !== null
+  ) {
+    return {
+      eligible: false,
+      code: "SESSION_NOT_IN_EXPLORATION",
+      reason:
+        "A sessão atual não está em exploração ativa (está em combate, pausada ou encerrada). Anyspell exige 15 minutos em exploração ativa na Mesa.",
+      currentSessionId: sess.id,
+      currentSessionRevision: sess.revision,
+    };
+  }
+
+  const [blockingRun] = await tx
+    .select({ id: gmEncounterRun.id, status: gmEncounterRun.status })
+    .from(gmEncounterRun)
+    .where(
+      and(
+        eq(gmEncounterRun.campaignId, params.campaignId),
+        inArray(gmEncounterRun.status, ["active", "paused"]),
+      ),
+    )
+    .limit(1);
+  if (blockingRun) {
+    return {
+      eligible: false,
+      code: "ACTIVE_ENCOUNTER_BLOCKED",
+      reason:
+        "Existe um encontro de combate ativo ou pausado nesta campanha. Conclua o encontro antes de preparar Anyspell (+15 min).",
+      currentSessionId: sess.id,
+      currentSessionRevision: sess.revision,
+    };
+  }
+
+  const [blockingArena] = await tx
+    .select({ arenaId: arena.id })
+    .from(arenaParticipant)
+    .innerJoin(arena, eq(arena.id, arenaParticipant.arenaId))
+    .where(
+      and(
+        eq(arena.status, "active"),
+        ne(arena.progressionPolicy, "sandbox"),
+        eq(arenaParticipant.sourceCampaignId, params.campaignId),
+        eq(arenaParticipant.sourceGmHeroId, params.heroId),
+      ),
+    )
+    .limit(1);
+  if (blockingArena) {
+    return {
+      eligible: false,
+      code: "ACTIVE_ARENA_BLOCKED",
+      reason:
+        "Este herói possui uma Arena persistente ativa em andamento. Conclua a Arena antes de preparar Anyspell via MCP.",
+      currentSessionId: sess.id,
+      currentSessionRevision: sess.revision,
+    };
+  }
+
+  const [blockingLobby] = await tx
+    .select({ lobbyId: lobby.id })
+    .from(lobbyPlayer)
+    .innerJoin(lobby, eq(lobby.id, lobbyPlayer.lobbyId))
+    .where(
+      and(
+        eq(lobbyPlayer.gmCampaignId, params.campaignId),
+        eq(lobbyPlayer.gmHeroId, params.heroId),
+        inArray(lobby.status, ["open", "running"]),
+      ),
+    )
+    .limit(1);
+  if (blockingLobby) {
+    return {
+      eligible: false,
+      code: "ACTIVE_LOBBY_BLOCKED",
+      reason:
+        "Este herói está vinculado a um lobby ativo ou em execução. Saia do lobby antes de preparar Anyspell via MCP.",
+      currentSessionId: sess.id,
+      currentSessionRevision: sess.revision,
+    };
+  }
+
+  const [blockingLease] = await tx
+    .select({ id: gmPcControlLease.id })
+    .from(gmPcControlLease)
+    .where(
+      and(
+        eq(gmPcControlLease.campaignId, params.campaignId),
+        eq(gmPcControlLease.gmHeroId, params.heroId),
+        eq(gmPcControlLease.status, "active"),
+        isNull(gmPcControlLease.revokedAt),
+        gt(gmPcControlLease.expiresAt, now),
+      ),
+    )
+    .limit(1);
+  if (blockingLease) {
+    return {
+      eligible: false,
+      code: "ACTIVE_PC_CONTROL_LEASE_BLOCKED",
+      reason:
+        "Este herói possui delegação ativa de controle de combate (lease). Encerre ou revogue a lease antes de executar Anyspell via MCP.",
+      currentSessionId: sess.id,
+      currentSessionRevision: sess.revision,
+    };
+  }
+
+  const clockBeforeSeconds = computeSessionClockSeconds(sess.scene?.explorationClock);
+
+  if (
+    params.requestedSessionRevision !== undefined &&
+    sess.revision !== params.requestedSessionRevision
+  ) {
+    return {
+      eligible: false,
+      code: "SESSION_REVISION_CONFLICT",
+      reason: `Revisão da sessão desatualizada: sessão está na revisão ${sess.revision}, mas foi informado expectedSessionRevision=${params.requestedSessionRevision}.`,
+      currentSessionId: sess.id,
+      currentSessionRevision: sess.revision,
+      currentClockSeconds: clockBeforeSeconds,
+    };
+  }
+
+  if (
+    params.expectedClockSeconds !== undefined &&
+    clockBeforeSeconds !== params.expectedClockSeconds
+  ) {
+    return {
+      eligible: false,
+      code: "SESSION_CLOCK_DRIFT",
+      reason: `O relógio da sessão avançou (${clockBeforeSeconds}s atual vs ${params.expectedClockSeconds}s esperado). Gere uma nova prévia.`,
+      currentSessionId: sess.id,
+      currentSessionRevision: sess.revision,
+      currentClockSeconds: clockBeforeSeconds,
+    };
+  }
+
+  const activeHeroes = await tx
+    .select({
+      id: gmHero.id,
+      ownerId: gmHero.ownerId,
+      revision: gmHero.revision,
+      vitals: gmHero.vitals,
+    })
+    .from(gmHero)
+    .where(
+      and(
+        eq(gmHero.campaignId, params.campaignId),
+        eq(gmHero.status, "active"),
+        isNull(gmHero.archivedAt),
+      ),
+    )
+    .orderBy(asc(gmHero.id));
+
+  const activeMembers = await tx
+    .select({ userId: gmMember.userId })
+    .from(gmMember)
+    .where(
+      and(
+        eq(gmMember.campaignId, params.campaignId),
+        eq(gmMember.status, "active"),
+      ),
+    );
+  const activeMemberIds = new Set(activeMembers.map((m) => m.userId));
+  const activePartyHeroes = activeHeroes.filter((h) => activeMemberIds.has(h.ownerId));
+
+  const partyImpact = previewSessionAnyspellPartyImpact({
+    clockBeforeSeconds,
+    casterHeroId: params.heroId,
+    activeHeroes: activePartyHeroes.map((h) => ({ heroId: h.id, vitals: h.vitals })),
+    elapsedSeconds: ANYSPELL_PREPARATION_SECONDS,
+  });
+
+  const partyVitalsHash = hashPayload(
+    activePartyHeroes.map((h) => ({
+      id: h.id,
+      ownerId: h.ownerId,
+      revision: h.revision,
+      spellRestEpoch: h.vitals.spellRestEpoch ?? 1,
+      spentPreparedEntryIds: [...(h.vitals.spentPreparedEntryIds ?? [])].sort(),
+      anyspellPreparations: h.vitals.anyspellPreparations ?? null,
+      activeEffects: h.vitals.activeEffects ?? [],
+      activeTransformation: h.vitals.activeTransformation ?? null,
+    })),
+  );
+
+  return {
+    eligible: true,
+    sessionId: sess.id,
+    sessionTitle: sess.title,
+    sessionRevision: sess.revision,
+    clockBeforeSeconds,
+    clockAfterSeconds: clockBeforeSeconds + ANYSPELL_PREPARATION_SECONDS,
+    partyImpact,
+    partyStateSnapshot: {
+      sessionId: sess.id,
+      sessionRevision: sess.revision,
+      phase: sess.phase,
+      clockBeforeSeconds,
+      partyVitalsHash,
+    },
+  };
 }
 
 // =========================================================================
@@ -1371,6 +1720,12 @@ export interface GrimoireAnyspellDiff {
   arcaneSpellFailurePercent: number;
   runtimeExecutable: boolean;
   executableViaMcp: boolean;
+  requiresGmTimeApproval?: boolean;
+  sessionId?: string;
+  sessionRevision?: number;
+  clockBeforeSeconds?: number;
+  clockAfterSeconds?: number;
+  partyImpact?: SessionAnyspellPartyImpactPreview;
   dedicatedSessionFlowGuidancePt?: string;
 }
 
@@ -1526,6 +1881,19 @@ export function simulateCharacterGrimoireChanges(
     contextType: "global" | "gm_hero";
     vitals?: HeroVitals | null;
     nowIso?: string;
+    mesaAnyspellSession?:
+      | {
+          enabled: true;
+          sessionId: string;
+          sessionRevision: number;
+          clockBeforeSeconds: number;
+          partyImpact: SessionAnyspellPartyImpactPreview;
+        }
+      | {
+          enabled: false;
+          blockedCode?: string;
+          blockedReason?: string;
+        };
   },
 ): GrimoireSimulationResult {
   const grimoireRevisionBefore = initialBuild.grimoire?.revision ?? 0;
@@ -1542,6 +1910,40 @@ export function simulateCharacterGrimoireChanges(
   const estimatedTimeNotes: string[] = [];
   const totalCostCp = 0;
   let executableViaMcp = true;
+  let isMesaAnyspellOnlyExecution = false;
+
+  // Regra A2: `prepare-anyspell` NUNCA pode ser misturado com prepare/unprepare/replace/learn/inscribe,
+  // e em `gm_hero` exige operação única isolada (1 ritual de +15 min por proposta).
+  const hasAnyspellOp = operations.some((op) => op.action === "prepare-anyspell");
+  const hasNonAnyspellOp = operations.some((op) => op.action !== "prepare-anyspell");
+  if (
+    hasAnyspellOp &&
+    (hasNonAnyspellOp || (options.contextType === "gm_hero" && operations.length > 1))
+  ) {
+    return {
+      valid: false,
+      executableViaMcp: false,
+      errors: [
+        {
+          operationIndex: null,
+          code: "ANYSPELL_MUST_BE_EXCLUSIVE",
+          message:
+            "prepare-anyspell deve ser enviado como operação única e isolada (sem misturar com preparação, remoção, substituição, aprendizado ou inscrição de outras magias).",
+        },
+      ],
+      warnings: [],
+      ambiguities,
+      operations: [],
+      circleDiffs: [],
+      anyspellDiffs: [],
+      consumedResources: [],
+      totalCostCp: 0,
+      estimatedTimeNotes: [],
+      grimoireRevisionBefore,
+      grimoireRevisionAfter: grimoireRevisionBefore,
+      finalBuild: working,
+    };
+  }
 
   const isUnidentifiedInstance = (build: CharacterBuild, sourceInstanceId?: string): boolean => {
     if (!sourceInstanceId) return false;
@@ -2414,6 +2816,7 @@ export function simulateCharacterGrimoireChanges(
           inCombat: false,
           spentPreparedEntryIds,
           existingPreparations: mergedExisting,
+          restEpoch: options.vitals?.spellRestEpoch ?? 1,
           nowIso: options.nowIso,
         },
       );
@@ -2444,22 +2847,117 @@ export function simulateCharacterGrimoireChanges(
         continue;
       }
 
-      // P2 honesto: Anyspell exige 15 minutos em relógio confiável.
-      // Tanto em campanha (gm_hero) quanto em ficha global (sem relógio de sessão),
-      // MCP permanece estritamente preview/fluxo dedicado (zero cotação executável, zero gravação).
+      // A2: Anyspell via MCP só é executável quando `contextType === "gm_hero"`, operação única isolada,
+      // feature flag habilitada e sessão Mesa em exploração ativa elegível com dupla aprovação + relógio real (+900s).
+      // Em ficha global ou sem sessão elegível, permanece estritamente preview/fluxo dedicado.
       const prep = res.preparation;
+      const spellMeta = findCompendiumEntry(prep.arcaneSpellId, "spell") as SpellEntry | null;
+      const honestSupport: SupportLevel = prep.requiresManualAdjudication
+        ? spellMeta?.support === "reference"
+          ? "reference"
+          : "manual"
+        : (spellMeta?.support ?? "manual");
       const loadoutAsf = resolveLoadout(working).arcaneSpellFailure;
       const isCampaignHero = options.contextType === "gm_hero";
-      executableViaMcp = false;
+      const mesaSession = options.mesaAnyspellSession;
+      const canExecuteOnMesa =
+        isCampaignHero &&
+        operations.length === 1 &&
+        Boolean(mesaSession && mesaSession.enabled);
 
-      const dedicatedGuidancePt = isCampaignHero
-        ? "Abra a sessão ativa na Mesa (fora de combate) e use o fluxo dedicado Anyspell na ficha para contabilizar os 15 minutos no relógio da exploração."
-        : "A ficha global não possui relógio confiável de 15 minutos; use o fluxo dedicado da Arena Local ou a sessão aberta da Mesa em campanha.";
+      if (canExecuteOnMesa && mesaSession && mesaSession.enabled) {
+        isMesaAnyspellOnlyExecution = true;
+        const clockBeforeMin = Math.round((mesaSession.clockBeforeSeconds / 60) * 100) / 100;
+        const clockAfterSeconds = mesaSession.clockBeforeSeconds + ANYSPELL_PREPARATION_SECONDS;
+        const clockAfterMin = Math.round((clockAfterSeconds / 60) * 100) / 100;
+
+        if (prep.hasSomaticComponent && loadoutAsf > 0) {
+          warnings.push(
+            `${prep.arcaneSpellNamePt} via Anyspell possui componente gestual e sofrerá ${loadoutAsf}% de Falha Arcana (ASF) na conjuração com a armadura/escudo atual.`,
+          );
+        }
+        if (prep.requiresManualAdjudication) {
+          warnings.push(
+            `${prep.arcaneSpellNamePt} preparada via Anyspell requer adjudicação manual do Mestre na conjuração (sem automação de efeito no motor).`,
+          );
+        }
+        warnings.push(
+          `Este ritual avança o relógio compartilhado da sessão da Mesa em +15 minutos (+900s: ${clockBeforeMin} min → ${clockAfterMin} min) e aplica passagem de tempo em TODOS os heróis ativos do grupo. Exige aprovação humana da ficha e autorização explícita do Mestre para o avanço do relógio.`,
+        );
+
+        estimatedTimeNotes.push(
+          `Anyspell na Mesa (${prep.domainSlotCircle}º domínio → ${prep.arcaneSpellNamePt} ${prep.arcaneCircle}º arcano): avança o relógio da sessão em +15 minutos (+900s: ${clockBeforeMin} min → ${clockAfterMin} min), sem consumir a fonte escrita (${prep.sourceLabel}), sem aprender permanentemente e sem conceder descanso.`,
+        );
+
+        anyspellDiffs.push({
+          entryId: prep.entryId,
+          domainSlotCircle: prep.domainSlotCircle,
+          anyspellSpellId: prep.anyspellSpellId,
+          arcaneSpellId: prep.arcaneSpellId,
+          arcaneSpellNamePt: prep.arcaneSpellNamePt,
+          arcaneListId: prep.arcaneListId,
+          arcaneCircle: prep.arcaneCircle,
+          casterLevel: prep.casterLevel,
+          expectedDc: res.expectedDc,
+          sourceKind: op.sourceKind,
+          sourceLabel: prep.sourceLabel,
+          ...(prep.sourceInstanceId ? { sourceInstanceId: prep.sourceInstanceId } : {}),
+          consumesSource: false,
+          preparationMinutes: 15,
+          hasSomaticComponent: prep.hasSomaticComponent,
+          arcaneSpellFailurePercent: prep.hasSomaticComponent ? loadoutAsf : 0,
+          runtimeExecutable: res.executable,
+          executableViaMcp: true,
+          requiresGmTimeApproval: true,
+          sessionId: mesaSession.sessionId,
+          sessionRevision: mesaSession.sessionRevision,
+          clockBeforeSeconds: mesaSession.clockBeforeSeconds,
+          clockAfterSeconds,
+          partyImpact: mesaSession.partyImpact,
+          dedicatedSessionFlowGuidancePt:
+            "Após aprovação da ficha e autorização explícita do Mestre para avançar o relógio da sessão em +15 min (+900s), o comando canônico da Mesa é aplicado atomicamente (sem alterar gm_hero.build nem consumir o pergaminho/grimório).",
+        });
+
+        outcomes.push({
+          index: i,
+          action: "prepare-anyspell",
+          ok: true,
+          labelPt:
+            `Preparar via ${prep.domainSlotCircle === 6 ? "Anyspell Maior" : "Anyspell"} na Mesa (+15 min · ${prep.domainSlotCircle}º domínio): ` +
+            `${prep.arcaneSpellNamePt} (${prep.arcaneCircle}º ${prep.arcaneListId}, NC ${prep.casterLevel}, CD ${res.expectedDc} SAB)` +
+            ` · fonte ${prep.sourceLabel} (não consumida)`,
+          listId: prep.progressionId,
+          slotCircle: prep.domainSlotCircle,
+          slotKind: "anyspell",
+          spellId: prep.arcaneSpellId,
+          entryId: prep.entryId,
+          support: honestSupport,
+          runtimeExecutable: res.executable,
+          executableViaMcp: true,
+          costCp: 0,
+          timeTextPt: "+15 minutos (+900s) no relógio compartilhado da sessão da Mesa",
+        });
+        continue;
+      }
+
+      executableViaMcp = false;
+      const blockedByMesaReason =
+        isCampaignHero && mesaSession && !mesaSession.enabled && mesaSession.blockedReason
+          ? mesaSession.blockedReason
+          : null;
+
+      const dedicatedGuidancePt = blockedByMesaReason
+        ? blockedByMesaReason
+        : isCampaignHero
+          ? "Abra a sessão ativa na Mesa (fora de combate) e use o fluxo dedicado Anyspell na ficha para contabilizar os 15 minutos no relógio da exploração."
+          : "A ficha global não possui relógio confiável de 15 minutos; use o fluxo dedicado da Arena Local ou a sessão aberta da Mesa em campanha.";
 
       warnings.push(
-        isCampaignHero
-          ? `Anyspell (${prep.arcaneSpellNamePt}) em campanha (gm_hero) exige 15 minutos no relógio autorizado da sessão aberta. Abra a ficha na sessão da Mesa e use o comando dedicado de preparo Anyspell (MCP não contorna o relógio nem gera cotação executável).`
-          : `Anyspell (${prep.arcaneSpellNamePt}) exige 15 minutos de preparo em relógio confiável, ausente na ficha global. O MCP gera apenas prévia informativa — use o fluxo dedicado da Arena Local ou da sessão Mesa.`,
+        blockedByMesaReason
+          ? `Anyspell (${prep.arcaneSpellNamePt}) em prévia somente leitura: ${blockedByMesaReason}`
+          : isCampaignHero
+            ? `Anyspell (${prep.arcaneSpellNamePt}) em campanha (gm_hero) exige 15 minutos no relógio autorizado da sessão aberta (e habilitação de Anyspell na Mesa via MCP). Use o comando dedicado na sessão da Mesa.`
+            : `Anyspell (${prep.arcaneSpellNamePt}) exige 15 minutos de preparo em relógio confiável, ausente na ficha global. O MCP gera apenas prévia informativa — use o fluxo dedicado da Arena Local ou da sessão Mesa.`,
       );
 
       if (prep.hasSomaticComponent && loadoutAsf > 0) {
@@ -2512,7 +3010,7 @@ export function simulateCharacterGrimoireChanges(
         slotKind: "anyspell",
         spellId: prep.arcaneSpellId,
         entryId: prep.entryId,
-        support: "manual",
+        support: honestSupport,
         runtimeExecutable: res.executable,
         executableViaMcp: false,
         costCp: 0,
@@ -2537,14 +3035,18 @@ export function simulateCharacterGrimoireChanges(
     }
   }
 
-  // Revisão única final por lote (+1 sobre a revisão inicial somente quando há mutação executável)
+  // Revisão única final por lote (+1 sobre a revisão inicial somente quando há mutação executável no build.grimoire).
+  // Em Anyspell na Mesa (A2), a gravação ocorre em `gm_hero.vitals.anyspellPreparations` + `gm_session.revision`,
+  // mantendo `gm_hero.build` e `grimoire.revision` intactos!
   const valid = errors.length === 0;
   if (!valid) executableViaMcp = false;
 
   const circleDiffs = computeCircleDiffs(initialBuild, working);
   const grimoireRevisionAfter =
-    valid && executableViaMcp ? grimoireRevisionBefore + 1 : grimoireRevisionBefore;
-  if (working.grimoire && valid && executableViaMcp) {
+    valid && executableViaMcp && !isMesaAnyspellOnlyExecution
+      ? grimoireRevisionBefore + 1
+      : grimoireRevisionBefore;
+  if (working.grimoire && valid && executableViaMcp && !isMesaAnyspellOnlyExecution) {
     working = {
       ...working,
       grimoire: {

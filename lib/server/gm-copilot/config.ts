@@ -63,6 +63,19 @@ export function isMcpDelegatedCombatAllowedForUser(
 }
 
 /**
+ * Execução MCP do ritual Anyspell / Anyspell Maior na Mesa GM (+900s com dupla aprovação) —
+ * fail-closed em TODOS os ambientes até habilitação explícita por flag (`MCP_ANYSPELL_MESA_ENABLED=true`).
+ * Nunca libera ficha global, inscrição de mago, gm-granted ou edição comum durante sessão aberta.
+ */
+export function isMcpAnyspellMesaEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isMcpEnabled(env)) return false;
+  const raw = env.MCP_ANYSPELL_MESA_ENABLED?.trim().toLowerCase();
+  return raw === "true" || raw === "1" || raw === "on";
+}
+
+/**
  * Condução de PC ausente pelo Copiloto MCP (Fatia C — escopo session:combat:delegate:absent-player).
  * Kill-switch independente e fail-closed em TODOS os ambientes.
  * Exige MCP_ENABLED=true, MCP_LIVE_SESSION_ENABLED=true, GM_PC_TEMPORARY_CONTROL_ENABLED=true
