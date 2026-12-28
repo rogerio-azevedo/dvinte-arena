@@ -12,7 +12,7 @@ import {projectInteractiveRollsForViewer} from "../interactive-rolls/projection"
 
 const base:CharacterBuild={id:"v8-fighter",name:"Guerreiro sintético",raceId:"human",classId:"fighter",level:13,
  alignment:"NB",baseScores:{str:18,dex:14,con:14,int:10,wis:10,cha:8},levelScores:{},skillRanks:{},
- feats:[],weaponId:"club",armorId:"chain-shirt",shieldId:null,spells:[],gear:{},xp:78000,goldCp:20_000_000};
+ feats:[],weaponId:"club",armorId:"chain-shirt",shieldId:null,spells:[],gear:{},xp:78000,goldCp:50_000_000};
 function equip(ids:string[],baseId="club"){
  const bought=applyEconomyCommand(base,{action:"compose-buy",baseId,enhancement:1,masterwork:true,specialAbilityIds:ids});
  if(!bought.ok||!bought.ledgerEntry?.instanceId)throw Error(bought.ok?"missing instance":bought.error);
@@ -156,6 +156,46 @@ describe("V8 equipment authorization and attack riders",()=>{
   expect(logs(after,"equipment-v8-vicious-self")).toHaveLength(1);
   expect(after.log.filter(e=>e.actorId===base.id&&["hit","miss"].includes(e.type))).toHaveLength(1);
   expect(after.combatants.find(c=>c.id===base.id)?.hp).toBeLessThanOrEqual(0);
+ });
+
+ it("one canonical weapon combines V2 Speed/Holy, V7 Wounding/Thundering and V8 Vicious without duplicate packets",()=>{
+  const props=[VICIOUS_ID,"ability-weap-wounding","ability-weap-thundering","ability-weap-speed","ability-weap-holy"];
+  const {before,after}=onHit(props,{target:{alignment:"CM"}},"full-attack");
+  const atk=before.combatants.find(c=>c.id===base.id)!.attacks[0]!;
+  expect(atk.equipmentWeaponV2?.instanceId).toBe(atk.equipmentWeaponV7?.instanceId);
+  expect(atk.equipmentWeaponV7?.instanceId).toBe(atk.equipmentWeaponV8?.instanceId);
+  const hits=after.log.filter(e=>e.actorId===base.id&&e.type==="hit").length;
+  expect(hits).toBeGreaterThan(0);
+  expect(logs(after,"equipment-v8-vicious")).toHaveLength(hits);
+  expect(logs(after,"equipment-v8-vicious-self")).toHaveLength(hits);
+  expect(logs(after,"equipment-v7-wounding")).toHaveLength(hits);
+  expect(logs(after,"equipment-v2-holy")).toHaveLength(hits);
+  expect(logs(after,"equipment-v3-weapon-speed")).toHaveLength(1);
+  const old=JSON.parse(JSON.stringify(before)) as CombatState;
+  delete old.combatants.find(c=>c.id===base.id)!.attacks[0]!.equipmentWeaponV7;
+  delete old.combatants.find(c=>c.id===base.id)!.attacks[0]!.equipmentWeaponV8;
+  const oldAfter=strike(old);
+  expect(logs(oldAfter,"equipment-v7-wounding")).toHaveLength(0);
+  expect(logs(oldAfter,"equipment-v8-vicious")).toHaveLength(0);
+ });
+ it("V7 Thundering manual save pauses attack total even with simultaneous Vicious; retry does not duplicate self damage",()=>{
+  const props=[VICIOUS_ID,"ability-weap-thundering","ability-weap-wounding"];
+  let found:CombatState|undefined;
+  for(let seed=1;seed<=250;seed++){
+   const before=setup(props,{seed,interactive:true,target:{ownerId:"defender",saves:{fort:100,ref:0,will:0}}});
+   const after=strike(before,"full-attack");
+   if(after.interactiveRolls?.pending.some(r=>r.status==="pending"&&r.continuation.kind==="equipment-v7-thundering-save")&&after.log.filter(e=>e.actorId===base.id&&["hit","miss"].includes(e.type)).length===1){found=after;break;}
+  }
+  expect(found).toBeDefined();
+  const req=found!.interactiveRolls!.pending.find(r=>r.status==="pending"&&r.continuation.kind==="equipment-v7-thundering-save")!;
+  expect(req.visibility).toBe("owner-and-gm");
+  expect(logs(found!,"equipment-v8-vicious-self")).toHaveLength(1);
+  expect(logs(found!,"equipment-v7-thundering")).toHaveLength(1);
+  expect(found!.combatants.find(c=>c.id===base.id)?.attackSequence?.committed).toBe(true);
+  const next=applyAction(JSON.parse(JSON.stringify(found)),{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},{nowMs:4000,rollResolutionSource:"manual"});
+  const replay=applyAction(next,{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},{nowMs:4500,rollResolutionSource:"manual"});
+  expect(logs(replay,"equipment-v7-thundering-save")).toHaveLength(1);
+  expect(logs(replay,"equipment-v8-vicious-self")).toHaveLength(1);
  });
 
 });

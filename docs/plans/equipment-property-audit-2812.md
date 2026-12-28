@@ -1,6 +1,6 @@
 # Auditoria de propriedades de equipamento — checkpoint 28/12
 
-Escopo: shard SRD 3.5 versionado (75 entradas de tabela, 30 armas e 45 proteções). Esta auditoria distingue preço/forja de efeito efetivo; não altera os selos gerados. Não é homologação de todos os modos. Base publicada b7e9c413; V5 Bane/Speed e [fontes de empunhadura/comandos](weapon-alignment-command-2812.md) integrados em candidato ainda não publicado.
+Escopo: shard SRD 3.5 versionado (75 entradas de tabela, 30 armas e 45 proteções). Esta auditoria distingue preço/forja de efeito efetivo; não altera os selos gerados. Não é homologação de todos os modos. Base publicada bd021cd0 (V5 Bane/Speed e fontes de empunhadura/comandos). V7/V8 candidatos integrados aqui, sem deploy.
 
 | Propriedade | Tipo | Selo gerado | Estado runtime | Evidência ou próxima dependência |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ Escopo: shard SRD 3.5 versionado (75 entradas de tabela, 30 armas e 45 proteçõ
 | `ability-weap-dancing` (Dancing) | Arma | reference | Consulta | Entidade/relógio independente, mãos e retorno da arma. |
 | `ability-weap-defending` (Defensora) | Arma | reference | Consulta | Alocar melhoria da arma entre ataque e CA por turno; não acumular incorretamente. |
 | `ability-weap-disruption` (Disruption) | Arma | reference | Parcial | V8 candidato: arma primária manufaturada contundente, tipo atual morto-vivo, Vontade CD14 P3 dono+GM, destruição sem dano de PV; offhand/artefatos e demais modos não homologados. |
-| `ability-weap-distance` (Distance) | Arma | reference | Consulta | Dobrar incremento de alcance, não a economia de munição. |
+| `ability-weap-distance` (Distance) | Arma | reference | Parcial | V7 candidato: alcance 3D, incremento duplo e penalidade de -2, 10 projétil/5 arremesso em IDs manufaturados explícitos; munição persistente e arremesso alternativo pendentes. |
 | `ability-weap-flaming` (Flamejante) | Arma | reference | Parcial | V2–V4 melee, 1d6 fogo; versão anterior ranged único pacote. Comando padrão, supressão AMF e carry por instância no candidato melee; ranged não homologado. |
 | `ability-weap-flaming-burst` (Explosão Flamejante) | Arma | reference | Parcial | V3 melee: base 1d6 e d10 extra por multiplicador confirmado; comando melee integrado (burst crítico ainda ativo com base desligada); ranged não homologado. |
 | `ability-weap-frost` (Congelante) | Arma | reference | Parcial | V2–V4 melee, 1d6 frio; versão anterior ranged único pacote. Comando padrão, supressão AMF e carry por instância no candidato melee; ranged não homologado. |
@@ -74,17 +74,17 @@ Escopo: shard SRD 3.5 versionado (75 entradas de tabela, 30 armas e 45 proteçõ
 | `ability-weap-speed` (Velocidade) | Arma | reference | Parcial | V3 melee e V5 arcos: +1 golpe em ataque total no maior BBA, não acumula Haste; bestas/fundas/arremesso e munição persistente ainda pendentes. |
 | `ability-weap-spell-storing` (Spell storing) | Arma | reference | Consulta | Recipiente de uma magia válida e descarga opcional após acerto, com fontes/consentimento/custo. |
 | `ability-weap-throwing` (Throwing) | Arma | reference | Consulta | Arremesso legal da arma corpo a corpo, alcance, posse e recuperação. |
-| `ability-weap-thundering` (Thundering) | Arma | reference | Consulta | Dano sônico adicional em crítico confirmado e Fortitude CD14 contra surdez. |
+| `ability-weap-thundering` (Thundering) | Arma | reference | Parcial | V7 candidato: crítico confirmado, (multiplicador–1)d8 sônico, resistência/silêncio e Fortitude CD14 P3 privada contra surdez permanente. |
 | `ability-weap-unholy` (Profana) | Arma | reference | Parcial | V4 +2d6 contra Bem, RD/Mal; fonte de empunhadura melee integrada no candidato; perda de slot mais alto e ranged ainda pendentes. |
 | `ability-weap-vicious` (Vicious) | Arma | reference | Parcial | V8 candidato: arma primária melee manufaturada; 2d6 e 1d6 retorno não multiplicados, energia sem tipo, interrupção por autolesão e supressão AMF. |
 | `ability-weap-vorpal` (Vorpal) | Arma | reference | Parcial | V3 20 natural + confirmação, arma cortante e anatomia confirmada; anatomias exóticas, múltiplas cabeças, vampiros e outros casos não automatizados. |
-| `ability-weap-wounding` (Sanguinária) | Arma | reference | Consulta | Dano de CON por golpe, imunidade a crítico e recuperação apropriada. |
+| `ability-weap-wounding` (Sanguinária) | Arma | reference | Parcial | V7 candidato: 1 CON após dano físico letal não bloqueado, imunidades e PV por DV reais; offhand/natural pendentes. |
 
 ## Fechamento
 
-- Armas: 14 com pelo menos uma fatia efetiva/candidata, 16 somente consulta.
+- Armas: 19 com pelo menos uma fatia efetiva/candidata, 11 somente consulta.
 - Proteções: 1 parcial, 42 somente consulta e 2 pseudoentradas de sorteio.
 - O preço equivalente é calculado, mas não prova suporte mecânico. Nenhuma classificação muda automaticamente a propriedade no estado de produção.
-- Priorizar próximas fatias independentes: distância/seeking/ghost touch; Sanguinária/Disruption e Vicious; Merciful/Defending/Spell Storing; Dancing/Returning/Throwing com posse e tempo. Proteções têm dívida separada; não ampliar o escopo de armas silenciosamente.
+- Priorizar próximas fatias independentes: Seeking/Ghost Touch; Merciful/Defending/Spell Storing; Dancing/Returning/Throwing com posse e tempo. Proteções têm dívida separada; não ampliar o escopo de armas silenciosamente.
 
-Gate integrado: 3.962 testes/508 suítes, TSC, lint 0 erros, build e PG Bane 1/1; Chrome real 6/6 desktop/mobile, abrangendo Forja, Mesa Bane/Speed e Mesa comando/alinhamento. A contagem de 14 é de propriedades com **alguma** execução parcial/efetiva, nunca de automação integral; 16 continuam Consulta. Ver [evidência e limitações do checkpoint](weapon-alignment-command-2812.md).
+Gate integrado anterior (bd021cd0): 3.962 testes/508 suítes, TSC, lint 0 erros, build e PG Bane 1/1; Chrome real 6/6 desktop/mobile, abrangendo Forja, Mesa Bane/Speed e Mesa comando/alinhamento. A contagem de 14 é de propriedades com **alguma** execução parcial/efetiva, nunca de automação integral; 16 continuam Consulta. Ver [evidência e limitações do checkpoint](weapon-alignment-command-2812.md). Novas cinco fatias V7/V8 elevam a contagem parcial a 19; ver [V7](weapon-v7-distance-wounding-thundering-2812.md) e [V8](weapon-vicious-disruption-2812.md).
