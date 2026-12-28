@@ -20,6 +20,7 @@ import { advanceJourneyScene, startJourneyEncounter } from "@/lib/campaign/journ
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import { generateCharacter } from "@/lib/game/generate-character";
+import { immunityReasonForSave } from "@/lib/rules/checks";
 import { computeAnimalCompanionSheet, type AnimalCompanionRecord } from "@/lib/rules/companions";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { initialSave, restore, snapshot, transition } from "@/lib/server/campaign/rules";
@@ -502,4 +503,52 @@ test("Story Coop pré-buff simples preserva duração fresca e liquida sacrifíc
  const restored=parseCampaignSave(JSON.stringify(result)).save;
  expect(restored.partyVitals?.[ramza.id]?.abilityDamage?.str).toBe(result.partyVitals?.[ramza.id]?.abilityDamage?.str);
  expect(()=>transition(restored,ramza.ownerId!,true,{type:"prepare-action",action},T1)).toThrow();
+});
+
+test("Story Neutralizar Veneno: preparo exato, proteção persistente no próximo combate, sem cura retroativa",()=>{
+  const {ramza,gunther,summit,storyDino}=makeParty();
+  const caster={...ramza,grimoire:{preparedSpells:{"cleric:4":["neutralize-poison","neutralize-poison"]},revision:1},
+    bag:[...(ramza.bag??[]),"potion-neutralize-poison"]};
+  const save={...createInitialCampaignSave([gunther,caster,summit],T0),phase:"chapter_intro" as const,companions:[storyDino],partyVitals:{
+    [gunther.id]:{currentHp:10,maxHpSnapshot:computeUnbuffedBaseMaxHp(gunther),abilityDamage:{dex:2},conditions:["fatigued","shaken"],updatedAt:T0,activeEffects:[
+      {id:"temporary-poison",effectSpecId:"poison:fixture",appliedRound:1,remainingRounds:100,conditions:["fatigued"]},
+      {id:"unrelated-condition",effectSpecId:"spell:fixture",appliedRound:1,remainingRounds:100,conditions:["shaken"]},
+    ]},
+    [caster.id]:{currentHp:computeUnbuffedBaseMaxHp(caster),maxHpSnapshot:computeUnbuffedBaseMaxHp(caster),conditions:[],updatedAt:T0},
+  } as Record<string,import("@/lib/rules/types").HeroVitals>};
+  const opts=listHeroOutOfCombatOptions(save,caster.id)!;
+  const spells=opts.spells.filter(s=>s.spellId==="neutralize-poison");
+  expect(spells).toHaveLength(2);
+  const option=spells[1]!;
+  expect(option.category).toBe("cleanse");expect(option.circle).toBe(4);
+  expect(option.eligibleTargetIds).toContain(gunther.id);
+  expect(option.eligibleTargetIds).not.toContain(opts.targets.find(t=>t.isCompanion)!.id);
+  expect(opts.consumables.some(c=>c.spellId==="neutralize-poison")).toBe(false);
+  const action={kind:"cast" as const,actorId:caster.id,targetId:gunther.id,spellId:option.spellId,preparedEntryId:option.preparedEntryId};
+  const before=structuredClone(save);
+  expect(()=>transition(save,"unauthorized",false,{type:"prepare-action",action},T1)).toThrow("denied");
+  expect(()=>executeOutOfCombatAction(save,{...action,preparedEntryId:undefined},T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{...action,targetId:opts.targets.find(t=>t.isCompanion)!.id},T1)).toThrow();
+  expect(()=>executeOutOfCombatAction(save,{kind:"use-item",actorId:caster.id,targetId:caster.id,itemId:"potion-neutralize-poison"},T1)).toThrow();
+  const result=transition(save,caster.ownerId!,true,{type:"prepare-action",action},T1);
+  expect(save).toEqual(before);
+  expect(result.partyVitals![caster.id]!.spentPreparedEntryIds).toEqual([option.preparedEntryId]);
+  expect(result.journeyClock!.elapsedSeconds).toBe(6);
+  const v=result.partyVitals![gunther.id]!;
+  expect(v.currentHp).toBe(10);expect(v.abilityDamage?.dex).toBe(2);
+  expect(v.conditions).not.toContain("fatigued");expect(v.conditions).toContain("shaken");
+  expect(v.activeEffects?.map(e=>e.id)).not.toContain("temporary-poison");
+  const ward=v.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison");
+  expect(ward).toMatchObject({casterLevel:13,remainingRounds:1300,remainingSeconds:7800,dispellable:true});
+  const reloaded=parseCampaignSave(JSON.stringify(result)).save;
+  expect(()=>transition(reloaded,caster.ownerId!,true,{type:"prepare-action",action},T1)).toThrow();
+  const inCombat=startChapterCombat(reloaded,FIRST_CHAPTER_ID,T1);
+  const protectedUnit=inCombat.activeCombat!.combatants.find(c=>c.id===gunther.id)!;
+  expect(protectedUnit.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")).toMatchObject({remainingRounds:1300,remainingSeconds:7800});
+  expect(immunityReasonForSave(protectedUnit,{source:"poison",descriptor:"poison"})).toContain("Neutralizar Veneno");
+  expect(immunityReasonForSave(protectedUnit,{source:"poison",descriptor:"poison",poisonWardSuppressed:true})).toBeNull();
+  const expired=advanceJourneyGameTime(reloaded,7800,T1);
+  expect(expired.partyVitals![gunther.id]!.activeEffects?.some(e=>e.effectSpecId==="spell:neutralize-poison")??false).toBe(false);
+  expect(expired.partyVitals![gunther.id]!.abilityDamage?.dex).toBe(2);
+  expect(expired.partyVitals![caster.id]!.spentPreparedEntryIds).toEqual([option.preparedEntryId]);
 });

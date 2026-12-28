@@ -123,6 +123,8 @@ export const OUT_OF_COMBAT_CLEANSING_SPELLS: ReadonlySet<string> = new Set([
   "remove-paralysis",
   "remove-blindness-deafness",
   "remove-disease",
+  // Neutralizar: somente preparo e herói persistente, sem itens/companheiros.
+  "neutralize-poison",
   "break-enchantment",
 ]);
 
@@ -524,6 +526,11 @@ export function listHeroOutOfCombatOptions(
     const targetUnit = state.combatants.find((c) => c.id === targetId);
     if (!targetUnit || targetUnit.team !== "party") continue;
     const canonical = canonicalizeSpellId(act.spellId);
+    // Companion vitals do not yet persist temporary spell effects across encounters.
+    // Do not advertise a ward that will disappear when returning to combat.
+    if (canonical === "neutralize-poison" && (targetUnit.companionMeta || act.preparedEntryId)) continue;
+    // Normal spells are grouped by spell ID in getLegalActions; the UI maps
+    // the legal target to each real unspent normal prepared occurrence below.
     if (act.preparedEntryId) {
       const list = legalTargetsByEntry.get(act.preparedEntryId) ?? [];
       if (!list.includes(targetId)) list.push(targetId);
@@ -540,6 +547,7 @@ export function listHeroOutOfCombatOptions(
       const canonical = canonicalizeSpellId(entry.spellId);
       const check = isSpellAllowedOutOfCombat(canonical);
       if (!check.allowed || !check.category) continue;
+      if (canonical === "neutralize-poison" && (entry.viaAnyspell || entry.preparedMetamagic || entry.domainRestricted)) continue;
       if (check.category === "buff") {
         const prog = actor.casterProgressions?.find((p) => p.listId === entry.progressionId);
         if (prog?.caster === "divine" && prog.casting === "prepared" && validateSceneBuffEntry(actor, entry, "story")) {
@@ -583,7 +591,7 @@ export function listHeroOutOfCombatOptions(
   } else {
     for (const [canonical, eligibleTargetIds] of legalTargetsBySpell.entries()) {
       const check = isSpellAllowedOutOfCombat(canonical);
-      if (!check.allowed || !check.category || eligibleTargetIds.length === 0) continue;
+      if (!check.allowed || !check.category || canonical === "neutralize-poison" || eligibleTargetIds.length === 0) continue;
       const spell = getSpell(canonical);
       spellMap.set(`spont:${spell.id}`, {
         spellId: spell.id,
@@ -646,6 +654,7 @@ export function listHeroOutOfCombatOptions(
       !resolved ||
       resolved.kind === "alchemical" ||
       !resolved.spellId ||
+      canonicalizeSpellId(resolved.spellId) === "neutralize-poison" ||
       !isSpellAllowedOutOfCombat(resolved.spellId).allowed
     ) {
       continue;
@@ -1073,6 +1082,16 @@ export function executeOutOfCombatAction(
   const actor = state.combatants.find((c) => c.id === input.actorId && c.team === "party");
   if (!actor) throw new Error("Herói indisponível.");
 
+  if (input.kind === "cast" && canonicalizeSpellId(input.spellId) === "neutralize-poison") {
+    const exact = actor.preparedEntries?.find(e => e.entryId === input.preparedEntryId && !e.spent && e.executable &&
+      !e.viaAnyspell && !e.preparedMetamagic && !e.domainRestricted && canonicalizeSpellId(e.spellId) === "neutralize-poison");
+    if (!exact || !save.party.some(h => h.id === input.targetId) || input.targetIds?.length ||
+        !getLegalActions(state, actor.id).some(a => a.type === "cast" && a.spellId === "neutralize-poison" &&
+          !a.preparedEntryId && a.targetId === input.targetId && !a.defensive && !a.metamagic)) {
+      throw new Error("Neutralizar Veneno em exploração exige preparo exato e herói elegível.");
+    }
+  }
+
   // Validação específica de consumíveis para impedir itens hostis (ex.: fogo alquímico) fora de combate
   if (input.kind === "use-item") {
     const inst = actor.consumableInstances?.find((c) => c.itemId === input.itemId && c.charges > 0);
@@ -1081,6 +1100,7 @@ export function executeOutOfCombatAction(
       !resolved ||
       resolved.kind === "alchemical" ||
       !resolved.spellId ||
+      canonicalizeSpellId(resolved.spellId) === "neutralize-poison" ||
       !isSpellAllowedOutOfCombat(resolved.spellId).allowed
     ) {
       throw new Error("Este item não pode ser usado como preparação fora de combate.");
