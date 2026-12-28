@@ -2,7 +2,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
-import { currentActor } from "@/lib/rules/combat/engine";
+import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
+import { applyEconomyCommand } from "@/lib/server/economy";
+import { equipItemByInstance } from "@/lib/game/inventory";
+import { LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
 import { chooseMonsterAction } from "@/lib/ai/tactics";
 import type { EquipmentCommand } from "@/lib/client/equipment";
 import type { CombatState, CharacterBuild, CombatAction, StageReward } from "@/lib/rules/types";
@@ -517,4 +520,39 @@ test("reload mid-initiative restores active local combat from sessionStorage wit
   expect(last.interactiveRolls?.pending).toHaveLength(1);
   expect(last.interactiveRolls?.pending[0]!.id).toBe(secondReq.id);
   expect(last.interactiveRolls?.pending[0]!.deadlineAtMs).toBe(originalDeadline);
+});
+
+
+test("Treino Tático com Manto maior conserva saldo no journal e reload, sem gravar ficha global",async()=>{
+  vi.useRealTimers();
+  const original={...generateCharacter({classId:"cleric",raceId:"human",level:13,seed:131,name:"Ramza com Manto QA"}),id:"ramza-cloak-local-ui",goldCp:10000000};
+  const bought=applyEconomyCommand(original,{action:"buy",itemId:"cloak-of-displacement-major",quantity:1});
+  if(!bought.ok||!bought.ledgerEntry?.instanceId)throw new Error("synthetic cloak missing");
+  const instanceId=bought.ledgerEntry.instanceId;
+  const equipped=equipItemByInstance(bought.build,{instanceId,slot:"shoulders"});
+  if(!equipped.ok)throw new Error(equipped.error);
+  roster.push(equipped.build);
+  const before=structuredClone(equipped.build);
+  const mount=render(<LocalArena/>);
+  await waitFor(()=>expect(screen.getByLabelText(/Ramza com Manto QA/)).toBeTruthy());
+  fireEvent.click(screen.getByLabelText(/Ramza com Manto QA/));
+  openTraining(false);
+  await act(async()=>{fireEvent.click(screen.getByRole("button",{name:/Matilha de Lobos/}));});
+  expect(last.roundItemContext?.ledgers[instanceId]?.chargedRoundIds).toHaveLength(0);
+  // Resolve owner initiative on the host and wait for the actual player's turn.
+  await act(async()=>{
+    const req=last.interactiveRolls?.pending[0];
+    if(req)lastAction({type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id});
+  });
+  await waitFor(()=>expect(getLegalActions(last,original.id).some(a=>a.type==="major-cloak-command")).toBe(true),{timeout:10000});
+  const command=getLegalActions(last,original.id).find(a=>a.type==="major-cloak-command")!;
+  await act(async()=>lastAction(command));
+  expect(last.roundItemContext?.ledgers[instanceId]?.chargedRoundIds).toHaveLength(1);
+  expect(window.sessionStorage.getItem(LOCAL_ROUND_ITEM_JOURNAL)).toContain(instanceId);
+  const expected=structuredClone(last.roundItemContext);
+  mount.unmount();render(<LocalArena/>);
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Voltar à seleção"})).toBeTruthy());
+  expect(last.roundItemContext).toEqual(expected);
+  expect(equipped.build).toEqual(before);
+  expect(refreshCharacters).not.toHaveBeenCalled();
 });

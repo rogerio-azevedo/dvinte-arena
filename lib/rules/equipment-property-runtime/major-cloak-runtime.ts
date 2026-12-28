@@ -94,3 +94,18 @@ export function hasActiveMajorCloak(state:ClockState,actor:Combatant):boolean{
   return Boolean(s&&s.ledger.active===true&&s.ledger.activeWearerId===actor.id&&
     s.ledger.chargedRoundIds.includes(s.evidence.roundId)&&actor.hp>-10&&!actor.conditions.includes("dead"));
 }
+
+/** Owner-only display candidate; caller must never submit the projected
+ * instance as a command unless its exact legal action is present. */
+export function projectMajorCloakOwnerView(state:ClockState,actor:Combatant):
+  {remaining:number|null;active:boolean;instanceId:string;available:boolean}|null {
+  const profile=getCombatantEquipmentProfile(actor)?.items.filter(i=>i.slot==="shoulders"&&i.roundItemEvidence==="cloak-of-displacement-major");
+  if(profile?.length!==1||!profile[0]?.instanceId)return null;
+  const instanceId=profile[0].instanceId;
+  const s=selected(state,actor);
+  const ledger=state.roundItemContext?.ledgers[instanceId];
+  const valid=ledger?.instanceId===instanceId&&Array.isArray(ledger.chargedRoundIds)&&ledger.chargedRoundIds.length<=15&&
+    ledger.contextId===state.roundItemContext?.contextId&&ledger.dayId===state.roundItemContext?.dayId;
+  return {instanceId,remaining:valid?15-ledger.chargedRoundIds.length:null,
+    active:hasActiveMajorCloak(state,actor),available:Boolean(s)};
+}
