@@ -14,7 +14,7 @@ import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition,makeCasterAnchoredConditionEffect} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
-import { resolveWeaponV2Hit } from "../equipment-property-runtime/weapon-v2-runtime";
+import { hasCertifiedWeaponSpeed, hasConfirmedWeaponRider, resolveWeaponV2Hit, vorpalOutcome } from "../equipment-property-runtime/weapon-v2-runtime";
 import { majorCloakCommandOptions,executeMajorCloakCommand,tickMajorCloakAtOwnerTurn,suspendMajorCloakIfIncompatible } from "../equipment-property-runtime/major-cloak-runtime";
 import {
   CLERIC_SPONTANEOUS_CURES,
@@ -862,6 +862,28 @@ export function canStartFullAttack(actor: Combatant): { allowed: boolean; reason
   return { allowed: true };
 }
 
+function weaponSpeedAvailable(state:CombatState,actor:Combatant,attack:AttackProfile):boolean{
+  if(!attack.equipmentWeaponV2||hasAntimagicSuppressionAt(state,actor))return false;
+  return hasCertifiedWeaponSpeed(actor,attack,hasHasteExtraAttack(actor,attack.kind),
+    `r${state.round}:t${state.turnIndex}:${actor.id}:${attack.id}`);
+}
+
+/** Filter only unspent Speed slots. Never re-create an extra from a fresh
+ * preview during a partially consumed/reloaded sequence. */
+function remainingWeaponSlotsForSequence(state:CombatState,actor:Combatant,seq:CombatAttackSequence):AttackSequenceSlot[]{
+  return seq.slots.slice(seq.cursor).filter(slot=>{
+    if(slot.origin!=="weapon-speed")return true;
+    const attack=actor.attacks.find(a=>a.id===slot.attackId);
+    return !!attack&&weaponSpeedAvailable(state,actor,attack);
+  });
+}
+
+function logWeaponSpeedSlot(state:CombatState,actor:Combatant,slot:AttackSequenceSlot):void{
+  if(slot.origin!=="weapon-speed")return;
+  log(state,{type:"info",tag:"equipment-v3-weapon-speed",actorId:actor.id,
+    message:`${actor.name} usa o golpe adicional da arma de Velocidade (BBA cheio).`});
+}
+
 export function buildCanonicalAttackSequenceSlots(
   state: CombatState,
   actor: Combatant,
@@ -918,6 +940,13 @@ export function buildCanonicalAttackSequenceSlots(
       penalty: 0,
       origin: "haste",
       attackId: attack.id,
+    });
+  } else if(weaponSpeedAvailable(state,actor,attack)){
+    slots.push({
+      index:slots.length,
+      penalty:0,
+      origin:"weapon-speed",
+      attackId:attack.id,
     });
   }
   for (let i = 1; i < basePenalties.length; i++) {
@@ -995,7 +1024,7 @@ export function getActiveAttackSequence(
     if (remainingNaturalSlotsForSequence(state, actor, seq).length === 0) return null;
     return seq;
   }
-  const nextSlot = seq.slots[seq.cursor];
+  const nextSlot = remainingWeaponSlotsForSequence(state,actor,seq)[0];
   if (!nextSlot) return null;
   const attack = actor.attacks.find((a) => a.id === nextSlot.attackId);
   if (!attack) return null;
@@ -1046,7 +1075,7 @@ export function getAttackSequenceSummary(
   const rawRemaining =
     seq.source === "natural-multiattack"
       ? remainingNaturalSlotsForSequence(state, actor, seq)
-      : seq.slots.slice(seq.cursor);
+      : remainingWeaponSlotsForSequence(state,actor,seq);
   if (rawRemaining.length === 0) return null;
 
   const remainingSlots: AttackSequenceSlotPreview[] = [];
@@ -1079,8 +1108,8 @@ export function getAttackSequenceSummary(
     source: seq.source,
     ...(seq.style ? { style: seq.style } : {}),
     revision: seq.revision,
-    completedCount: seq.cursor,
-    totalCount: seq.slots.length,
+    completedCount: seq.source==="weapon-iterative"?seq.revision:seq.cursor,
+    totalCount: seq.source==="weapon-iterative"?seq.revision+remainingSlots.length:seq.slots.length,
     remainingCount: remainingSlots.length,
     nextSlot: remainingSlots[0] ?? null,
     remainingSlots,
@@ -4106,15 +4135,23 @@ function resolveAttack(
   }
 
   let multiplier = 1;
+  let weaponConfirmation: "confirmed"|"failed"|"not-confirmed" = "not-confirmed";
+  const suppressWeaponRiders = Boolean(attack.equipmentWeaponV2)&&(hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
+  const independentWeaponConfirmation = !suppressWeaponRiders&&hasConfirmedWeaponRider(attacker,attack,d20);
   if (threat) {
     const critImmunity = isImmuneToCriticalHits(target);
     if (critImmunity.immune) {
+      // A certified burst/Vorpal rider may depend on confirmation even when
+      // multiplied weapon damage is prohibited. Do not roll on legacy attacks.
+      const riderRoll=independentWeaponConfirmation?rollD20(rng):undefined;
+      if(riderRoll!==undefined)weaponConfirmation=riderRoll!==1&&(riderRoll===20||riderRoll+attackBonus>=ac)?"confirmed":"failed";
       log(state, {
         type: "crit-fail",
         actorId: attacker.id,
         targetId: target.id,
         tag: "crit-immune",
-        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}) — acerto normal.`,
+        ...(riderRoll!==undefined?{dice:[{sides:20,value:riderRoll}],bonus:attackBonus,total:riderRoll+attackBonus,dc:ac}:{}),
+        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}) — acerto normal.${riderRoll!==undefined?` Confirmação de propriedade: ${weaponConfirmation==="confirmed"?"sim":"não"}.`:""}`,
       });
     } else {
       const confirmRoll = rollD20(rng);
@@ -4122,6 +4159,7 @@ function resolveAttack(
       const confirmNatural: 1 | 20 | undefined =
         confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
       const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirm >= ac);
+      weaponConfirmation = confirmed?"confirmed":"failed";
       let negatedByFort = false;
       if (confirmed) {
         const fortPct = target.fortificationPercent ?? 0;
@@ -4338,7 +4376,8 @@ function resolveAttack(
     }
   }
 
-  const equipmentV2Hit = resolveWeaponV2Hit(attacker, attack, target);
+  const equipmentV2Hit = suppressWeaponRiders ? null : resolveWeaponV2Hit(attacker, attack, target, weaponConfirmation);
+  const vorpal = !suppressWeaponRiders&&!nonlethal ? vorpalOutcome(attacker,attack,target,d20,weaponConfirmation) : "none";
   const alignedTags = state.alignWeaponPilot ? alignedWeaponDrTags(attacker,attack,hasAntimagicSuppressionAt(state,attacker)) : [];
   const weaponAlignmentTags = [...new Set([...(equipmentV2Hit?.alignmentBypass ?? []),...alignedTags])];
   const attackDamageOpts: DamageOptions = {
@@ -4434,7 +4473,7 @@ function resolveAttack(
   // Separate energy packets use the canonical hurt/energy mitigation path.
   // Holy's extra damage is untyped and ignores RD, never multiplied on critical.
   if (equipmentV2Hit) {
-    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada"} as const;
+    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada", unholy:"Profana", axiomatic:"Axiomática", anarchic:"Anárquica", "flaming-burst":"Explosão Flamejante", "icy-burst":"Explosão Gélida", "shocking-burst":"Explosão Elétrica"} as const;
     for (const packet of equipmentV2Hit.extraDamage) {
       if (target.hp <= -10 || hasCondition(target, "dead")) break;
       if (!Object.prototype.hasOwnProperty.call(labels, packet.property)) continue;
@@ -4474,6 +4513,13 @@ function resolveAttack(
         hp: listedHp(target),
       }),
     });
+  }
+
+  if(vorpal==="sever"&&!hasCondition(target,"dead")){
+    killInstantDeath(state,target,attacker.id,"Vorpal (20 natural confirmado)");
+  }else if(vorpal==="unverified"&&!hasCondition(target,"dead")){
+    log(state,{type:"info",tag:"equipment-v3-vorpal-adjudication",actorId:attacker.id,targetId:target.id,
+      message:"Vorpal: 20 natural confirmado; anatomia da criatura requer adjudicação."});
   }
 
   // Escudo Infernal (Hellfire Warlock 3, ação imediata reativa a ataque corpo a corpo — somente com consentimento explícito)
@@ -5059,7 +5105,7 @@ function resolveManualOrInitialAttack(
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq).find(
             (slot) => slot.attackId === attack.id,
           ) ?? remainingNaturalSlotsForSequence(state, actor, activeSeq)[0]
-        : activeSeq.slots[activeSeq.cursor];
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq)[0];
     if (!nextSlot) {
       clearAttackSequence(actor);
       throw new Error("Não há mais ataques restantes nesta sequência.");
@@ -5072,6 +5118,7 @@ function resolveManualOrInitialAttack(
     activeSeq.committed = true;
     activeSeq.pausedAfterTargetDown = false;
 
+    logWeaponSpeedSlot(state,actor,nextSlot);
     const mark = state.log.length;
     resolveAttack(state, actor, target, resolvedAttack, rng, {
       skipProvoke: true,
@@ -5089,12 +5136,12 @@ function resolveManualOrInitialAttack(
       recordNaturalRendProgress(state, actor, target, resolvedAttack, activeSeq, mark, rng);
     }
 
-    activeSeq.cursor += 1;
+    activeSeq.cursor = activeSeq.source==="weapon-iterative"?nextSlot.index+1:activeSeq.cursor+1;
     activeSeq.revision += 1;
     const moreNatural =
       activeSeq.source === "natural-multiattack"
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq).length > 0
-        : activeSeq.cursor < activeSeq.slots.length;
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq).length>0;
     if (
       !moreNatural ||
       activeSeq.cursor >= activeSeq.slots.length ||
@@ -5215,7 +5262,7 @@ function resolveBatchOrRemainingFullAttack(
     const remaining =
       activeSeq.source === "natural-multiattack"
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
-        : activeSeq.slots.slice(activeSeq.cursor);
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq);
 
     for (const slot of remaining) {
       if (state.status !== "active" || !canAct(actor)) break;
@@ -5225,7 +5272,12 @@ function resolveBatchOrRemainingFullAttack(
       }
       const resolvedAttack = actor.attacks.find((a) => a.id === slot.attackId);
       if (!resolvedAttack) break;
+      if(slot.origin==="weapon-speed"&&!weaponSpeedAvailable(state,actor,resolvedAttack)){
+        activeSeq.cursor=slot.index+1;
+        continue;
+      }
       if(!canUseFleshrakerSecondary(state,actor,resolvedAttack.id,target.id))continue;
+      logWeaponSpeedSlot(state,actor,slot);
       const mark = state.log.length;
       resolveAttack(state, actor, target, resolvedAttack, rng, {
         skipProvoke: true,
@@ -5242,14 +5294,14 @@ function resolveBatchOrRemainingFullAttack(
         }
         recordNaturalRendProgress(state, actor, target, resolvedAttack, activeSeq, mark, rng);
       }
-      activeSeq.cursor += 1;
+      activeSeq.cursor = activeSeq.source==="weapon-iterative"?slot.index+1:activeSeq.cursor+1;
       activeSeq.revision += 1;
     }
 
     const stillRemaining =
       activeSeq.source === "natural-multiattack"
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq).length > 0
-        : activeSeq.cursor < activeSeq.slots.length;
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq).length>0;
     if (
       opts.aiAuto ||
       !stillRemaining ||
@@ -5344,7 +5396,12 @@ function resolveBatchOrRemainingFullAttack(
       break;
     }
     const resolvedAttack = actor.attacks.find((a) => a.id === slot.attackId) ?? attack;
+    if(slot.origin==="weapon-speed"&&!weaponSpeedAvailable(state,actor,resolvedAttack)){
+      seq.cursor=slot.index+1;
+      continue;
+    }
     if(!canUseFleshrakerSecondary(state,actor,resolvedAttack.id,target.id))continue;
+    logWeaponSpeedSlot(state,actor,slot);
     const mark = state.log.length;
     resolveAttack(state, actor, target, resolvedAttack, rng, {
       skipProvoke: true,
@@ -5361,14 +5418,14 @@ function resolveBatchOrRemainingFullAttack(
       }
       recordNaturalRendProgress(state, actor, target, resolvedAttack, seq, mark, rng);
     }
-    seq.cursor += 1;
+    seq.cursor = seq.source==="weapon-iterative"?slot.index+1:seq.cursor+1;
     seq.revision += 1;
   }
 
   const stillRemaining =
     seq.source === "natural-multiattack"
       ? remainingNaturalSlotsForSequence(state, actor, seq).length > 0
-      : seq.cursor < seq.slots.length;
+      : remainingWeaponSlotsForSequence(state,actor,seq).length>0;
 
   if (
     opts.aiAuto ||
@@ -5385,7 +5442,7 @@ function resolveBatchOrRemainingFullAttack(
     clearAttackSequence(actor);
   } else {
     // Alvo caiu antes do fim do lote: mantém golpes remanescentes sem redirecionar automaticamente!
-    const committed = seq.cursor >= 2 || Boolean(seq.style);
+    const committed = seq.revision >= 2 || Boolean(seq.style);
     seq.committed = committed;
     seq.pausedAfterTargetDown = true;
     if (committed) {
@@ -13403,7 +13460,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     const remainingSlots =
       activeSeq.source === "natural-multiattack"
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
-        : [activeSeq.slots[activeSeq.cursor]!].filter(Boolean);
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq).slice(0,1);
     const seenAttackIds = new Set<string>();
     for (const slot of remainingSlots) {
       if (seenAttackIds.has(slot.attackId)) continue;
@@ -13675,6 +13732,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if (
           (allowIterative && iterativePenalties(effectiveBab(actor)).length > 1) ||
           hasHasteExtraAttack(actor, attack.kind) ||
+          weaponSpeedAvailable(state,actor,attack) ||
           (ranged && hasFeat(actor, "rapid-shot"))
         ) {
           if (attack.defaultNonlethal && !ranged && attack.kind !== "touch") {
@@ -13956,7 +14014,7 @@ export function getAttackOverlay(
           const slots =
             activeSeq.source === "natural-multiattack"
               ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
-              : [activeSeq.slots[activeSeq.cursor]!].filter(Boolean);
+              : remainingWeaponSlotsForSequence(state,actor,activeSeq).slice(0,1);
           const ids = new Set(slots.map((s) => s.attackId));
           return actor.attacks.filter((a) => ids.has(a.id));
         })()
