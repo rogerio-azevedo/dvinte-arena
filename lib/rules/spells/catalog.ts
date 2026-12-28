@@ -354,7 +354,7 @@ export const SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     rangeSpec: { kind: "personal", baseFeet: 0 },
-    support: "reference",
+    support: "partial",
     description:
       "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma assumida (DV ≤ próprios/NC e ≤ 20; 1 min/NC; V apenas).",
     classes: ["wizard", "sorcerer"],

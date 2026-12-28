@@ -1,3 +1,4 @@
+import type { SupportedMode } from "@/lib/data/compendium/schema";
 /** Scoped browser evidence from the seven 27/12/2026 priority cohorts. No authorization or engine rule. */
 export const PRIORITY_VERIFIED_SPELL_IDS = [
   "magic-fang-greater", "longstrider", "resist-energy", "protection-from-energy",
@@ -11,6 +12,7 @@ export const PRIORITY_VERIFIED_SPELL_IDS = [
   "light", "daylight", "darkvision", "see-invisibility", "fly", "obscuring-mist", "fog-cloud", "solid-fog",
   "darkness", "blindness-deafness", "glitterdust", "silence", "sleet-storm", "hold-monster",
   "antimagic-field", "polymorph", "break-enchantment", "charm-person",
+  "finger-of-death", "power-word-kill", "draconic-polymorph",
 ] as const;
 export type PriorityVerifiedSpellId = typeof PRIORITY_VERIFIED_SPELL_IDS[number];
 export type VerifiedPrioritySurface = "arenaOnline" | "arenaPvp" | "arenaLocal" | "storySolo" | "storyCoop";
@@ -62,12 +64,28 @@ export const PRIORITY_VERIFIED_INGRESS: Readonly<Record<PriorityVerifiedSpellId,
   "polymorph": ["arenaOnline"],
   "break-enchantment": ["arenaOnline"],
   "charm-person": ["arenaOnline"],
+  "finger-of-death": ["arenaPvp"],
+  "power-word-kill": ["arenaPvp"],
+  "draconic-polymorph": ["arenaPvp"],
 };
 export function getPriorityVerifiedIngress(spellId: string): readonly VerifiedPrioritySurface[] | null {
   if (!(PRIORITY_VERIFIED_SPELL_IDS as readonly string[]).includes(spellId)) return null;
   return PRIORITY_VERIFIED_INGRESS[spellId as PriorityVerifiedSpellId];
 }
+/** Strict scopes of the 28/12 real browser and disposable-PG proof. They are
+ * narrower than generic older cohorts, and are display metadata only. */
+export const NIGHT_VERIFIED_SPELL_IDS = ["finger-of-death", "power-word-kill", "draconic-polymorph"] as const;
+export function isNightVerifiedSpellId(spellId:string):boolean {
+  return (NIGHT_VERIFIED_SPELL_IDS as readonly string[]).includes(spellId);
+}
+export function nightVerifiedSupportedModes(spellId:string):SupportedMode[]|null {
+  if(!isNightVerifiedSpellId(spellId))return null;
+  return spellId==="draconic-polymorph"?["compendium","sheet","arena","mesa"]:["compendium","sheet","arena"];
+}
 export function priorityVerifiedLimitationsPt(spellId: string): string | null {
+  if(spellId==="finger-of-death")return "Suporte parcial: Arena Online PvP (Chrome mobile 390), conjuração real, teste de Fortitude manual pelo dono do alvo e gasto exato preservado após recarregar. Motor comum testado; não comprova História, Mesa, exploração, MCP, pergaminhos, varinhas ou outras fontes de item.";
+  if(spellId==="power-word-kill")return "Suporte parcial: Arena Online PvP (Chrome mobile 390), morte de alvo elegível sem TR e gasto exato preservado após recarregar. Motor comum testado; não comprova História, Mesa, exploração, MCP, pergaminhos, varinhas ou outras fontes de item.";
+  if(spellId==="draconic-polymorph")return "Suporte parcial: Arena Online PvP (Chrome desktop 1280 e mobile 390), rota comprovada pela preparação de Anyspell Maior no espaço de domínio do 6º círculo a partir de pergaminho arcano, com transformação pessoal em Troll de Guerra, FOR 39/CON 31, espaço gasto e forma preservada após recarregar. A preparação foi feita por fixture no navegador, sem ritual pela interface. PostgreSQL descartável provou ritual, persistência e ACL na Mesa GM, e persistência/projeção na Arena PvP. Não é ativação direta do pergaminho. Preparos arcanos diretos, outras formas e demais modos/rotas ainda exigem homologação.";
   const surfaces = getPriorityVerifiedIngress(spellId);
   if (!surfaces) return null;
   const local = surfaces.includes("arenaLocal") ? ", Arena Local" : "";

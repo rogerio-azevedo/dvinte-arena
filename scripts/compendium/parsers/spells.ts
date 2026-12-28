@@ -1,4 +1,4 @@
-import { getPriorityVerifiedIngress, priorityVerifiedLimitationsPt } from "@/lib/rules/spells/verified-priority-ingress";
+import { getPriorityVerifiedIngress, nightVerifiedSupportedModes, priorityVerifiedLimitationsPt } from "@/lib/rules/spells/verified-priority-ingress";
 import fs from "node:fs";
 import { R2_INFLICT_MASS_IDS, R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } from "@/lib/rules/spells/r2-damage/types";
 import path from "node:path";
@@ -712,9 +712,10 @@ export function getDvinteVariantSpells(): SpellEntry[] {
       source: supplementSource("Suplemento D&D 3.5 — Draconomicon, p. 79 (regras mecânicas em texto próprio)", "draconic-polymorph"),
       translation: { status: "reviewed-pt", wave: 1 },
       summaryPt: "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma; limite de DV próprios e 20 DV.",
-      descriptionPt: "Usa as regras de Metamorfose, salvo: a forma não pode exceder os DV do conjurador, nem 20 DV; soma +8 FOR e +2 CON à média da espécie assumida. É pessoal, verbal e pode ser dispensada. A forma não precisa ser um dragão. Aplicação no combate depende de homologação do motor.",
-      support: "reference",
-      supportedModes: ["compendium", "sheet"],
+      descriptionPt: "Usa as regras de Metamorfose, salvo: a forma não pode exceder os DV do conjurador, nem 20 DV; soma +8 FOR e +2 CON à média da espécie assumida. É pessoal, verbal e pode ser dispensada. A forma não precisa ser um dragão. Aplicação no combate homologada parcialmente via Anyspell Maior.",
+      support: "partial",
+      supportedModes: nightVerifiedSupportedModes("draconic-polymorph")!,
+      limitationsPt: priorityVerifiedLimitationsPt("draconic-polymorph")!,
       relatedIds: ["polymorph"],
       school: "transmutation",
       descriptors: [],
@@ -1429,13 +1430,13 @@ export function extractAllSpells(srdDir: string): SpellEntry[] {
         descriptionPt,
         descriptionEn: raw.bodyEn,
         support: arenaOnlineVerifiedMass || priorityIngress ? "partial" : legacy?.support ?? "reference",
-        supportedModes: priorityIngress?.includes("storySolo")
+        supportedModes: nightVerifiedSupportedModes(raw.id) ?? (priorityIngress?.includes("storySolo")
           ? ["compendium", "sheet", "arena", "story", "mesa"]
           : arenaOnlineVerifiedMass || priorityIngress
           ? ["compendium", "sheet", "arena", "mesa"]
           : legacy
           ? ["compendium", "sheet", "arena", "story", "mesa"]
-          : ["compendium", "sheet", "mesa"],
+          : ["compendium", "sheet", "mesa"]),
         ...(priorityIngress ? { limitationsPt: priorityVerifiedLimitationsPt(raw.id)! } : arenaOnlineVerifiedMass ? { limitationsPt: R2_MASS_ARENA_ONLINE_QA_LIMITATION_PT } : legacy?.limitationsPt ? { limitationsPt: legacy.limitationsPt } : {}),
         ...(legacy?.effectRef ? { effectRef: legacy.effectRef } : {}),
         relatedIds: base && base.id !== raw.id ? [base.id] : [],

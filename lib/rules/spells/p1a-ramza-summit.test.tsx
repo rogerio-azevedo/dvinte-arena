@@ -213,9 +213,9 @@ describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs
     expect(summary.playableRuntimeCount).toBe(168);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 61,
+      partial: 64,
       manual: 0,
-      reference: 56, // +1 Metamorfose Dracônica mantida honestamente em Consulta
+      reference: 53, // três selos promovidos por prova real delimitada
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));

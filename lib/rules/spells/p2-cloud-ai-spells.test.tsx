@@ -191,9 +191,9 @@ describe("P2 — Contrato, honestidade de badges, Anyspell e fail-closed de cust
     expect(summary.playableRuntimeCount).toBe(168);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
-      partial: 61,
+      partial: 64,
       manual: 0,
-      reference: 56,
+      reference: 53,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));

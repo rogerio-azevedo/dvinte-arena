@@ -4,10 +4,10 @@ import { resolveCompendiumEntry, searchCompendium } from "@/lib/data/compendium/
 import { getSpell } from "./catalog";
 import { getSpellCoverage } from "./coverage-matrix";
 import { getHonestCatalogSupportForSpell, isSpellRuntimeExecutable } from "./runtime-contract";
-import { getPriorityVerifiedIngress, PRIORITY_VERIFIED_SPELL_IDS } from "./verified-priority-ingress";
+import { getPriorityVerifiedIngress, nightVerifiedSupportedModes, PRIORITY_VERIFIED_SPELL_IDS } from "./verified-priority-ingress";
 import { resolveSpellCapability } from "@/components/sheet/grimoire/spellCapability";
 
-test("forty-seven real QA paths earn only partial, exact modes and no further capability", () => {
+test("fifty scoped real QA paths earn only partial, exact modes and no further capability", () => {
   const expected = {
     "magic-fang-greater": ["arenaOnline", "arenaLocal"],
     longstrider: ["arenaOnline", "arenaLocal", "storySolo", "storyCoop"],
@@ -56,17 +56,20 @@ test("forty-seven real QA paths earn only partial, exact modes and no further ca
     "polymorph": ["arenaOnline"],
     "break-enchantment": ["arenaOnline"],
     "charm-person": ["arenaOnline"],
+    "finger-of-death": ["arenaPvp"],
+    "power-word-kill": ["arenaPvp"],
+    "draconic-polymorph": ["arenaPvp"],
   };
   expect([...PRIORITY_VERIFIED_SPELL_IDS].sort()).toEqual(Object.keys(expected).sort());
   const spells = getSpellShard();
   expect(spells).toHaveLength(617);
   expect(spells.filter(s => s.support === "automated")).toHaveLength(61);
-  expect(spells.filter(s => s.support === "partial")).toHaveLength(61);
-  expect(spells.filter(s => s.support === "reference")).toHaveLength(495);
+  expect(spells.filter(s => s.support === "partial")).toHaveLength(64);
+  expect(spells.filter(s => s.support === "reference")).toHaveLength(492);
   for (const [id, scopes] of Object.entries(expected)) {
     const entry = resolveCompendiumEntry(id,"spell");
     expect(entry.support,id).toBe("partial");
-    expect(entry.supportedModes,id).toEqual(scopes.includes("storySolo")?["compendium","sheet","arena","story","mesa"]:["compendium","sheet","arena","mesa"]);
+    expect(entry.supportedModes,id).toEqual(nightVerifiedSupportedModes(id)??(scopes.includes("storySolo")?["compendium","sheet","arena","story","mesa"]:["compendium","sheet","arena","mesa"]));
     expect(searchCompendium({query:id.replaceAll("-"," "),kinds:["spell"],support:["partial"],mode:"arena"}).items.some(e=>e.id===id),id).toBe(true);
     expect(getSpell(id).support,id).toBe("partial");
     expect(getHonestCatalogSupportForSpell(id),id).toBe("partial");
@@ -83,5 +86,25 @@ test("forty-seven real QA paths earn only partial, exact modes and no further ca
   for(const id of ["dominate-person","feather-fall","shatter","dictum","detect-poison","create-water"]){
     expect(getPriorityVerifiedIngress(id),id).toBeNull();
     expect(getHonestCatalogSupportForSpell(id),id).toBe("reference");
+  }
+});
+
+
+test("night proof promotes only its three labels, preserves mode limits and cannot grant cast permission",()=>{
+  for(const id of ["finger-of-death","power-word-kill"]){
+    const cap=resolveSpellCapability({spellId:id,snapshotSupport:"reference",catalogLimitationsPt:"Consulta até QA",legalActionAuthorized:false});
+    expect(cap).toMatchObject({catalogSupport:"partial",canCastNow:false,staleSnapshotDetected:true});
+    expect(cap.catalogLimitationsPt).toMatch(/PvP.*mobile 390/);
+    expect(cap.catalogLimitationsPt).toContain("não comprova História, Mesa");
+    expect(getSpellCoverage(id)?.surfaces).toMatchObject({arenaOnline:"partial",arenaLocal:"reference",story:"reference",gmMesaCombat:"reference",gmMesaExploration:"reference",mcpCopilot:"reference"});
+    expect(resolveCompendiumEntry(id,"spell").supportedModes).toEqual(["compendium","sheet","arena"]);
+  }
+  const drac=resolveSpellCapability({spellId:"draconic-polymorph",snapshotSupport:"reference"});
+  expect(drac).toMatchObject({catalogSupport:"partial",route:"transform",castActionExecutable:false,canCastNow:false});
+  expect(drac.catalogLimitationsPt).toContain("Não é ativação direta do pergaminho");
+  expect(drac.catalogLimitationsPt).toContain("sem ritual pela interface");
+  expect(getSpellCoverage("draconic-polymorph")?.surfaces).toMatchObject({arenaOnline:"partial",arenaLocal:"reference",story:"reference",gmMesaCombat:"partial",gmMesaExploration:"reference",mcpCopilot:"reference"});
+  for(const id of ["ray-of-exhaustion","spell-jump","remove-curse","bestow-curse"]){
+    expect(getHonestCatalogSupportForSpell(id),id).toBe("reference");expect(getPriorityVerifiedIngress(id),id).toBeNull();
   }
 });

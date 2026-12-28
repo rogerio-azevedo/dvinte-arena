@@ -65,12 +65,11 @@ export const RUNTIME_UNPROMOTED_REFERENCE_SPELL_IDS = [
   ...P6_BUFFS_RUNTIME_SPELL_IDS,
   ...P6_DEFENSE_RUNTIME_SPELL_IDS,
   ...P7_CONTROL_RUNTIME_SPELL_IDS,
-  ...INSTANT_DEATH_SPELL_IDS,
+  ...INSTANT_DEATH_SPELL_IDS.filter(id => !getPriorityVerifiedIngress(id)),
   ...SELF_UTILITY_SPELL_IDS,
   "vigorous-circle",
   "regenerate",
   "find-traps",
-  "draconic-polymorph",
 ] as const;
 
 export const PARTIAL_CATALOG_SPELL_IDS = [

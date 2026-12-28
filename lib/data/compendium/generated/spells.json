@@ -14066,12 +14066,15 @@
       "wave": 1
     },
     "summaryPt": "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma; limite de DV próprios e 20 DV.",
-    "descriptionPt": "Usa as regras de Metamorfose, salvo: a forma não pode exceder os DV do conjurador, nem 20 DV; soma +8 FOR e +2 CON à média da espécie assumida. É pessoal, verbal e pode ser dispensada. A forma não precisa ser um dragão. Aplicação no combate depende de homologação do motor.",
-    "support": "reference",
+    "descriptionPt": "Usa as regras de Metamorfose, salvo: a forma não pode exceder os DV do conjurador, nem 20 DV; soma +8 FOR e +2 CON à média da espécie assumida. É pessoal, verbal e pode ser dispensada. A forma não precisa ser um dragão. Aplicação no combate homologada parcialmente via Anyspell Maior.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
-      "sheet"
+      "sheet",
+      "arena",
+      "mesa"
     ],
+    "limitationsPt": "Suporte parcial: Arena Online PvP (Chrome desktop 1280 e mobile 390), rota comprovada pela preparação de Anyspell Maior no espaço de domínio do 6º círculo a partir de pergaminho arcano, com transformação pessoal em Troll de Guerra, FOR 39/CON 31, espaço gasto e forma preservada após recarregar. A preparação foi feita por fixture no navegador, sem ritual pela interface. PostgreSQL descartável provou ritual, persistência e ACL na Mesa GM, e persistência/projeção na Arena PvP. Não é ativação direta do pergaminho. Preparos arcanos diretos, outras formas e demais modos/rotas ainda exigem homologação.",
     "relatedIds": [
       "polymorph"
     ],
@@ -16500,12 +16503,13 @@
     "summaryPt": "Necromancia [Morte] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Fortitude parcial.",
     "descriptionPt": "Dedo da Morte (Necromancia [Morte]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Fortitude parcial. RM: Sim.",
     "descriptionEn": "You can slay any one living creature within range. The target is entitled to a Fortitude saving throw to survive the attack. If the save is successful, the creature instead takes 3d6 points of damage +1 point per caster level (maximum +25). The subject might die from damage even if it succeeds on its saving throw.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
-      "mesa"
+      "arena"
     ],
+    "limitationsPt": "Suporte parcial: Arena Online PvP (Chrome mobile 390), conjuração real, teste de Fortitude manual pelo dono do alvo e gasto exato preservado após recarregar. Motor comum testado; não comprova História, Mesa, exploração, MCP, pergaminhos, varinhas ou outras fontes de item.",
     "relatedIds": [],
     "kind": "spell",
     "school": "necromancy",
@@ -32625,12 +32629,13 @@
     "summaryPt": "Encantamento [Morte, Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
     "descriptionPt": "Palavra de Poder: Matar (Encantamento [Morte, Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Nenhum. RM: Sim.",
     "descriptionEn": "You utter a single word of power that instantly kills one creature of your choice, whether the creature can hear the word or not. Any creature that currently has 101 or more hit points is unaffected by power word kill.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
-      "mesa"
+      "arena"
     ],
+    "limitationsPt": "Suporte parcial: Arena Online PvP (Chrome mobile 390), morte de alvo elegível sem TR e gasto exato preservado após recarregar. Motor comum testado; não comprova História, Mesa, exploração, MCP, pergaminhos, varinhas ou outras fontes de item.",
     "relatedIds": [],
     "kind": "spell",
     "school": "enchantment",

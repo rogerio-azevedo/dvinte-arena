@@ -32,10 +32,10 @@ const target=(state:ReturnType<typeof fixture>["state"])=>state.combatants.find(
 const spent=(state:ReturnType<typeof fixture>["state"],id:string)=>state.combatants.find(c=>c.id==="caster")!.preparedEntries!.filter(e=>e.spellId===id&&e.spent);
 describe("magias de morte sem ataque de toque",()=>{
  it("SRD C7/8 e C9 Guerra, Selos honestos",()=>{
-  expect(resolveCompendiumEntry("finger-of-death","spell")).toMatchObject({levelsByList:{wizard:7,sorcerer:7,druid:8},support:"reference"});
-  expect(resolveCompendiumEntry("power-word-kill","spell")).toMatchObject({levelsByList:{wizard:9,sorcerer:9,"domain:war":9},support:"reference"});
-  expect(getHonestCatalogSupportForSpell("finger-of-death")).toBe("reference");
-  expect(getHonestCatalogSupportForSpell("power-word-kill")).toBe("reference");
+  expect(resolveCompendiumEntry("finger-of-death","spell")).toMatchObject({levelsByList:{wizard:7,sorcerer:7,druid:8},support:"partial"});
+  expect(resolveCompendiumEntry("power-word-kill","spell")).toMatchObject({levelsByList:{wizard:9,sorcerer:9,"domain:war":9},support:"partial"});
+  expect(getHonestCatalogSupportForSpell("finger-of-death")).toBe("partial");
+  expect(getHonestCatalogSupportForSpell("power-word-kill")).toBe("partial");
  });
  it.each([99,-99])("Dedo da Morte: Fortitude humana, resultado %s, sem rolar dano antes do TR nem duplicar gasto",fort=>{
   const f=fixture("finger-of-death",150,fort);

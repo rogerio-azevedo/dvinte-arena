@@ -1,4 +1,4 @@
-import { getPriorityVerifiedIngress, priorityVerifiedLimitationsPt, type VerifiedPrioritySurface } from "./verified-priority-ingress";
+import { getPriorityVerifiedIngress, isNightVerifiedSpellId, priorityVerifiedLimitationsPt, type VerifiedPrioritySurface } from "./verified-priority-ingress";
 import type { SupportLevel } from "@/lib/data/compendium/schema";
 import { SPELLS } from "./catalog";
 import { SPELL_EFFECTS } from "./effects";
@@ -140,7 +140,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "antimagic-field":
     "Rota runtime suprime magias/voo mágico e fontes mágicas de luz em emanação de 3 m (não dissipável) com débito exato; não promovida a automático até homologar supressão completa de itens mágicos/armas/invocações, bloqueio de conjuração interna e todas as superfícies.",
   "draconic-polymorph":
-    "Rota especializada de transformação pessoal (V apenas, sem ASF, +8 FOR e +2 CON sobre média da forma, teto min(20, NC, DV), 1 min/NC) integrada via Anyspell Maior (Domínio 6º -> C5) e preparos C5 com máscara curada de equipamento para Troll de Guerra/Cavernas; catálogo permanece Consulta até homologação ampla de todas as superfícies e rotas arcanas diretas.",
+    "Rota especializada de transformação pessoal (V apenas, sem ASF, +8 FOR e +2 CON sobre média da forma, teto min(20, NC, DV), 1 min/NC). Homologação parcial da origem Anyspell Maior (Domínio 6º → C5).",
   darkness:
     "Rota runtime aplica escuridão mágica (20% camuflagem / sobreposição com Luz do Dia) e débito exato; não promovida porque ancora em combatente (não objeto tocado) e ainda não contrapõe/dissipa magias de luz por círculo.",
   darkvision:
@@ -300,8 +300,8 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "ray-of-exhaustion": "Piloto Mesa GM: Mago preparado C3/C4 Estender, toque sem dano, RM e Fortitude parcial P3. Sem Anyspell, espontâneo, armadura com ASF, Arena/Story ou outros hosts. Consulta até homologação real.",
   "waves-of-fatigue":
     "P7 runtime: cone 9 m, energia negativa, RM sem TR, afeta todos exceto conjurador, vivos vulneráveis; aplica fadiga instantânea não dissipável sem elevar fadigado a exausto. Recuperação por descanso/cura. Consulta até QA real.",
-  "finger-of-death":"Morte instantânea ou 3d6+NC (máx. +25) em Fortitude bem-sucedida, RM e proteção contra morte. Motor comum com P3; Consulta até QA real dos hosts.",
-  "power-word-kill":"Limiar de PV atuais validado somente na resolução após RM, sem TR; proteção contra morte e mental. Motor comum; Consulta até QA real dos hosts.",
+  "finger-of-death":"Morte instantânea ou 3d6+NC (máx. +25) em Fortitude bem-sucedida, RM e proteção contra morte. Motor comum com P3.",
+  "power-word-kill":"Limiar de PV atuais validado somente na resolução após RM, sem TR; proteção contra morte e mental. Motor comum.",
   "vigorous-circle": "Suplemento SpC p.229: escolha explícita de vivos aliados, RM inofensiva, cura acelerada por turno, sem acumular; natureza de fome/sede/asfixia e construto vivo exige arbitragem. Consulta até QA real.",
   "find-traps": "P8: bônus de intuição somente em Procurar armadilha marcada no catálogo de Story; não destreza, desarme ou detecção genérica. Mesa GM depende de contexto de perícia; Consulta até QA real.",
   regenerate: "P8 runtime: 3 rodadas completas consecutivas, cura 4d8+NC (máx. +35), contusão, fadiga e exaustão de aliado vivo. Anatomia depende de arbitragem; Consulta até QA real.",
@@ -525,6 +525,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
           : ["lib/rules/spells/p0-runtime-contract.test.tsx"],
   );
   if(canonical==="finger-of-death"||canonical==="power-word-kill")evidenceTests.add("lib/rules/spells/instant-death.test.ts");
+  if(canonical==="draconic-polymorph"){evidenceTests.add("lib/rules/spells/draconic-polymorph/draconic-polymorph-runtime.test.tsx");evidenceTests.add("lib/server/gm-campaign/draconic-polymorph-db.test.ts");}
   if(canonical==="spell-jump"||canonical==="remove-curse")evidenceTests.add("lib/rules/spells/self-utility.test.ts");
   if (canonical === "flame-strike") {
     evidenceTests.add("lib/rules/spells/r2-damage/r2-damage.test.ts");
@@ -573,12 +574,12 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     variableRangeScaling,
     rulesReviewed: true,
     surfaces: {
-      arenaLocal: canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : combatSurfaceStatus,
+      arenaLocal: isNightVerifiedSpellId(canonical) || canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       arenaOnline: canonical === "ray-of-exhaustion" || canonical === "find-traps" ? "reference" : R2_INFLICT_MASS_SET.has(canonical) && executable && catalogSupport === "partial" ? "automated" : combatSurfaceStatus,
-      story: canonical === "ray-of-exhaustion" ? "reference" : combatSurfaceStatus,
-      gmMesaCombat: canonical === "find-traps" ? "reference" : combatSurfaceStatus,
+      story: isNightVerifiedSpellId(canonical) || canonical === "ray-of-exhaustion" ? "reference" : combatSurfaceStatus,
+      gmMesaCombat: isNightVerifiedSpellId(canonical) ? (canonical === "draconic-polymorph" ? "partial" : "reference") : canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       gmMesaExploration: explorationStatus,
-      mcpCopilot: ["ray-of-exhaustion", "find-traps", "expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun", "spell-jump", "remove-curse"].includes(canonical) ? "reference" : combatSurfaceStatus,
+      mcpCopilot: isNightVerifiedSpellId(canonical) || ["ray-of-exhaustion", "find-traps", "expeditious-retreat", "false-life", "daze-monster", "power-word-blind", "power-word-stun", "spell-jump", "remove-curse"].includes(canonical) ? "reference" : combatSurfaceStatus,
       grimoire: "automated",
     },
     ...(priorityIngress ? { verifiedPriorityIngress: priorityIngress } : {}),

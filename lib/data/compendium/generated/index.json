@@ -22733,10 +22733,12 @@
       "dvinte-variant"
     ],
     "summaryPt": "Metamorfose pessoal com +8 FOR e +2 CON sobre os atributos médios da forma; limite de DV próprios e 20 DV.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
-      "sheet"
+      "sheet",
+      "arena",
+      "mesa"
     ],
     "priceCp": null,
     "priced": false,
@@ -26683,11 +26685,11 @@
       "circulo-7"
     ],
     "summaryPt": "Necromancia [Morte] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Fortitude parcial.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
-      "mesa"
+      "arena"
     ],
     "priceCp": null,
     "priced": false,
@@ -52760,11 +52762,11 @@
       "circulo-9"
     ],
     "summaryPt": "Encantamento [Morte, Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
-      "mesa"
+      "arena"
     ],
     "priceCp": null,
     "priced": false,
