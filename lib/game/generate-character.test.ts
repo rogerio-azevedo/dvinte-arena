@@ -1,9 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { ARMORS, CLASSES, FEATS, SHIELDS, SKILLS, WEAPONS, getClass, getRace } from "@/lib/data/srd";
+import { ARMORS, CLASSES, FEATS, SHIELDS, SKILLS, WEAPONS, getClass, getRace, getCatalogItem, resolveLoadout } from "@/lib/data/srd";
 import { applyLevelScores, applyRacialScores, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
-import { hasArenaSpellList, skillBudgetFor, validateBuild } from "./build-character";
+import { hasArenaSpellList, skillBudgetFor, validateBuild, combatantFromBuild } from "./build-character";
 import { featSlotsFor, replaceFeats } from "./feats";
 import { generateCharacter } from "./generate-character";
+import { budgetCp, priceCp, shopItems, spentCp, ownedIds, validatePurchase } from "./shop";
+import { multiclassProficiencies } from "./multiclass";
+import { equipItem } from "./inventory";
 
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
 const ALIGNMENTS = ["LB", "NB", "CB", "LN", "N", "CN", "LM", "NM", "CM"];
@@ -15,6 +18,28 @@ function skillBudget(build: ReturnType<typeof generateCharacter>): number {
 }
 
 describe("generateCharacter", () => {
+  test("explicit legal Druid scimitar uses canonical price, ownership and actual loadout (Mesa NPC path)", () => {
+    const input = {classId:"druid",raceId:"human",level:13,seed:1301,weaponId:"scimitar",armorId:null,shieldId:null};
+    const build = generateCharacter(input);
+    expect(build.weaponId).toBe("scimitar");
+    expect(priceCp("scimitar")).toBe(1500);
+    expect(getCatalogItem("scimitar")).toMatchObject({slot:"weapon",price:15,proficiency:"martial",baseId:"scimitar"});
+    expect(build.goldCp).toBe(budgetCp("druid",13)-spentCp(ownedIds(build)));
+    expect(validatePurchase(build)).toBeNull();
+    expect(multiclassProficiencies(build).extraWeaponProficiencies.has("scimitar")).toBe(true);
+    expect(shopItems("druid").some(item=>item.id==="scimitar")).toBe(true);
+    expect(shopItems("wizard").some(item=>item.id==="scimitar")).toBe(false);
+    expect(()=>generateCharacter({...input,classId:"wizard"})).toThrow(/profici.ncia/i);
+    const wizard=generateCharacter({classId:"wizard",level:13,seed:1301});
+    expect(equipItem({...wizard,bag:["scimitar"]},"scimitar","weapon").ok).toBe(false);
+    const druid=generateCharacter({...input,weaponId:"quarterstaff"});
+    expect(equipItem({...druid,bag:["scimitar"]},"scimitar","weapon")).toMatchObject({ok:true,build:{weaponId:"scimitar"}});
+    expect(resolveLoadout(build).weapon).toMatchObject({id:"scimitar",damageMedium:"1d6",damageSmall:"1d4",critRange:18,critMultiplier:2,damageType:"slashing",twoHanded:false});
+    expect(combatantFromBuild(build,{x:1,y:1}).attacks[0]).toMatchObject({critRange:18,critMultiplier:2,damageType:"slashing"});
+    expect(WEAPONS.some(w=>w.id==="scimitar")).toBe(false); // preserve seed's historical random gear pool
+    expect(()=>generateCharacter({...input,weaponId:"invalid-qa-item"})).toThrow(/Item desconhecido/);
+  });
+
   test("honors chosen class and level and produces a valid build", () => {
     const build = generateCharacter({ classId: "fighter", level: 1, seed: 1 });
     expect(build.classId).toBe("fighter");

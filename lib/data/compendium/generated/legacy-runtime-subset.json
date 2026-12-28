@@ -8329,6 +8329,89 @@
     "bonuses": []
   },
   {
+    "id": "scimitar",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cimitarra",
+    "nameEn": "Scimitar",
+    "aliases": [
+      "scimitar",
+      "cimitarra"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#scimitar",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (corte), corpo a corpo, crítico 18–20/×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 18–20/×2.",
+    "descriptionEn": "Scimitar: martial one-handed weapon. Cost 15 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical 18–20/x2; Range —; Weight 4 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 18,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
     "id": "scorching-ray",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",

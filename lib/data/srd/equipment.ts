@@ -69,6 +69,9 @@ export const WEAPONS: WeaponDef[] = LEGACY_WEAPON_IDS.map((id) =>
   getLegacyWeaponFromCompendium(id),
 );
 
+/** Canonical explicit base weapon support without changing the historical random gear pool. */
+export const EXPLICIT_WEAPONS: WeaponDef[] = [getLegacyWeaponFromCompendium("scimitar")];
+
 export const ARMORS: ArmorDef[] = [
   { id: "none", name: "Sem armadura", kind: "light", armorBonus: 0, maxDex: null, checkPenalty: 0, spellFailure: 0, price: 0 },
   ...LEGACY_ARMOR_IDS.map((id) => getLegacyArmorFromCompendium(id)),
@@ -80,7 +83,7 @@ export const SHIELDS: ArmorDef[] = [
 ];
 
 export function getWeapon(id: string): WeaponDef {
-  const weapon = WEAPONS.find((item) => item.id === id);
+  const weapon = WEAPONS.find((item) => item.id === id) ?? EXPLICIT_WEAPONS.find((item) => item.id === id);
   if (!weapon) throw new Error(`Arma desconhecida: ${id}`);
   return weapon;
 }

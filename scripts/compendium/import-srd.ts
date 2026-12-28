@@ -327,7 +327,7 @@ const LEGACY_RUNTIME_SUBSET_IDS = new Set([
   "daze-monster", "power-word-blind", "power-word-stun",
   "expeditious-retreat",
   "false-life",
-  // 11 armas legadas
+  // 11 armas da rolagem legada e uma arma explícita (Druida)
   "dagger",
   "mace",
   "quarterstaff",
@@ -339,6 +339,7 @@ const LEGACY_RUNTIME_SUBSET_IDS = new Set([
   "longbow",
   "shortbow",
   "light-crossbow",
+  "scimitar",
   // 9 armaduras legadas
   "padded",
   "leather",
