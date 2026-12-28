@@ -1094,6 +1094,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
   const special = weaponSpecialAbilitiesForItem(focused, itemId);
   const equipmentWeaponV2 = buildWeaponV2Certificate(focused, itemId, weapon.kind);
+  const physicalInstance = exactPrimaryWeaponInstance(focused, itemId);
   const improvedCrit =
     focused.feats.includes("improved-critical") && weaponMatchesFocus(focused, weapon.id);
   // SRD 3.5: Afiada (Keen) e Sucesso Decisivo Aprimorado NÃO acumulam.
@@ -1127,6 +1128,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
         : {}),
       ...(special.extraDamage ? { extraDamage: special.extraDamage } : {}),
       ...(equipmentWeaponV2 ? {equipmentWeaponV2} : {}),
+      ...(physicalInstance?.composition && weapon.kind === "melee" ? {equipmentPhysicalInstanceId:physicalInstance.instanceId} : {}),
       ...(special.elementalCommandWord ? { elementalCommandWord: true } : {}),
       magical: Boolean(getCatalogItem(itemId)?.magical || special.magicalFromInstance) || undefined,
     },

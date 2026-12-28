@@ -501,6 +501,7 @@ export interface ActiveEffect {
   weaponEnhancementScope?: "manufactured" | "natural-single" | "natural-all";
   /** ID do perfil de ataque alvo para bônus de arma única (Arma Mágica / Presa Mágica). */
   weaponTargetAttackId?: string;
+  alignedWeapon?: {instanceId:string;alignment:import("./spells/align-weapon-runtime").WeaponAlignment};
   /** Torna o ataque afetado mágico para superar RD/mágico. */
   makesWeaponMagical?: boolean;
   /** Bônus de atributo do tipo tamanho (ex.: Força dos Justos +4 FOR / +2 CON — acumula com melhoria). */
@@ -1122,6 +1123,8 @@ export interface AttackProfile {
   crossbow?: boolean;
   /** Bônus de melhoria mágico pré-existente da arma (para não empilhar com Espinhos/Arma Mágica). */
   enhancementBonus?: number;
+  /** Physical instance evidence for owned wielded weapon spells. */
+  equipmentPhysicalInstanceId?: string;
   /** Arma obra-prima (+1 ataque não acumulativo com bônus de melhoria de Arma Mágica). */
   masterwork?: boolean;
   /** Margem de ameaça já dobrada por Afiada ou Sucesso Decisivo Aprimorado (não acumula com Espinhos). */
@@ -1336,6 +1339,8 @@ export interface CombatAction {
   energyType?: EnergyProtectionType;
   /** ID do perfil de ataque alvo em Arma Mágica / Presa Mágica. */
   targetWeaponId?: string;
+  targetWeaponInstanceId?: string;
+  weaponAlignment?: import("./spells/align-weapon-runtime").WeaponAlignment;
   /** Modo de Presa Mágica Maior: arma natural única (+1/4 NC, máx. +5) ou todas (+1). */
   magicFangMode?: "single" | "all";
   /** IDs canônicos escolhidos em Imunidade à Magia (até floor(NC/4), <= 4º círculo, RM: Sim). */
@@ -2138,6 +2143,8 @@ export interface CombatState {
   dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
   /** Explicit host-provided durable day ledger; never initialized by combat entry. */
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
+  /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
+  alignWeaponPilot?: true;
 }
 
 export type GearKey =
