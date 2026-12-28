@@ -25483,11 +25483,13 @@
       "transmutation",
       "circulo-1"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "+30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -25879,11 +25881,13 @@
       "necromancy",
       "circulo-2"
     ],
-    "summaryPt": "Necromancia · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,

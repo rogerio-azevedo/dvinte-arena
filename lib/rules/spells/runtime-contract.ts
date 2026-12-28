@@ -75,6 +75,8 @@ export const PARTIAL_CATALOG_SPELL_IDS = [
   "magic-circle-against-evil",
   "magic-vestment",
   "spikes",
+  "expeditious-retreat",
+  "false-life",
   // Arena Online verified; full multi-surface QA remains open.
   ...R2_INFLICT_MASS_IDS,
   ...PRIORITY_VERIFIED_SPELL_IDS,
@@ -229,7 +231,7 @@ export const P0_ALL_RUNTIME_SPELL_IDS: readonly string[] = [
       !P6_DAMAGE_SET.has(id) &&
       !P6_BUFFS_SET.has(id) &&
       !P6_DEFENSE_SET.has(id) &&
-      !P7_CONTROL_SET.has(id) && id !== "vigorous-circle" && id !== "regenerate" && id !== "find-traps",
+      !P7_CONTROL_SET.has(id) && id !== "vigorous-circle" && id !== "regenerate" && id !== "find-traps" && id !== "expeditious-retreat" && id !== "false-life",
   ),
   ...VISION_RUNTIME_SPELL_IDS,
   "polymorph",

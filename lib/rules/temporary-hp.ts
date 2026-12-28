@@ -28,7 +28,7 @@ export function grantTemporaryHp(state:TempHpState,sourceId:string,amount:number
   const legacyIndex=pools.findIndex(p=>p.sourceId==="legacy");
   if(legacyIndex>=0) {
     const legacy=pools[legacyIndex]!;
-    const known=new Set(["spell:aid","spell:divine-power","spell:vampiric-touch"]);
+    const known=new Set(["spell:aid","spell:divine-power","spell:vampiric-touch","spell:false-life"]);
     const candidates=(state.activeEffects??[]).filter(e=>e.id!==effectId&&known.has(e.effectSpecId));
     // Um único efeito antigo distinto permite atribuir o saldo pré-migração.
     // Sem origem verificável não some arbitrariamente uma segunda aplicação.
@@ -62,6 +62,10 @@ export function absorbTemporaryHp(state:TempHpState,amount:number):number {
     const used=Math.min(pool.remaining,remaining);
     pool.remaining-=used;remaining-=used;
     if(remaining<=0)break;
+  }
+  // False Life ends when its single pool is fully discharged (no residual buff label).
+  if(pools.some(p=>p.sourceId==="spell:false-life"&&p.remaining===0)) {
+    state.activeEffects=state.activeEffects?.filter(e=>e.effectSpecId!=="spell:false-life");
   }
   sum(state);
   return amount-remaining;

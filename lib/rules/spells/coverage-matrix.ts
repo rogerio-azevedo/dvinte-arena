@@ -129,6 +129,8 @@ const P6_BUFFS_SPELL_SET = new Set<string>(P6_BUFFS_RUNTIME_SPELL_IDS);
 const P6_DEFENSE_SPELL_SET = new Set<string>(P6_DEFENSE_RUNTIME_SPELL_IDS);
 
 const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
+  "expeditious-retreat": "Combate: melhoria +30 pés no deslocamento terrestre (não acumula, não muda voo), 1 min/NC e salto. Exploração/Jornada, supressão por antimagia e homologação browser/PG entre modos pendentes.",
+  "false-life": "Combate: 1d10 + NC (máx. +10) PV temporários por fonte, 1h/NC ou até consumo; não cura PV reais. Recarga da mesma fonte não soma. Pré-buff arcano em exploração, supressão por antimagia e homologação browser/PG pendentes.",
   // 9 Consulta com rota runtime (NÃO promovidos a automated/partial por mero handler)
   "antimagic-field":
     "Rota runtime suprime magias/voo mágico e fontes mágicas de luz em emanação de 3 m (não dissipável) com débito exato; não promovida a automático até homologar supressão completa de itens mágicos/armas/invocações, bloqueio de conjuração interna e todas as superfícies.",
@@ -465,7 +467,9 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
     : "reference";
 
   const evidenceTests = new Set<string>(
-    canonical === "vigorous-circle"
+    (canonical === "expeditious-retreat" || canonical === "false-life")
+      ? ["lib/rules/spells/self-buffs-runtime.test.ts"]
+      : canonical === "vigorous-circle"
       ? ["lib/rules/spells/vigorous-circle/runtime.test.ts"]
       : canonical === "find-traps"
       ? ["lib/campaign/exploration/exploration.test.ts"]
@@ -562,7 +566,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
       story: combatSurfaceStatus,
       gmMesaCombat: canonical === "find-traps" ? "reference" : combatSurfaceStatus,
       gmMesaExploration: explorationStatus,
-      mcpCopilot: canonical === "find-traps" ? "reference" : combatSurfaceStatus,
+      mcpCopilot: ["find-traps", "expeditious-retreat", "false-life"].includes(canonical) ? "reference" : combatSurfaceStatus,
       grimoire: "automated",
     },
     ...(priorityIngress ? { verifiedPriorityIngress: priorityIngress } : {}),

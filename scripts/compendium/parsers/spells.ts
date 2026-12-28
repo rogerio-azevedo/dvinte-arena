@@ -35,6 +35,16 @@ interface LegacySpellMeta {
  * Nenhuma outra magia recebe selo `automated` ou `partial` sem implementação + teste no motor.
  */
 const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
+  "expeditious-retreat": {
+    namePt: "Recuo Acelerado", summaryPt: "+30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    support: "partial", effectRef: "spell.transmutation.expeditious-retreat", legacyCombat: {target:"self",rangeFeet:0},
+    limitationsPt: "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+  },
+  "false-life": {
+    namePt: "Vitalidade Ilusória", summaryPt: "1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    support: "partial", effectRef: "spell.necromancy.false-life", legacyCombat: {target:"self",rangeFeet:0},
+    limitationsPt: "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+  },
   "divine-power": {
     namePt:"Poder Divino",
     summaryPt:"BBA igual ao nível de personagem, +6 de melhoria em Força e 1 PV temporário por NC; 1 rodada/NC.",

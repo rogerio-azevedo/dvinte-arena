@@ -958,6 +958,14 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     roundsPerCl: 100,
     p1aMechanic: "stoneskin",
   },
+  "expeditious-retreat": {
+    kind: "buff", effectId: "spell:expeditious-retreat", label: "Recuo Acelerado",
+    roundsPerCl: 10, bonusType: "enhancement", speedBonus: 30, speedBonusLandOnly: true,
+  },
+  "false-life": {
+    kind: "buff", effectId: "spell:false-life", label: "Vitalidade Ilusória",
+    roundsPerCl: 600, tempHpDice: "1d10", tempHpMaxCl: 10,
+  },
   longstrider: {
     kind: "buff",
     effectId: "spell:longstrider",

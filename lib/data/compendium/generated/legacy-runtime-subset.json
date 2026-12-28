@@ -3469,6 +3469,182 @@
     }
   },
   {
+    "id": "expeditious-retreat",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Recuo Acelerado",
+    "nameEn": "Expeditious Retreat",
+    "aliases": [
+      "expeditious retreat",
+      "recuo acelerado"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-d-e.md",
+      "anchor": "expeditious-retreat",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    "descriptionPt": "Recuo Acelerado (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não. +30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    "descriptionEn": "This spell increases your base land speed by 30 feet. (This adjustment is treated as an enhancement bonus.) There is no effect on other modes of movement, such as burrow, climb, fly, or swim. As with any effect that increases your speed, this spell affects your jumping distance (see the Jump skill).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+    "effectRef": "spell.transmutation.expeditious-retreat",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "transmutation",
+    "descriptors": [],
+    "levelsByList": {
+      "bard": 1,
+      "sorcerer": 1,
+      "wizard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": true,
+      "textPt": "1 min./level (D)"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
+    }
+  },
+  {
+    "id": "false-life",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Vitalidade Ilusória",
+    "nameEn": "False Life",
+    "aliases": [
+      "false life",
+      "vitalidade ilusória"
+    ],
+    "tags": [
+      "magia",
+      "necromancy",
+      "circulo-2"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-f-g.md",
+      "anchor": "false-life",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    "descriptionPt": "Vitalidade Ilusória (Necromancia). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 hour/level or until discharged; see text. Teste de resistência: Nenhum. RM: Não. 1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    "descriptionEn": "You harness the power of unlife to grant yourself a limited ability to avoid death. While this spell is in effect, you gain temporary hit points equal to 1d10 +1 per caster level (maximum +10). Material Component: A small amount of alcohol or distilled spirits, which you use to trace certain sigils on your body during casting. These sigils cannot be seen once the alcohol or spirits evaporate.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+    "effectRef": "spell.necromancy.false-life",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "necromancy",
+    "descriptors": [],
+    "levelsByList": {
+      "sorcerer": 2,
+      "wizard": 2,
+      "assassin": 3
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "hours",
+      "perLevel": true,
+      "dismissible": false,
+      "textPt": "1 hour/level or until discharged; see text"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
+    }
+  },
+  {
     "id": "fear",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",

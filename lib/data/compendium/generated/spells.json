@@ -15479,15 +15479,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "descriptionPt": "Recuo Acelerado (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não.",
+    "summaryPt": "+30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
+    "descriptionPt": "Recuo Acelerado (Transmutação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não. +30 pés de melhoria ao deslocamento terrestre, 1 min/NC. Não altera voo ou outros deslocamentos.",
     "descriptionEn": "This spell increases your base land speed by 30 feet. (This adjustment is treated as an enhancement bonus.) There is no effect on other modes of movement, such as burrow, climb, fly, or swim. As with any effect that increases your speed, this spell affects your jumping distance (see the Jump skill).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+    "effectRef": "spell.transmutation.expeditious-retreat",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -15529,6 +15533,10 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
     }
   },
   {
@@ -15886,15 +15894,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Necromancia · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "descriptionPt": "Vitalidade Ilusória (Necromancia). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 hour/level or until discharged; see text. Teste de resistência: Nenhum. RM: Não.",
+    "summaryPt": "1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
+    "descriptionPt": "Vitalidade Ilusória (Necromancia). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 hour/level or until discharged; see text. Teste de resistência: Nenhum. RM: Não. 1d10 + NC (máx. +10) PV temporários, 1 hora/NC ou até consumo. Não cura PV reais.",
     "descriptionEn": "You harness the power of unlife to grant yourself a limited ability to avoid death. While this spell is in effect, you gain temporary hit points equal to 1d10 +1 per caster level (maximum +10). Material Component: A small amount of alcohol or distilled spirits, which you use to trace certain sigils on your body during casting. These sigils cannot be seen once the alcohol or spirits evaporate.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Combate testado no motor; homologação browser/PG, exploração e antimagia pendentes.",
+    "effectRef": "spell.necromancy.false-life",
     "relatedIds": [],
     "kind": "spell",
     "school": "necromancy",
@@ -15936,6 +15948,10 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
     }
   },
   {
