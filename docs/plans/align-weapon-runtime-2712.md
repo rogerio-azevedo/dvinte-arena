@@ -150,3 +150,41 @@ que atravesse encontros e sessões ainda impede writer/carry seguro;
 a autorização de RD paga não pode habilitar a permissão de conjuração
 do piloto local. Continuar com contrato de relógio, integração CAS/ACL
 do evento e efeito, rehydration/carry e UI/Chrome somente depois.
+
+### B2-C — piloto real durante combate Mesa, carry de duração paga (28/12)
+
+Gating `GM_ALIGN_WEAPON_PILOT_ENABLED` OFF por padrão e opt-in explícito
+do Mestre no começo de encontro em cena pública homologável. Preparo
+normal C2 explícito da ficha, sem sugestões, instância única empunhada,
+tendência legal, dono autenticado, sem ameaça, sem AMF, sem metamagia.
+O comando real `combat_action` usa CAS/idempotência da Mesa e contexto
+privado de autorização entregue ao motor; nenhum GM, colega/lease,
+IA, projeção ou payload de cliente pode conjurar pelo dono. UI de
+escolha sem defaults reaproveita o controle de treino. O efeito e
+débito são persistidos no mesmo run/transação; o recibo privado de
+origem não sai nas projeções. Não registra magia na rota geral.
+
+Novo encontro normal não reabilita o gate de conjuração. O carry
+de efeito pago somente é aceito a partir de run original terminado,
+mesma campanha/personagem, slot exato marcado gasto, instância/tendência
+e duração válidas, saldo atual não maior que o saldo do run original.
+A aplicação RD é separada da permissão de cast. A duração usa o relógio
+de efeitos já existente (tick por rodada do portador e avanço de
+vitals em exploração). Não há renovação ao iniciar encontro. Ataque
+beneficia apenas o qualificador de RD correspondente, nunca dano Holy.
+
+QA: 35 focais UI/IA/motor, TS/lint sem erros (warning antigo do engine);
+PG15 descartável 1/1, três contas sintéticas, comando real da Mesa:
+flag OFF rejeita; opt-in; dono conjura uma vez/retry, GM/colega e
+aplicação direta sem prova rejeitam; sobra 774s após rodada legítima;
+encerramento e segundo encontro sem opt-in retêm 774s e único C2 gasto;
+ataque real supera RD Bem sem dano Sagrado; revalidação rejeita recibo
+de outro contexto e saldo restaurado; ficha global intacta. Chrome
+real ainda em validação com runner separado.
+
+Limites: sem conjuração na exploração (B2-A/B), transferência, munição,
+terceiros, foco individualizado, ameaça/AoO, reforço durante encontro
+(paid carry ainda não revalidado nesse ingresso), Story/Online persistente.
+Fronteira global de tempo/campanha e avanços narrativos externos a vitals
+continuam pendentes. Não habilitar flag nem promover badge global
+até integração serial e homologação completa do escopo.

@@ -1,6 +1,7 @@
 import {beginVerifiedInvisibilityPurgeSelfCast} from "@/lib/rules/combat/engine";
 import {ENLARGE_SELF_D1,validCarryStructure} from "@/lib/rules/spells/enlarge-person/carry";
 import {reconcileEnlargePersonSuppression} from "@/lib/rules/spells/enlarge-person/lifecycle";
+import {configureMesaAlignWeapon,isMesaAlignWeaponPilotEnabled,verifyMesaAlignCarry,verifyMesaAlignCommand} from "./align-weapon-pilot";
 import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun,offerEnlargeSelfDomainAttempt,stagedEnlargeCommandSchema,verifyEnlargeSelfCarriedOrigin} from "./enlarge-self-host-store";
 import { beginVerifiedHideWardSelfCast,cancelVerifiedEnlargeSelfCast,dismissVerifiedEnlargeSelf } from "@/lib/rules/combat/engine";
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
@@ -2968,6 +2969,7 @@ export async function readGmSessionSnapshot(
         privateNotes: member.role === "gm" ? (camp.privateNotes ?? "") : undefined,
         r4PlayerPilot,r4GmPilot,hideWardPilot,enlargeSelfPilot,
         majorCloakPilotAvailable:isMesaMajorCloakPilotEnabled(),
+        alignWeaponPilotAvailable:isMesaAlignWeaponPilotEnabled(),
         sessionId: sess.id,
         phase: sess.phase,
         revision: sess.revision,
@@ -4160,6 +4162,17 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
           },
         });
         const runId = randomUUID();
+        // Paid carry uses only a finished source run, never the client or an unverified effect.
+        const alignSourceIds=[...new Set(effectiveHeroes.flatMap(h=>(h.vitals.activeEffects??[]).flatMap(e=>{
+          const id=e.mesaAlignWeaponCarry?.sourceRunId;return id&&/^[0-9a-f-]{36}$/i.test(id)?[id]:[];
+        })))];
+        const alignSources=alignSourceIds.length?await tx.select().from(gmEncounterRun).where(and(eq(gmEncounterRun.campaignId,campaignId),eq(gmEncounterRun.status,"finished"),inArray(gmEncounterRun.id,alignSourceIds))):[];
+        const verifiedAlign:Record<string,string[]>={};
+        for(const h of effectiveHeroes)for(const e of h.vitals.activeEffects??[]){
+          if(verifyMesaAlignCarry(campaignId,h,e,alignSources.find(r=>r.id===e.mesaAlignWeaponCarry?.sourceRunId))) (verifiedAlign[h.heroId]??=[]).push(e.id);
+        }
+        if(cmd.alignWeaponPilot&&(!isMesaAlignWeaponPilotEnabled()||!isR4PublicScene(runData)))throw new GmCampaignError("Piloto Alinhar Arma exige cena pública homologável.",403);
+        if(cmd.alignWeaponPilot||Object.keys(verifiedAlign).length)configureMesaAlignWeapon(runData,effectiveHeroes,runId,Boolean(cmd.alignWeaponPilot),verifiedAlign);
         if (cmd.majorCloakPilot) {
           if (!isMesaMajorCloakPilotEnabled()) throw new GmCampaignError("Piloto do manto indisponível.",403);
           const priorRuns=await tx.select({id:gmEncounterRun.id,status:gmEncounterRun.status,data:gmEncounterRun.data})
@@ -4678,6 +4691,10 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
           }
         }
 
+        const alignWeaponMesaOwner=action.type==="cast"&&action.spellId==="align-weapon"&&isR4PublicScene(run)
+          ?verifyMesaAlignCommand(run,activeRunRow.id,action,userId):null;
+        if(action.type==="cast"&&action.spellId==="align-weapon"&&(!alignWeaponMesaOwner||isGm||usedPeerLease||authz?.mode!=="owner"))
+          throw new GmCampaignError("Piloto Alinhar Arma exige comando do próprio dono em cena pública.",403);
         const majorCloakMesaOwner = action.type==="major-cloak-command"
           ? verifyMesaMajorCloakCommand({combat:run.combat,campaignId,runId:activeRunRow.id,action,
             requesterId:userId,requesterIsGm:isGm}) : null;
@@ -4696,6 +4713,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
             partyBuilds: (await loadHeroesWithMembers(tx, campaignId)).map((hero) => ({ ...hero.build, id: hero.heroId })),
             applyOpts: {...combatApplyOpts(run, { allowGmArbitrationOnPc: explicitGmPcMentalAuth }),
               ...(majorCloakMesaOwner?{majorCloakMesaOwner}:{}),
+              ...(alignWeaponMesaOwner?{alignWeaponMesaOwner}:{}),
             },
           });
           run.combat = applied.combat;

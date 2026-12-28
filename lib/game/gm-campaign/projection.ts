@@ -518,6 +518,10 @@ export function projectCombatForPlayer(
   return {
     combat: {
       ...(majorCloakContext?{roundItemContext:majorCloakContext}:{}),
+      ...(combat.alignWeaponPilot&&combat.alignWeaponMesaRunId&&viewerHeroSet&&Object.keys(combat.alignWeaponLocalEligibleEntries??{}).some(id=>viewerHeroSet.has(id)&&combat.combatants.find(c=>c.id===id)?.ownerId===viewerUserId)?{
+        alignWeaponPilot:true as const,alignWeaponLocalRunId:combat.alignWeaponMesaRunId,
+        alignWeaponLocalEligibleEntries:Object.fromEntries(Object.entries(combat.alignWeaponLocalEligibleEntries??{}).filter(([id])=>viewerHeroSet.has(id)&&combat.combatants.find(c=>c.id===id)?.ownerId===viewerUserId)),
+      }:{}),
       seed: 0,
       rngState: 0,
       round: combat.round,
@@ -1003,7 +1007,7 @@ export function projectEncounterRunForPlayer(
     input.peerLeasesByCombatantId,
   ).filter(action => (action.type !== "turn-undead" && action.type !== "greater-turn-undead") ||
     !input.run.vision?.enabled || input.run.vision.mode === "off").filter(action=>action.type!=="major-cloak-command"||
-      input.run.combat.combatants.find(c=>c.id===action.actorId)?.ownerId===input.viewerUserId);
+      input.run.combat.combatants.find(c=>c.id===action.actorId)?.ownerId===input.viewerUserId).filter(action=>action.spellId!=="align-weapon"||(!hiddenIds.size&&!input.run.hiddenUnits.length&&(!input.run.vision?.enabled||input.run.vision.mode==="off")&&input.run.combat.combatants.find(c=>c.id===action.actorId)?.ownerId===input.viewerUserId&&!input.run.combat.combatants.some(c=>isInvisibleInCombat(input.run.combat,c))));
 
   return {
     hiddenIds,
@@ -1053,7 +1057,7 @@ export function projectEncounterRunForGm(input: {
     input.hiddenIdsForLegalActions ?? new Set(),
     input.controllableActorIds,
     input.pcControl,
-  ).filter(action=>action.type!=="major-cloak-command");
+  ).filter(action=>action.type!=="major-cloak-command"&&action.spellId!=="align-weapon");
   let gmEncounterVision: ViewerVisionProjection | undefined;
   if (input.run.vision) {
     const allObservers = buildCombatVisionObservers(input.run.combat);
@@ -1080,9 +1084,10 @@ export function projectEncounterRunForGm(input: {
   }
   const gmCombat = structuredClone(input.run.combat);
   delete gmCombat.enlargeSelfStartedIds;delete gmCombat.enlargePersonSettlementReceipts;
+  delete gmCombat.alignWeaponMesaVerifiedEffects;delete gmCombat.alignWeaponMesaRunId;delete gmCombat.alignWeaponLocalEligibleEntries;delete gmCombat.alignWeaponLocalRunId;delete gmCombat.alignWeaponPilot;
   for(const actor of gmCombat.combatants){
     if(actor.pendingSpellCast?.arcaneEnlargeSelf)delete actor.pendingSpellCast.arcaneEnlargeSelf;
-    for(const effect of actor.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
+    for(const effect of actor.activeEffects??[]){delete effect.enlargeSelfCarryReceipt;delete effect.mesaAlignWeaponCarry;}
   }
   if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
@@ -1663,6 +1668,7 @@ export function projectSessionSnapshot(input: {
   enlargeSelfPilot?:import("./types").PlayerSessionSnapshot["enlargeSelfPilot"];
   r4GmPilot?:import("./types").R4GmPilotView;
   majorCloakPilotAvailable?:boolean;
+  alignWeaponPilotAvailable?:boolean;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
   inspectHeroId?: string | null;
@@ -1877,7 +1883,7 @@ export function projectSessionSnapshot(input: {
     const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
     const includePrivate = includePref || Boolean(effectiveInspectHeroId && m.heroId === effectiveInspectHeroId);
     const clonedVitals = structuredClone(m.vitals);
-    if(clonedVitals)for(const effect of clonedVitals.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
+    if(clonedVitals)for(const effect of clonedVitals.activeEffects??[]){delete effect.enlargeSelfCarryReceipt;delete effect.mesaAlignWeaponCarry;}
     if (clonedVitals && effectiveRole !== "gm") {
       clonedVitals.activeEffects = sanitizeActiveEffectsForViewer(clonedVitals.activeEffects, {
         viewerRole: "player", isOwner: includePrivate, hiddenActorIds: hiddenUnitIdsForVitals,
@@ -2021,6 +2027,7 @@ export function projectSessionSnapshot(input: {
       actorName:input.run.combat.combatants.find(c=>c.id===input.run!.enlargeOwnerRequest!.actorId)?.name??"Herói",
       operation:input.run.enlargeOwnerRequest.operation}}:{}),
     ...(input.majorCloakPilotAvailable?{majorCloakPilotAvailable:true}:{}),
+    ...(input.alignWeaponPilotAvailable?{alignWeaponPilotAvailable:true}:{}),
     ...(input.run?.purgeRequest?.revision===input.revision ?{purgeRequest:{requestId:input.run.purgeRequest.requestId,actorName:input.run.combat.combatants.find(c=>c.id===input.run!.purgeRequest!.actorId)?.name??"Herói",preparedEntryId:input.run.purgeRequest.preparedEntryId}}:{}),
     viewingAsPlayer: false,
     you: input.viewerUserId,

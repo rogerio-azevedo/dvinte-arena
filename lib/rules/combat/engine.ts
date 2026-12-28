@@ -497,6 +497,7 @@ import type {
 export interface ApplyActionOptions {
   /** Trusted server authorization for a direct owner Mesa pilot cloak command. */
   majorCloakMesaOwner?: { actorId: string; encounterId: string };
+  alignWeaponMesaOwner?: {actorId:string;runId:string};
   /** Internal GM transaction proof for R4 continuation, never a client action field. */
   r4HostContext?:R4RuntimeHostContext;
   aooMode?: AooMode;
@@ -4391,7 +4392,8 @@ function resolveAttack(
 
   const equipmentV2Hit = suppressWeaponRiders ? null : resolveWeaponV2Hit(attacker, attack, target, weaponConfirmation);
   const vorpal = !suppressWeaponRiders&&!nonlethal ? vorpalOutcome(attacker,attack,target,d20,weaponConfirmation) : "none";
-  const alignedTags = state.alignWeaponPilot ? alignedWeaponDrTags(attacker,attack,hasAntimagicSuppressionAt(state,attacker)) : [];
+  const alignAuthorization=state.alignWeaponMesaRunId ? attacker.activeEffects?.some(e=>e.alignedWeapon?.instanceId===attack.equipmentPhysicalInstanceId&&e.mesaAlignWeaponCarry&&state.alignWeaponMesaVerifiedEffects?.[attacker.id]?.includes(e.id)) : state.alignWeaponPilot;
+  const alignedTags = alignAuthorization ? alignedWeaponDrTags(attacker,attack,hasAntimagicSuppressionAt(state,attacker)) : [];
   const weaponAlignmentTags = [...new Set([...(equipmentV2Hit?.alignmentBypass ?? []),...alignedTags])];
   const attackDamageOpts: DamageOptions = {
     ...(weaponAlignmentTags.length ? {weaponAlignmentTags} : {}),
@@ -7566,6 +7568,7 @@ function resolveSpell(
   if(baseSpell.id==="enlarge-person")throw new Error("Conjuração exclusiva do piloto de host autorizado.");
   if(baseSpell.id==="align-weapon"){
     if(!state.alignWeaponPilot || (state.alignWeaponLocalEligibleEntries && !state.alignWeaponLocalEligibleEntries[actor.id]?.includes(action.preparedEntryId??"")) || opts.skipSpend || action.continueCast || threatenedByEnemy(state,actor) || hasAntimagicSuppressionAt(state,actor)) throw new Error("Piloto Alinhar Arma indisponível.");
+    if(state.alignWeaponMesaRunId&&(activeActionOptions?.alignWeaponMesaOwner?.actorId!==actor.id||activeActionOptions.alignWeaponMesaOwner.runId!==state.alignWeaponMesaRunId))throw Error("Alinhar Arma exige dono autenticado na Mesa.");
     const blocked=alignWeaponError(actor,action);if(blocked)throw new Error(blocked);
   } else if(action.weaponAlignment || action.targetWeaponInstanceId) throw new Error("Parâmetros de Alinhar Arma inválidos.");
   if (action.continueCast) {
@@ -8160,7 +8163,13 @@ function resolveSpellEffect(
     if(!state.alignWeaponPilot || action.type!=="cast" || action.targetId!==actor.id ||
         (state.alignWeaponLocalEligibleEntries&&!state.alignWeaponLocalEligibleEntries[actor.id]?.includes(action.preparedEntryId??""))||alignWeaponError(actor,action,true))
       throw new Error("Piloto Alinhar Arma indisponível.");
-    applyActiveEffect(actor,alignedWeaponEffect(actor,action,cl,state.round,rulesVersion));
+    const aligned=alignedWeaponEffect(actor,action,cl,state.round,rulesVersion);
+    if(state.alignWeaponMesaRunId){
+      aligned.mesaAlignWeaponCarry={sourceRunId:state.alignWeaponMesaRunId,entryId:action.preparedEntryId!};
+      state.alignWeaponMesaVerifiedEffects??={};
+      state.alignWeaponMesaVerifiedEffects[actor.id]=[...(state.alignWeaponMesaVerifiedEffects[actor.id]??[]),aligned.id];
+    }
+    applyActiveEffect(actor,aligned);
     log(state,{type:"buff",actorId:actor.id,targetId:actor.id,message:`${actor.name}: Arma alinhada ao ${ALIGN_WEAPON_LABELS[action.weaponAlignment!]} (${cl} min).`});
     return;
   }
