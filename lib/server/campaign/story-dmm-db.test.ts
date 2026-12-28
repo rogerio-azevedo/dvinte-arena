@@ -25,7 +25,8 @@ describe.skipIf(!url)("Story Coop DMM — disposable PostgreSQL",()=>{
     const base=generateCharacter({level:13,classId:"cleric",seed:1302});
     const required=["extend-spell","persistent-spell","divine-metamagic","extra-turning"];
     const ramza:CharacterBuild={...base,id:randomUUID(),ownerId:b,name:"Ramza QA",alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:good"],
-      bag:["nightstick"],feats:[...required,...base.feats.filter(f=>!required.includes(f))].slice(0,base.feats.length),divineMetamagicFeatId:"persistent-spell",
+      // Maximum legal Concentration ranks at level 13; defensive casting is not an automatic failure on a natural 1.
+      skillRanks:{concentration:16},bag:["nightstick"],feats:[...required,...base.feats.filter(f=>!required.includes(f))].slice(0,base.feats.length),divineMetamagicFeatId:"persistent-spell",
       spells:["divine-favor","bless","shield-of-faith"],grimoire:{preparedSpells:{"1":["divine-favor","bless","shield-of-faith"]},revision:1}};
     expect(isValidCampaignHero(ramza)).toBe(true);
     await db.insert(schema.character).values([fighter,ramza].map(c=>({id:c.id,ownerId:c.ownerId!,name:c.name,raceId:c.raceId,classId:c.classId,level:c.level,xp:c.xp,build:c})));
@@ -109,7 +110,26 @@ describe.skipIf(!url)("Story Coop DMM — disposable PostgreSQL",()=>{
     expect(onlineInput.safeParse({key:combatRequest.key,sessionId:combatRequest.sessionId,expectedRevision:combatRequest.expectedRevision,command:combatCmd}).success).toBe(true);
     const castReceipt=await store.executeCampaign(b,combatRequest);
     expect(await store.executeCampaign(b,combatRequest)).toEqual(castReceipt);
-    const reloaded=(await fight.read()).activeCombat!.combatants.find(c=>c.id===caster.id)!;
+    // Initiative depends on this synthetic party's IDs. If a wolf reached Ramza
+    // first, the legal defensive cast opens a real human Concentration check.
+    // No resource may be spent while it is pending; resolve the owner's request
+    // through the same persisted command path rather than assuming synchronous completion.
+    let resolvedCombat=(await fight.read()).activeCombat!;
+    const concentration=resolvedCombat.interactiveRolls?.pending.find(req=>req.kind==="concentration"&&req.actorId===caster.id&&req.status==="pending");
+    if(concentration){
+      const pendingCaster=resolvedCombat.combatants.find(c=>c.id===caster.id)!;
+      expect(pendingCaster.turnUndeadSpent??0).toBe(0);
+      expect(pendingCaster.turnUndeadRemaining).toBe(initialPool);
+      expect(pendingCaster.preparedEntries?.find(e=>e.entryId===entry.entryId)?.spent).toBe(false);
+      expect(concentration.bonus+1).toBeGreaterThanOrEqual(concentration.dc!);
+      if(concentration.availableAtMs>Date.now())await new Promise(r=>setTimeout(r,Math.min(11_000,concentration.availableAtMs-Date.now()+30)));
+      const resolveReq=await fight.envelope(b,{type:"act",action:{type:"resolve-roll",actorId:caster.id,rollRequestId:concentration.id}});
+      const resolveReceipt=await store.executeCampaign(b,resolveReq);
+      expect(await store.executeCampaign(b,resolveReq)).toEqual(resolveReceipt);
+      resolvedCombat=(await fight.read()).activeCombat!;
+      expect(resolvedCombat.interactiveRolls?.recentResolved.find(req=>req.id===concentration.id)?.result?.passed).toBe(true);
+    }
+    const reloaded=resolvedCombat.combatants.find(c=>c.id===caster.id)!;
     expect(reloaded.turnUndeadSpent).toBe(7);
     expect(reloaded.turnUndeadRemaining).toBe(initialPool-7);
     expect(reloaded.preparedEntries?.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
