@@ -1,4 +1,5 @@
 import type { Combatant } from "@/lib/rules/types";
+import { isPlayerRollActor } from "./core";
 import type {
   InitiativeRollEntry,
   InteractiveRollsState,
@@ -302,8 +303,9 @@ export function authorizeRollResolution(input: {
   const liveOwnerId = actor
     ? (actor.ownerId ?? null)
     : (request.authorizedOwnerUserId ?? null);
+  const control = input.liveUnitControl;
   const isLivePlayerOwned = actor
-    ? Boolean(actor.ownerId || actor.kind === "pc" || actor.companionMeta)
+    ? isPlayerRollActor(actor, control === "manual" || control === "auto" || control === "gm" || control === "ai")
     : request.authorizedController === "player";
 
   if (requesterRole === "system-timeout") {

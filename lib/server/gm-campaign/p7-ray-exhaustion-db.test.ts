@@ -69,6 +69,10 @@ describe.skipIf(!QA_DB)("P7 Raio — authoritative Mesa PostgreSQL",()=>{
   await cmd(gm.id,{type:"scene_move_hero",heroId:w,position:{x:3,y:4}});
   await cmd(gm.id,{type:"scene_move_hero",heroId:f,position:{x:3,y:5}});
   await cmd(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:701});
+  expect(await unit("qa-ray-healer")).toMatchObject({kind:"pc",team:"party",gmNpcClass:true});
+  expect((await combat()).interactiveRolls!.pending.find(r=>r.actorId==="qa-ray-healer")?.authorizedController).toBe("gm");
+  expect((await combat()).interactiveRolls!.pending.find(r=>r.actorId===w)?.authorizedController).toBe("player");
+  expect((await combat()).interactiveRolls!.pending.find(r=>r.actorId===f)?.authorizedController).toBe("player");
   for(const r of (await combat()).interactiveRolls?.pending??[])await cmd(authorizedActorUser(r.actorId),{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});
   // Deterministic fixtures created solely in local PG; a known seed ensures an
   // ordinary successful touch without changing any runtime roll/result. Restore

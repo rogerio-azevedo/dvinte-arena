@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
-import { applyAction, getLegalActions } from "@/lib/rules/combat/engine";
+import { applyAction, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { authorizeRollResolution, resolveRollControllerForCombatant } from "@/lib/rules/interactive-rolls";
+import { buildCombatantFromUnit } from "./creatures";
 import { hasCondition } from "@/lib/rules/conditions";
 import { CELL_VISION_CODE } from "@/lib/rules/vision";
 import { fireSceneCue } from "@/lib/tabletop/scene";
@@ -1795,4 +1798,39 @@ describe("Domínio puro · Campanha com Mestre", () => {
     });
     expect(freshSorc.spellSlots.find((s) => s.level === 1)!.remaining).toBe(initialLvl1Max);
   });
+});
+
+it("NPC de classe aliado mantém ficha/PV de PC mas tem rolagem GM somente por origem e controle explícitos",()=>{
+  const build={...generateCharacter({classId:"cleric",level:5,seed:727}),name:"Curador QA",id:"global-qa",ownerId:undefined};
+  const npc=buildCombatantFromUnit({unitId:"npc-cleric-qa",label:"Curador QA",source:{kind:"creature",creatureId:"qa-creature"},team:"party",position:{x:2,y:2},control:"manual"},{
+    "qa-creature":{id:"qa-creature",name:"Curador QA",kind:"npc-class",teamDefault:"party",build,createdAt:"2026-12-28T00:00:00Z",updatedAt:"2026-12-28T00:00:00Z"}
+  });
+  const unmapped= combatantFromBuild({...build,id:"unmapped-pc"}, {x:3,y:2});
+  const owned= combatantFromBuild({...build,id:"owned-pc",ownerId:"real-owner-qa"}, {x:3,y:3});
+  const foe=buildCombatantFromUnit({unitId:"foe",label:"Orc QA",source:{kind:"srd",templateId:"orc"},team:"monsters",position:{x:5,y:5},control:"auto"},{});
+  expect(npc).toMatchObject({team:"party",kind:"pc",gmNpcClass:true,hp:unmapped.hp,maxHp:unmapped.maxHp,casterLevel:unmapped.casterLevel});
+  expect(npc.ownerId).toBeUndefined();
+  const state=startCombat({party:[npc,unmapped,owned],monsters:[foe],map:{width:10,height:10,walls:[]},seed:727,
+    endPolicy:"manual-gm",interactiveRolls:{enabled:true,defaultTimeoutMs:10_000,nowMs:1000,gmUnitControl:{[npc.id]:"gm",foe:"ai"}}});
+  const ir=state.interactiveRolls!;
+  const req=ir.pending.find(r=>r.actorId===npc.id)!;
+  const pcReq=ir.pending.find(r=>r.actorId===unmapped.id)!;
+  const ownedReq=ir.pending.find(r=>r.actorId===owned.id)!;
+  expect(req.authorizedController).toBe("gm");
+  expect(pcReq.authorizedController).toBe("player");
+  expect(ownedReq.authorizedController).toBe("player");
+  expect(resolveRollControllerForCombatant(npc,{gmUnitControl:{[npc.id]:"ai"}})).toBe("ai");
+  expect(resolveRollControllerForCombatant(npc,{})).toBe("player");
+  expect(resolveRollControllerForCombatant(unmapped,{gmUnitControl:{[unmapped.id]:"gm"}})).toBe("player");
+  expect(authorizeRollResolution({request:req,actorCombatant:npc,requesterRole:"gm",liveUnitControl:"manual"})).toEqual({ok:true,source:"manual"});
+  expect(authorizeRollResolution({request:req,actorCombatant:npc,requesterRole:"gm",liveUnitControl:"auto"}).ok).toBe(false);
+  expect(authorizeRollResolution({request:req,actorCombatant:npc,requesterRole:"gm"}).ok).toBe(false);
+  expect(authorizeRollResolution({request:req,actorCombatant:npc,requesterRole:"player",requesterUserId:"real-owner-qa",liveUnitControl:"manual"}).ok).toBe(false);
+  expect(authorizeRollResolution({request:pcReq,actorCombatant:unmapped,requesterRole:"gm",liveUnitControl:"manual"}).ok).toBe(false);
+  const badMarker={...owned,gmNpcClass:true as const};
+  expect(resolveRollControllerForCombatant(badMarker,{gmUnitControl:{[owned.id]:"gm"}})).toBe("player");
+  expect(authorizeRollResolution({request:ownedReq,actorCombatant:badMarker,requesterRole:"gm",liveUnitControl:"manual"}).ok).toBe(false);
+  const companion={...npc,companionMeta:{companionId:"comp",ownerCombatantId:owned.id,kind:"animal-companion" as const,speciesId:"wolf"}};
+  expect(resolveRollControllerForCombatant(companion,{gmUnitControl:{[npc.id]:"gm"}})).toBe("player");
+  expect(authorizeRollResolution({request:req,actorCombatant:companion,requesterRole:"gm",liveUnitControl:"manual"}).ok).toBe(false);
 });

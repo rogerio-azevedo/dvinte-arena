@@ -199,6 +199,14 @@ export function isInitiativePending(state: Pick<CombatState, "interactiveRolls">
  * - Monstro/NPC de Mesa GM com `gmUnitControl[id] === "gm"` -> "gm" (quando explícito) ou "ai"
  * - Monstro padrão -> "ai"
  */
+export function isPlayerRollActor(combatant: Combatant, hasExplicitNpcControl = false): boolean {
+  // Player ownership or companion identity always wins. Only a class NPC
+  // built by the GM encounter constructor with explicit unit control may
+  // use PC-style vitality without being treated as a player.
+  if (combatant.ownerId || combatant.companionMeta) return true;
+  return combatant.kind === "pc" && !(combatant.gmNpcClass === true && hasExplicitNpcControl);
+}
+
 export function resolveRollControllerForCombatant(
   combatant: Combatant,
   ir: Pick<
@@ -206,10 +214,8 @@ export function resolveRollControllerForCombatant(
     "gmUnitControl" | "autoDelegatedActorIds" | "gmDelegatedActorIds"
   >,
 ): "player" | "gm" | "ai" {
-  const isHumanPlayable =
-    combatant.kind === "pc" ||
-    Boolean(combatant.companionMeta) ||
-    Boolean(combatant.ownerId);
+  const control = ir.gmUnitControl?.[combatant.id];
+  const isHumanPlayable = isPlayerRollActor(combatant, control === "gm" || control === "ai");
 
   if (isHumanPlayable) {
     if (ir.autoDelegatedActorIds?.includes(combatant.id)) return "ai";

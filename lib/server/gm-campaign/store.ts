@@ -4331,7 +4331,7 @@ export async function executeGmSessionCommand(
                   activeLease?.controller === "game_ai"
                     ? activeLease.controller
                     : null,
-                liveUnitControl: run.unitControl[lookup.request.actorId] ?? "auto",
+                liveUnitControl: run.unitControl[lookup.request.actorId] ?? (actorUnit?.gmNpcClass ? undefined : "auto"),
               });
               if (!auth.ok) {
                 throw new GmCampaignError(auth.error, auth.status);
@@ -4920,7 +4920,7 @@ export async function executeGmSessionCommand(
                 requesterRole: "game-ai-lease",
                 requesterUserId: userId,
                 activeLeaseController: aiAuthz.lease.controller === "game_ai" ? "game_ai" : null,
-                liveUnitControl: run.unitControl[unit.id] ?? "auto",
+                liveUnitControl: run.unitControl[unit.id] ?? (unit.gmNpcClass ? undefined : "auto"),
               });
               if (!rollAuth.ok) {
                 if (!firstReject) {
@@ -4945,7 +4945,7 @@ export async function executeGmSessionCommand(
                 requesterRole: "game-ai-lease",
                 requesterUserId: userId,
                 activeLeaseController: null,
-                liveUnitControl: "auto",
+                liveUnitControl: run.unitControl[unit.id] ?? (unit.gmNpcClass ? undefined : "auto"),
               });
               if (rollAuth.ok && nowMs >= req.availableAtMs) {
                 eligibleToResolve.push({ req, unit, lease: null });

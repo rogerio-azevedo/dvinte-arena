@@ -1674,6 +1674,8 @@ export interface Combatant {
   /** Identidade opcional quando o combatente é um companheiro/familiar independente vinculado a outro combatente. */
   companionMeta?: CombatantCompanionMeta;
   kind: "pc" | "monster";
+  /** Proveniência de unidade NPC de classe construída pela Mesa GM (não altera regras de PV/kind). */
+  gmNpcClass?: true;
   miniId?: string;
   portrait?: CharacterPortrait;
   size: Size;
