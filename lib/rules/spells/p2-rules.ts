@@ -846,6 +846,14 @@ export function mentalControlTargetError(
   return `${label} sobre personagem jogador (PC) exige decisão e autorização explícita do Mestre; controle direto de PC é bloqueado.`;
 }
 
+/** First Charm Animal route: source-backed Animal type only, no PC/owner/
+ * companion even with GM arbitration. Never infer Animal from appearance. */
+export function charmAnimalTargetError(target: Combatant): string | null {
+  if (target.undead || target.construct || !/^animal(?:\s|$)/i.test(target.creatureType?.trim() ?? "")) return "Enfeitiçar Animal exige criatura do tipo Animal.";
+  if (target.kind!=="monster" || target.ownerId || target.companionMeta) return "Enfeitiçar Animal neste modo exige NPC animal sem dono e não companheiro.";
+  return null;
+}
+
 export function dominateTargetControlError(
   actor: Combatant,
   target: Combatant,

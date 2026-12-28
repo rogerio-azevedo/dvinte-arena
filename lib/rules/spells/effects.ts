@@ -262,6 +262,7 @@ export type SpellEffectFamily =
         | "hold-animal"
         | "hideous-laughter"
         | "charm-person"
+        | "charm-animal"
         | "dominate-person";
       /** Lote P6-BUFFS: cone debuff `crushing-despair` resolvido via `p6-mass-buffs/engine-adapter.ts`. */
       p6ControlMechanic?: "crushing-despair";
@@ -1274,6 +1275,15 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     descriptor: "mind-affecting",
     humanoidOnly: true,
     p2Mechanic: "charm-person",
+  },
+  "charm-animal": {
+    kind: "control",
+    effectId: "spell:charm-animal",
+    label: "Enfeitiçar Animal",
+    save: "will",
+    descriptor: "mind-affecting",
+    livingOnly: true,
+    p2Mechanic: "charm-animal",
   },
   "dominate-person": {
     kind: "control",

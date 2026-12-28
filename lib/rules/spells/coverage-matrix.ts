@@ -319,6 +319,8 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: alcance Médio, criatura viva, 1 rodada/NC, Vontade anula, RM Sim, [Afeta a Mente]; paralisa na falha e executa novo teste de Vontade toda rodada no turno do alvo (ação completa, via especificação modular `repeatedSave` sem pre-roll falso); respeita imunidades mentais, Movimentação Livre, Remover Paralisia e Quebrar Encantamento.",
   "charm-person":
     "P2 runtime: alcance Curto, humanoide, 1 hora/NC, Vontade anula (+5 se ameaçado/atacado pelo conjurador/aliados), RM Sim, [Afeta a Mente]; torna NPC amigável ao conjurador sem transferir turno nem sequestrar PC, quebra imediatamente sob ameaça/ataque do grupo, suprimido por Proteção contra o Mal e inclui helper de disputa oposta de Carisma.",
+  "charm-animal":
+    "P2 extensão: Druida/Patrulheiro C1, animal NPC sem dono/companheiro, alcance Curto, 1 h/NC, Vontade anula (+5 ameaçado), RM Sim, amizade não transfere controle; quebra sob hostilidade e proteções mentais/AMF suprimem. Consulta até prova de host real; ordens/disputa Carisma e metamagia não homologadas.",
   "dominate-person":
     "P2 runtime: 1 rodada completa (conclui no início do próximo turno via `pendingSpellCast` sanitizado), alcance Curto, humanoide, 1 dia/NC, Vontade anula, RM Sim, [Afeta a Mente]; controle limitado por diretivas em humanoide NPC (ação de movimento; bloqueia ordens autodestrutivas; novo Vontade +2 contra ordens contrárias à natureza; suprimido por Proteção contra o Mal). Bloqueada fail-closed sobre PC real fora de arbitragem do Mestre — jamais sequestra PC ou cria permissão cruzada.",
 

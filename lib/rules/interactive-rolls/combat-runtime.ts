@@ -3329,6 +3329,8 @@ function resolveSinglePendingRoll(
     }
 
     case "p2-charm-person-save": {
+      const animal=cont.spellId==="charm-animal";
+      const label=animal?"Enfeitiçar Animal":"Enfeitiçar Pessoa";
       const caster = state.combatants.find((c) => c.id === cont.casterId);
       const target = state.combatants.find((c) => c.id === cont.targetId);
       if (!target) throw new Error("Alvo de Enfeitiçar Pessoa não encontrado");
@@ -3345,7 +3347,7 @@ function resolveSinglePendingRoll(
           source: "spell",
           school: "enchantment",
           descriptor: "mind-affecting",
-          sourceLabel: "Enfeitiçar Pessoa",
+          sourceLabel: label,
           ...(cont.threatenedBonus
             ? { extraBonus: { label: "ameaçado/atacado (Enfeitiçar)", value: 5 } }
             : {}),
@@ -3379,6 +3381,7 @@ function resolveSinglePendingRoll(
       });
       if (!res.immune && !res.passed && !hasCondition(target, "dead") && target.hp > -10) {
         applyP2CharmPersonEffect({
+          ...(animal?{spellId:"charm-animal" as const}:{}),
           state,
           casterId: cont.casterId,
           casterName: caster?.name ?? "Conjurador",

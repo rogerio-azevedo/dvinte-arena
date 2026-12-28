@@ -225,7 +225,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(176);
+    expect(SPELLS).toHaveLength(177);
     const runtimeExtendedSpellIds = new Set([
       "spell-jump", "remove-curse",
       "light",
@@ -286,6 +286,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "blink",
       "hold-monster",
       "charm-person",
+      "charm-animal",
       "dominate-person",
       // Lote R2-B (4 magias Infligir Ferimentos em Massa: parciais após QA Arena Online; Despedaçar permanece fora do runtime).
       "inflict-light-wounds-mass",
@@ -856,7 +857,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(176);
+    expect(audit.currentInventory.spells).toBe(177);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

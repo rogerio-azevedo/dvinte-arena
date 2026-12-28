@@ -653,6 +653,8 @@ export type RollContinuation =
     }
   | {
       kind: "p2-charm-person-save";
+      /** Optional compatible discriminant for the Animal-only NPC route. */
+      spellId?: "charm-animal";
       casterId: string;
       targetId: string;
       spellLevel: number;

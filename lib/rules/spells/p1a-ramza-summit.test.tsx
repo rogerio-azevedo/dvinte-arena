@@ -203,19 +203,19 @@ function nextTurnOf(state: CombatState, actorId: string): CombatState {
 describe("P1A — Contrato, honestidade de badges e débito canônico dos 14 IDs", () => {
   test("registra exatamente os 14 IDs P1A, só doze promovidos por prova real, preservando badges no compêndio, Grimório ou MCP", () => {
     expect(P1A_SPELL_IDS).toHaveLength(14);
-    expect(SPELLS).toHaveLength(176);
-    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(176);
-    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(181);
+    expect(SPELLS).toHaveLength(177);
+    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(177);
+    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(182);
 
     const summary = summarizeAllSpellCoverage();
-    expect(summary.totalAudited).toBe(181);
+    expect(summary.totalAudited).toBe(182);
     expect(summary.p1aCount).toBe(14);
-    expect(summary.playableRuntimeCount).toBe(171);
+    expect(summary.playableRuntimeCount).toBe(172);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
       partial: 64,
       manual: 0,
-      reference: 56, // três selos promovidos por prova real delimitada
+      reference: 57, // três selos promovidos por prova real delimitada
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
