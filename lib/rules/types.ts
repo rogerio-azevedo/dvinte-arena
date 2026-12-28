@@ -1383,6 +1383,8 @@ export interface CombatAction {
   hellfire?: boolean;
   /** Arma/desarma consentimento explícito para Escudo Infernal reativo (ação imediata, custa 1 dano CON). */
   armed?: boolean;
+  /** Revisão de encontro do comando de item por rodadas, enviada pelo cliente online. */
+  roundItemEncounterId?: string;
   /** Efeito metamágico escolhido na Infusão Infernal (Hellfire Warlock 2). */
   infusionMetamagic?: "empower" | "enlarge" | "widen" | "energy-substitution";
   /** Vestígio escolhido no ritual de Pacto de Alma (Pactuante). */

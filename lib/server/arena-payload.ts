@@ -7,6 +7,7 @@ import { getEffectiveZoneCells } from "@/lib/rules/spells/p2-rules";
 import { remapProjectedAttackSequence } from "@/lib/rules/combat/attack-sequence-projection";
 import type { CharacterBuild, CombatAction, CombatState, Team } from "@/lib/rules/types";
 import type { ArenaRecord } from "./models";
+import { projectSandboxMajorCloakContext } from "./arena-sandbox/major-cloak";
 
 const HP_ANNOTATION = /\s*\((?:PV|agora)\s*-?\d+\)|\s*\(Contusão\s+\d+[^)]*\)/g;
 
@@ -638,6 +639,19 @@ export function arenaPayload(
       ? projectPvpCombatForViewer(record.combat, you)
       : projectPveCombatForViewer(record.combat, you);
   const combat = projected.combat;
+  // The base projection spreads CombatState; remove the authoritative journal
+  // before returning anything to a viewer (including PvP or old contexts).
+  const cloakContext = progressionPolicy === "sandbox" && record.mode === "multiplayer"
+    ? projectSandboxMajorCloakContext(record.combat, you)
+    : undefined;
+  if (cloakContext) combat.roundItemContext = cloakContext;
+  else delete combat.roundItemContext;
+  if (record.combat.roundItemContext) {
+    const ownerIds = new Set(record.combat.combatants.filter(c => you && c.ownerId === you).map(c => c.id));
+    combat.log = (combat.log ?? []).map(entry => entry.tag === "major-cloak-command" && !ownerIds.has(entry.actorId ?? "")
+      ? { ...entry, message: entry.message.replace(/ \(restam \d+ rodadas de uso diario\)\./, ".") }
+      : entry);
+  }
   const hiddenEnemyIds = projected.hiddenEnemyIds;
   const viewerTeam = record.mode === "pvp" && record.combat.status === "active" && you
     ? record.combat.combatants.find((unit) => unit.ownerId === you)?.team
