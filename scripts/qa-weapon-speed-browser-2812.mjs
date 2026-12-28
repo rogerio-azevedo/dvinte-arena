@@ -29,7 +29,7 @@ if(mode==="seed"){
     const base={...generateCharacter({classId:"cleric",level:13,seed:801,raceId:"human"}),id:randomUUID(),ownerId:owner.id,name:"Clérigo Weapon QA",
       alignment:"NB",tokenId:"solar-cleric-m",baseScores:{str:18,dex:12,con:14,int:10,wis:18,cha:12},levelScores:{wis:3},feats:["toughness"],goldCp:15_000_000};
     const bought=applyEconomyCommand(base,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,
-      specialAbilityIds:["ability-weap-speed","ability-weap-flaming-burst"]});
+      specialAbilityIds:["ability-weap-speed","ability-weap-flaming-burst","ability-weap-axiomatic"]});
     assert(bought.ok);const equipped=equipItemByInstance(bought.build,{slot:"weapon",instanceId:bought.ledgerEntry.instanceId});assert(equipped.ok);
     const build=equipped.build,other={...generateCharacter({classId:"fighter",level:5,seed:802,raceId:"human"}),id:randomUUID(),ownerId:ally.id,name:"Aliado Weapon QA",tokenId:"solar-fighter-m"};
     await db.insert(schema.character).values([build,other].map(b=>({id:b.id,ownerId:b.ownerId,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b})));
@@ -51,7 +51,7 @@ if(mode==="seed"){
     const row=(await db.select().from(schema.gmEncounterRun).where(eq(schema.gmEncounterRun.sessionId,session.sessionId)))[0],data=structuredClone(row.data);
     data.combat.turnIndex=data.combat.initiative.findIndex(i=>i.id===owner.heroId);
     const actor=data.combat.combatants.find(c=>c.id===owner.heroId),foe=data.combat.combatants.find(c=>c.id===targetId);
-    actor.position={x:3,y:4};actor.usedStandard=actor.usedMove=actor.usedFullRound=false;foe.position={x:4,y:4};foe.hp=foe.maxHp=1000;
+    actor.position={x:3,y:4};actor.usedStandard=actor.usedMove=actor.usedFullRound=false;foe.position={x:4,y:4};foe.hp=foe.maxHp=1000;foe.alignment="CM";
     await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
     fixtures.push({width,campaignId:campaign.id,sessionId:session.sessionId,gm,owner,ally,targetId,targetName,attackId:actor.weaponItemId});
   }
@@ -82,6 +82,7 @@ try{
     await button(/^Atacar/).click();await button(/^Normal$/).click();
     await action("attack");
     const mid=await json(gm,base+"/snapshot"),actor=mid.encounter.combat.combatants.find(c=>c.id===f.owner.heroId);
+    assert.equal(actor.attacks[0].equipmentWeaponV2.version,"equipped-melee-v4-alignment-riders");
     assert.deepEqual(actor.attackSequence.slots.slice(actor.attackSequence.cursor).map(s=>s.origin),["weapon-speed","bab"]);
     const otherView=await json(ally,base+"/snapshot");assert.equal(otherView.encounter.combat.combatants.find(c=>c.id===f.owner.heroId)?.attackSequence,undefined);
     await owner.reload({waitUntil:"domcontentloaded"});
@@ -90,9 +91,10 @@ try{
     const end=await json(gm,base+"/snapshot");const attacks=end.encounter.combat.log.filter(ev=>["hit","miss"].includes(ev.type)&&ev.actorId===f.owner.heroId&&ev.dice?.[0]?.sides===20);
     assert.equal(attacks.length,3);assert.deepEqual(attacks.map(e=>e.bonus),[attacks[0].bonus,attacks[0].bonus,attacks[0].bonus-5]);
     assert.equal(end.encounter.combat.log.filter(e=>e.tag==="equipment-v3-weapon-speed").length,1);
+    assert(end.encounter.combat.log.some(e=>e.tag==="equipment-v2-axiomatic"&&e.dice?.length===2&&e.dice.every(d=>d.sides===6)));
     assert.equal(end.encounter.combat.combatants.find(c=>c.id===f.owner.heroId).usedFullRound,true);
     assert.equal(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
-    console.log("PASS Mesa UI "+f.width+": Normal, reload, Total restante, 3 golpes, sigilo.");
+    console.log("PASS Mesa UI "+f.width+": Normal, reload, Total restante, 3 golpes, Axiomática 2d6, sigilo.");
     await Promise.all([owner.context().close(),ally.context().close(),gm.context().close()]);
   }
   assert.equal(errors.length,0,errors.join("\n"));

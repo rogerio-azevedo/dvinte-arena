@@ -10,12 +10,26 @@ import { evaluateSpeedAttack,evaluateWeaponAttack,type AlignmentTag,type WeaponP
 
 const LEGACY_IDS=["ability-weap-flaming","ability-weap-frost","ability-weap-shock","ability-weap-holy"] as const;
 const BURSTS=["ability-weap-flaming-burst","ability-weap-icy-burst","ability-weap-shocking-burst"] as const;
-const IDS=[...LEGACY_IDS,...BURSTS,"ability-weap-vorpal","ability-weap-speed"] as const;
+const V3_IDS=[...LEGACY_IDS,...BURSTS,"ability-weap-vorpal","ability-weap-speed"] as const;
+const ALIGNMENT_RUNTIME={
+  "ability-weap-holy":{id:"holy",opposed:"evil"},
+  "ability-weap-unholy":{id:"unholy",opposed:"good"},
+  "ability-weap-axiomatic":{id:"axiomatic",opposed:"chaotic"},
+  "ability-weap-anarchic":{id:"anarchic",opposed:"lawful"},
+} as const;
+const V4_ADDITIONS=["ability-weap-unholy","ability-weap-axiomatic","ability-weap-anarchic"] as const;
+const IDS=[...V3_IDS,...V4_ADDITIONS] as const;
 type RuntimePropertyId=typeof IDS[number];
+type CertificateVersion="equipped-melee-v2-legacy-on"|"equipped-melee-v3-confirmed-riders"|"equipped-melee-v4-alignment-riders";
+const supportsVersion=(version:CertificateVersion,id:string):boolean=>(
+  version==="equipped-melee-v2-legacy-on"?LEGACY_IDS:
+  version==="equipped-melee-v3-confirmed-riders"?V3_IDS:IDS
+).some(value=>value===id);
+const hasNewRiders=(version:CertificateVersion)=>version!=="equipped-melee-v2-legacy-on";
 const isLegacyId=(id:string)=>LEGACY_IDS.some(value=>value===id);
 const isBurst=(id:string)=>BURSTS.some(value=>value===id);
 export type EquipmentWeaponV2Certificate={
-  version:"equipped-melee-v2-legacy-on"|"equipped-melee-v3-confirmed-riders";
+  version:CertificateVersion;
   instanceId:string; attackProfileId:string; enhancement:number;
   propertyIds:readonly RuntimePropertyId[];
 };
@@ -39,7 +53,7 @@ export function buildWeaponV2Certificate(build:Pick<CharacterBuild,"weaponId"|"i
   if(!propertyIds.length)return undefined;
   // Keep duplicate IDs as invalid evidence; the pure evaluator suppresses those
   // rather than granting multiple packets or silently choosing one copy.
-  return {version:propertyIds.some(id=>!isLegacyId(id))?"equipped-melee-v3-confirmed-riders":"equipped-melee-v2-legacy-on",instanceId:inst.instanceId,attackProfileId:itemId,enhancement,propertyIds};
+  return {version:propertyIds.some(id=>V4_ADDITIONS.some(next=>next===id))?"equipped-melee-v4-alignment-riders":propertyIds.some(id=>!isLegacyId(id))?"equipped-melee-v3-confirmed-riders":"equipped-melee-v2-legacy-on",instanceId:inst.instanceId,attackProfileId:itemId,enhancement,propertyIds};
 }
 const codes:Readonly<Record<Alignment,readonly AlignmentTag[]>>={
   LB:["lawful","good"],NB:["good"],CB:["chaotic","good"],LN:["lawful"],N:[],CN:["chaotic"],
@@ -56,17 +70,17 @@ function alignmentTags(actor:Pick<Combatant,"alignment"|"creatureType">):readonl
 }
 export function validWeaponV2Certificate(actor:Combatant,attack:AttackProfile):EquipmentWeaponV2Certificate|undefined{
   const cert=attack.equipmentWeaponV2;
-  if(!cert||(cert.version!=="equipped-melee-v2-legacy-on"&&cert.version!=="equipped-melee-v3-confirmed-riders")||actor.weaponItemId!==attack.id||
+  if(!cert||(cert.version!=="equipped-melee-v2-legacy-on"&&cert.version!=="equipped-melee-v3-confirmed-riders"&&cert.version!=="equipped-melee-v4-alignment-riders")||actor.weaponItemId!==attack.id||
       cert.attackProfileId!==attack.id||attack.kind!=="melee"||attack.unarmed||actor.meldedEquipment||
       typeof cert.enhancement!=="number"||!Number.isInteger(cert.enhancement)||cert.enhancement<1||cert.enhancement>5||
       !Array.isArray(cert.propertyIds)||
-      !cert.propertyIds.every(id=>cert.version==="equipped-melee-v2-legacy-on"?isLegacyId(id):IDS.includes(id)))return undefined;
+      !cert.propertyIds.every(id=>supportsVersion(cert.version,id)))return undefined;
   const equipped=getCombatantEquipmentProfile(actor)?.items.filter(i=>i.slot==="weapon"&&i.itemId===actor.weaponItemId);
   if(equipped?.length!==1||equipped[0]?.instanceId!==cert.instanceId)return undefined;
   const proof=equipped[0].weaponV2Evidence;
   if(!proof||proof.enhancement!==cert.enhancement||!Array.isArray(proof.propertyIds)||
       (cert.version==="equipped-melee-v2-legacy-on"&&proof.propertyIds.some(isBurst)))return undefined;
-  const expected=proof.propertyIds.filter(id=>cert.version==="equipped-melee-v2-legacy-on"?isLegacyId(id):IDS.includes(id as RuntimePropertyId));
+  const expected=proof.propertyIds.filter(id=>supportsVersion(cert.version,id));
   if(expected.length!==cert.propertyIds.length||expected.some((id,i)=>id!==cert.propertyIds[i]))return undefined;
   const mask=getWildShapeEquipmentState(actor);
   if(mask){
@@ -81,7 +95,7 @@ export function validWeaponV2Certificate(actor:Combatant,attack:AttackProfile):E
  * whirlwind or each iterative strike). */
 export function hasCertifiedWeaponSpeed(actor:Combatant,attack:AttackProfile,equivalent:boolean,receiptId:string):boolean{
   const cert=validWeaponV2Certificate(actor,attack);
-  if(cert?.version!=="equipped-melee-v3-confirmed-riders")return false;
+  if(!cert||!hasNewRiders(cert.version))return false;
   return evaluateSpeedAttack({
     weapon:{instanceId:cert.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,
       properties:cert.propertyIds.filter(id=>id==="ability-weap-speed").map(()=>({id:"speed"}))},
@@ -92,7 +106,7 @@ export function hasCertifiedWeaponSpeed(actor:Combatant,attack:AttackProfile,equ
 type CriticalEvidence = "confirmed"|"failed"|"not-confirmed";
 export function hasConfirmedWeaponRider(actor:Combatant,attack:AttackProfile,natural:number):boolean{
   const cert=validWeaponV2Certificate(actor,attack);
-  return cert?.version==="equipped-melee-v3-confirmed-riders"&&(
+  return !!cert&&hasNewRiders(cert.version)&&(
     cert.propertyIds.some(id=>isBurst(id)&&cert.propertyIds.filter(value=>value===id).length===1)||
     (natural===20&&attack.damageType==="slashing"&&cert.propertyIds.filter(id=>id==="ability-weap-vorpal").length===1));
 }
@@ -102,7 +116,7 @@ export function hasConfirmedWeaponRider(actor:Combatant,attack:AttackProfile,nat
  * contract rather than treating critical immunity as the answer. */
 export function vorpalOutcome(actor:Combatant,attack:AttackProfile,target:Combatant,natural:number,critical:CriticalEvidence):"sever"|"unverified"|"none"{
   const cert=validWeaponV2Certificate(actor,attack);
-  if(cert?.version!=="equipped-melee-v3-confirmed-riders"||natural!==20||critical!=="confirmed"||
+  if(!cert||!hasNewRiders(cert.version)||natural!==20||critical!=="confirmed"||
     attack.damageType!=="slashing"||cert.propertyIds.filter(id=>id==="ability-weap-vorpal").length!==1)return "none";
   const type=target.creatureType??"";
   if(target.activeTransformation&&(target.warshaperLevel??0)>0)return "unverified";
@@ -119,10 +133,21 @@ export function resolveWeaponV2Hit(actor:Combatant,attack:AttackProfile,target:C
   const certificate=validWeaponV2Certificate(actor,attack);
   if(!certificate)return null;
   const wearerAlignment=actor.alignment && Object.prototype.hasOwnProperty.call(codes,actor.alignment) ? alignmentTags(actor) : null;
-  // Opposed Holy wielding owes negative-level lifecycle. That effect is not
-  // implemented in this wave; suppress Holy only when wearer is unknown/opposed.
+  // Aligned weapons owe a source-bound negative level while an opposed
+  // creature wields them. That ledger is not implemented here: suppress only
+  // the affected alignment property (not the other properties of the item) and
+  // retain explicit adjudication instead of inventing or permanently draining
+  // a level. The verified compatible wielder path follows the canonical rules.
+  const wearerAdjudication:string[]=[];
   const properties:WeaponProperty[]=certificate.propertyIds.flatMap((id):WeaponProperty[]=>{
-    if(id==="ability-weap-holy")return wearerAlignment&&!wearerAlignment.includes("evil")?[{id:"holy"}]:[];
+    if(Object.prototype.hasOwnProperty.call(ALIGNMENT_RUNTIME,id)){
+      const rule=ALIGNMENT_RUNTIME[id as keyof typeof ALIGNMENT_RUNTIME];
+      if(!wearerAlignment||wearerAlignment.includes(rule.opposed)){
+        wearerAdjudication.push(!wearerAlignment?"unknown-wielder-alignment:"+rule.id:"opposed-wielder-level-pending:"+rule.id);
+        return [];
+      }
+      return [{id:rule.id}];
+    }
     if(id==="ability-weap-flaming")return [{id:"flaming",command:"on"}];
     if(id==="ability-weap-frost")return [{id:"frost",command:"on"}];
     if(id==="ability-weap-shock")return [{id:"shock",command:"on"}];
@@ -131,7 +156,8 @@ export function resolveWeaponV2Hit(actor:Combatant,attack:AttackProfile,target:C
     if(id==="ability-weap-shocking-burst")return [{id:"shocking-burst",command:"on"}];
     return [];
   });
-  return evaluateWeaponAttack({weapon:{instanceId:certificate.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,properties},
+  const effect=evaluateWeaponAttack({weapon:{instanceId:certificate.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,properties},
     attackInstanceId:certificate.instanceId,effectiveEnhancement:certificate.enhancement,hit:true,
-    critical:certificate.version==="equipped-melee-v3-confirmed-riders"?critical:"not-confirmed",multiplier:(certificate.version==="equipped-melee-v3-confirmed-riders"?attack.critMultiplier:2) as 2|3|4,target:{alignment:alignmentTags(target),creature:null}});
+    critical:hasNewRiders(certificate.version)?critical:"not-confirmed",multiplier:(hasNewRiders(certificate.version)?attack.critMultiplier:2) as 2|3|4,target:{alignment:alignmentTags(target),creature:null}});
+  return {...effect,adjudication:[...effect.adjudication,...wearerAdjudication]};
 }

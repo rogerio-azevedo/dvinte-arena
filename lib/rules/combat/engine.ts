@@ -4473,7 +4473,7 @@ function resolveAttack(
   // Separate energy packets use the canonical hurt/energy mitigation path.
   // Holy's extra damage is untyped and ignores RD, never multiplied on critical.
   if (equipmentV2Hit) {
-    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada", "flaming-burst":"Explosão Flamejante", "icy-burst":"Explosão Gélida", "shocking-burst":"Explosão Elétrica"} as const;
+    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada", unholy:"Profana", axiomatic:"Axiomática", anarchic:"Anárquica", "flaming-burst":"Explosão Flamejante", "icy-burst":"Explosão Gélida", "shocking-burst":"Explosão Elétrica"} as const;
     for (const packet of equipmentV2Hit.extraDamage) {
       if (target.hp <= -10 || hasCondition(target, "dead")) break;
       if (!Object.prototype.hasOwnProperty.call(labels, packet.property)) continue;

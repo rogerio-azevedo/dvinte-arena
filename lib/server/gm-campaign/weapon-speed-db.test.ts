@@ -31,7 +31,7 @@ describe.skipIf(!qaDb)("Velocidade + Burst: Mesa GM e PostgreSQL descartável", 
       baseScores:{str:18,dex:12,con:14,int:10,wis:18,cha:12},levelScores:{wis:3},
       feats:["toughness"],goldCp:15_000_000};
     const bought = applyEconomyCommand(base,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,
-      specialAbilityIds:["ability-weap-speed","ability-weap-flaming-burst"]});
+      specialAbilityIds:["ability-weap-speed","ability-weap-flaming-burst","ability-weap-axiomatic"]});
     if(!bought.ok||!bought.ledgerEntry?.instanceId)throw new Error("Falha na arma sintética.");
     const equipped=equipItemByInstance(bought.build,{slot:"weapon",instanceId:bought.ledgerEntry.instanceId});
     if(!equipped.ok)throw new Error(equipped.error);
@@ -72,9 +72,10 @@ describe.skipIf(!qaDb)("Velocidade + Burst: Mesa GM e PostgreSQL descartável", 
     const hero=combat.combatants.find(c=>c.id===heroId)!;
     hero.position={x:3,y:4};hero.usedStandard=hero.usedMove=hero.usedFullRound=false;
     const foe=combat.combatants.find(c=>c.id===targetId)!;
-    foe.position={x:4,y:4};foe.hp=foe.maxHp=1000;
+    foe.position={x:4,y:4};foe.hp=foe.maxHp=1000;foe.alignment="CM";
     await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,run.id));
     expect(hero.attacks[0]?.equipmentWeaponV2?.instanceId).toBe(bought.ledgerEntry.instanceId);
+    expect(hero.attacks[0]?.equipmentWeaponV2?.version).toBe("equipped-melee-v4-alignment-riders");
     const attackId=hero.weaponItemId!;
     const attack:CombatAction={type:"attack",actorId:heroId,targetId,attackId};
     const e=await envelope({type:"combat_action",action:attack});
@@ -97,6 +98,7 @@ describe.skipIf(!qaDb)("Velocidade + Burst: Mesa GM e PostgreSQL descartável", 
     expect(end.combatants.find(c=>c.id===heroId)?.usedFullRound).toBe(true);
     expect(end.combatants.find(c=>c.id===heroId)?.attackSequence).toBeUndefined();
     expect(end.log.some(ev=>ev.tag==="equipment-v2-flaming-burst")).toBe(true);
+    expect(end.log.some(ev=>ev.tag==="equipment-v2-axiomatic"&&ev.dice?.length===2&&ev.dice.every(d=>d.sides===6))).toBe(true);
     expect(await db.select().from(schema.character).where(eq(schema.character.id,build.id))).toEqual(globals);
   },60_000);
 });

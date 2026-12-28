@@ -354,3 +354,71 @@ describe("Velocidade em arma forjada: sequência canônica",()=>{
     expect(slots.find(([origin])=>origin==="weapon-speed")?.[1]).toBe(0);
   });
 });
+
+describe("V4 alinhamentos restantes — instância, alvo e RD",()=>{
+  it.each([
+    {property:"unholy",opposed:"LB",bypass:"evil",wearerOpposed:"NB"},
+    {property:"axiomatic",opposed:"CM",bypass:"lawful",wearerOpposed:"CB"},
+    {property:"anarchic",opposed:"LN",bypass:"chaotic",wearerOpposed:"LB"},
+  ] as const)("$property: tendência oposta +2d6, RD e empunhador incompatível",({property,opposed,bypass,wearerOpposed})=>{
+    const {build:original}=fixtureBuild("club",["ability-weap-"+property,"ability-weap-flaming"]);
+    const build={...original,alignment:"N" as const};
+    const f=fixture(7001,build,{alignment:opposed,damageReduction:15,damageReductionBypass:bypass});
+    expect(f.actor.attacks[0]?.equipmentWeaponV2?.version).toBe("equipped-melee-v4-alignment-riders");
+    const r=attack(f.state,f.actor,f.enemy);
+    const packet=packets(r).find(e=>e.tag==="equipment-v2-"+property);
+    expect(packet?.dice?.map(d=>d.sides)).toEqual([6,6]);
+    expect(packet?.dealt).toBe(packet?.total);
+    const baseDamage=r.log.find(e=>e.type==="damage"&&!e.tag)!;
+    expect(baseDamage.dealt).toBe(baseDamage.total);
+    const neutral=fixture(7001,build,{alignment:"N",damageReduction:15,damageReductionBypass:bypass});
+    const neutralResult=attack(neutral.state,neutral.actor,neutral.enemy);
+    expect(packets(neutralResult).filter(e=>e.tag==="equipment-v2-"+property)).toHaveLength(0);
+    const neutralBase=neutralResult.log.find(e=>e.type==="damage"&&!e.tag)!;
+    expect(neutralBase.dealt).toBe(neutralBase.total); // RD is independent of target alignment
+    const unknown=fixture(7001,build,{alignment:undefined,creatureType:"Undead"});
+    expect(resolveWeaponV2Hit(unknown.actor,unknown.actor.attacks[0]!,unknown.enemy)?.adjudication).toContain("unknown-target-alignment:"+property);
+    const wrong=fixture(7001,{...build,alignment:wearerOpposed},{alignment:opposed});
+    const adjudication=resolveWeaponV2Hit(wrong.actor,wrong.actor.attacks[0]!,wrong.enemy);
+    expect(adjudication?.adjudication).toContain("opposed-wielder-level-pending:"+property);
+    expect(adjudication?.alignmentBypass).toEqual([]);
+    const wrongResult=attack(wrong.state,wrong.actor,wrong.enemy);
+    expect(packets(wrongResult).map(e=>e.tag)).toEqual(["equipment-v2-flaming"]);
+    expect(wrongResult.combatants.find(c=>c.id===wrong.actor.id)?.negativeLevels??0).toBe(0);
+  });
+  it("dois eixos independentes e subtipo explícito do extraplanar, sem multiplicar no crítico",()=>{
+    const {build}=fixtureBuild("club",["ability-weap-holy","ability-weap-axiomatic"]);
+    const neutral={...build,alignment:"N" as const};
+    let proved=false;
+    for(let seed=1;seed<=150;seed++){
+      const f=fixture(seed,neutral,{alignment:"N",creatureType:"Outsider (Evil, Chaotic)",damageReduction:15,damageReductionBypass:"good and lawful"});
+      const r=attack(f.state,f.actor,f.enemy);
+      if(!r.log.some(e=>e.type==="crit"))continue;
+      expect(packets(r).map(e=>[e.tag,e.dice?.map(d=>d.sides)])).toEqual([["equipment-v2-holy",[6,6]],["equipment-v2-axiomatic",[6,6]]]);
+      const baseDmg=r.log.find(e=>e.type==="damage"&&!e.tag)!;
+      expect(baseDmg.dealt).toBe(baseDmg.total);
+      proved=true;break;
+    }
+    expect(proved).toBe(true);
+  });
+  it.each([true,"war-troll"] as const)("forma %s conserva V4 sem duplicar extras",(form)=>{
+    const {build}=fixtureBuild("club",["ability-weap-axiomatic","ability-weap-flaming-burst","ability-weap-speed"]);
+    const f=fixture(7001,build,{alignment:"CM"},form);
+    const r=attack(f.state,f.actor,f.enemy);
+    expect(packets(r).filter(e=>e.tag==="equipment-v2-axiomatic")).toHaveLength(1);
+    expect(packets(r).filter(e=>e.tag==="equipment-v2-flaming-burst"&&e.dice?.[0]?.sides===6)).toHaveLength(1);
+    expect(buildCanonicalAttackSequenceSlots(f.state,f.actor,f.actor.attacks[0]!).slots.filter(s=>s.origin==="weapon-speed")).toHaveLength(1);
+  });
+  it("certificados históricos V2/V3 não promovem propriedade V4 nem perdem extras existentes",()=>{
+    const {build}=fixtureBuild("club",["ability-weap-axiomatic","ability-weap-flaming","ability-weap-speed"]);
+    for(const version of ["equipped-melee-v2-legacy-on","equipped-melee-v3-confirmed-riders"] as const){
+      const f=fixture(7001,build,{alignment:"CM"});
+      const p=f.actor.attacks[0]!;
+      p.equipmentWeaponV2={...p.equipmentWeaponV2!,version,propertyIds:version==="equipped-melee-v2-legacy-on"?["ability-weap-flaming"]:["ability-weap-flaming","ability-weap-speed"]};
+      expect(validWeaponV2Certificate(f.actor,p)).toBeTruthy();
+      const r=attack(f.state,f.actor,f.enemy);
+      expect(packets(r).map(x=>x.tag)).toEqual(["equipment-v2-flaming"]);
+      expect(buildCanonicalAttackSequenceSlots(f.state,f.actor,p).slots.some(s=>s.origin==="weapon-speed")).toBe(version==="equipped-melee-v3-confirmed-riders");
+    }
+  });
+});
