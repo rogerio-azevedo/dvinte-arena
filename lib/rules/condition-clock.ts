@@ -20,7 +20,8 @@ function validSeconds(effect:ActiveEffect):boolean{
  return Object.keys(effect).every(k=>CONDITION_ONLY_KEYS.has(k))&&whole(effect.remainingSeconds)&&effect.remainingSeconds>0&&whole(effect.remainingRounds)&&
   effect.remainingRounds===Math.ceil(effect.remainingSeconds/6)&&whole(effect.durationSeconds)&&whole(effect.durationRounds)&&
   effect.durationSeconds===effect.durationRounds*6&&effect.remainingSeconds<=effect.durationSeconds&&
-  (effect.durationKind==="rounds"||effect.durationKind==="minutes")&&effect.conditions.length===1&&effect.conditions.every(c=>supported.has(c));
+  (effect.durationKind==="rounds"||effect.durationKind==="minutes")&&effect.conditions.length===1&&effect.conditions.every(c=>supported.has(c)||
+    (effect.effectSpecId==="spell:ray-of-exhaustion"&&(c==="fatigued"||c==="exhausted")));
 }
 export function hasAnchoredCondition(c:Combatant,condition:Condition):boolean{
  return (c.activeEffects??[]).some(e=>hasConditionClock(e)&&e.conditions.includes(condition));
