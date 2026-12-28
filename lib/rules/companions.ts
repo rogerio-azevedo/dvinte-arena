@@ -2,6 +2,7 @@ import { MONSTERS, type MonsterDef } from "@/lib/data/srd/monsters";
 import { getArmor } from "@/lib/data/srd/equipment";
 import { classLevelOf, totalCharacterLevel } from "@/lib/game/multiclass";
 import { abilityModifier, armorClass } from "./character";
+import type { CompanionEquipmentState } from "./companion-equipment";
 import { hasCondition, syncVitalConditions } from "./conditions";
 import { inBounds, keyOf } from "./grid";
 import { combatDistanceFeet, footprintCells, footprintSupported } from "./terrain";
@@ -208,8 +209,10 @@ export interface AnimalCompanionRecord {
   feats: string[];
   /** Graduações de perícias calculadas pelos DV animais. */
   skillRanks: Record<string, number>;
-  /** Armadura de montaria/animal (barding) opcional, quando permitida. */
+  /** Armadura de montaria/animal (barding) legada somente leitura, quando presente em registros antigos. */
   bardingArmorId?: string | null;
+  /** Inventário por instância, slot de barda e ledger isolado do companheiro (extensão JSONB sem DDL). */
+  equipment?: CompanionEquipmentState;
   /** Itens permitidos (coleira, amuleto etc.); armas humanas/escudos são bloqueados. */
   allowedGearNotes?: string[];
   notes?: string;

@@ -8,6 +8,7 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { CompanionEquipmentState } from "@/lib/rules/companion-equipment";
 import type {
   AnimalCompanionTrickId,
   CompanionKind,
@@ -26,6 +27,7 @@ export interface HeroCompanionConfigJson {
   feats: string[];
   skillRanks: Record<string, number>;
   bardingArmorId?: string | null;
+  equipment?: CompanionEquipmentState;
   allowedGearNotes?: string[];
   notes?: string;
   legacyAudit?: CompanionLegacyAudit;
