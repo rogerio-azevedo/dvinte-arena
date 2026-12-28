@@ -44,13 +44,13 @@ describe.skipIf(!QA_DB)("Encontrar Armadilhas — Mesa PG contextual",()=>{
   await expect(cmd(p.id,ask)).rejects.toThrow();await expect(cmd(gm.id,{...ask,skillId:"disable-device"})).rejects.toThrow();await expect(cmd(gm.id,{...ask,targetHeroIds:"all"})).rejects.toThrow();await expect(cmd(gm.id,{...ask,showDcToPlayers:true})).rejects.toThrow();
   const requestAndRoll=async(context:Command)=>{
     await cmd(gm.id,context);
-    const pending=await snap(gm),req=pending.scene.pendingCheckRequests!.at(-1)!;
+    const pending=await snap(gm.id),req=pending.scene.pendingCheckRequests!.at(-1)!;
     const owner=await snap(p.id),observer=await snap(q.id);
     expect(owner.scene.pendingCheckRequests?.find(r=>r.id===req.id)?.dc).toBe(context.type==="gm_request_check"&&context.showDcToPlayers?context.dc:0);
     expect(observer.scene.pendingCheckRequests?.some(r=>r.id===req.id)).toBeFalsy();
     await expect(cmd(q.id,{type:"player_fulfill_check",requestId:req.id})).rejects.toThrow();
     const e=await envelope({type:"player_fulfill_check",requestId:req.id}),r=await send(p.id,e);expect(await send(p.id,e)).toEqual(r);
-    const events=(await snap(gm)).events.filter(v=>v.payload?.requestId===req.id&&v.kind==="check");
+    const events=(await snap(gm.id)).events.filter(v=>v.payload?.requestId===req.id&&v.kind==="check");
     return {req,events,owner:await snap(p.id),observer:await snap(q.id)};
   };
   const generic=await requestAndRoll({type:"gm_request_check",mode:"skill",skillId:"search",dc:20,showDcToPlayers:true,label:"Procurar geral",targetHeroIds:[h]});
