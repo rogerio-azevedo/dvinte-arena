@@ -1209,7 +1209,7 @@ test("Neutralizar Veneno remove apenas efeitos temporários de veneno e protege 
   expect(cast).toBeTruthy();const protectedState=applyAction(state,cast!);
   const protectedVictim=protectedState.combatants.find(c=>c.id===victim.id)!;
   const ward=protectedVictim.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison");
-  expect(ward).toBeDefined();
+  if (!ward) throw new Error("Neutralizar Veneno ward missing");
   expect(ward).toMatchObject({durationKind:"minutes",remainingRounds:800,remainingSeconds:4800,dispellable:true});
   expect(protectedVictim.poisonImmune).toBeUndefined();expect(protectedVictim.abilityDamage?.dex).toBe(2);expect(protectedVictim.hp).toBe(450);
   expect(protectedVictim.activeEffects?.map(e=>e.id)).not.toContain("poison-temp");expect(protectedVictim.conditions).not.toContain("fatigued");
