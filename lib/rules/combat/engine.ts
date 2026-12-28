@@ -1,3 +1,4 @@
+import {makeInvisibilityPurgeEffect} from "../spells/invisibility-purge/runtime";
 import { isSelfUtilitySpellId } from "../spells/self-utility-catalog";
 import { jumpEnhancementAtCasterLevel, isVerifiedCreatureCurseRemovable, hasVerifiedJumpItemBreakdown } from "../spells/self-utility";
 import { applySingleConditionSpell, singleConditionSpellCanAffect, powerWordDuration, isSingleConditionSpellId } from "../spells/single-condition-spells";
@@ -14926,6 +14927,30 @@ export function beginVerifiedHideWardSelfCast(
   });
   enqueueHideWardObserverSaves(next, input.nowMs);
   log(next, { type: "cast", actorId: caster.id, message: caster.name + " conjura Esconder-se dos Mortos-Vivos (em si)." });
+  return next;
+}
+
+/** Internal Mesa-only self-cast. No public command, registry or CTA. The host
+ * coordinates owner/GM authority, CAS and idempotency before calling this. */
+export function beginVerifiedInvisibilityPurgeSelfCast(state:CombatState,input:{actorId:string;entryId:string;castId:string;authorizedHost:boolean}):CombatState {
+  const actor=state.combatants.find(c=>c.id===input.actorId);
+  if(!input.authorizedHost||!input.castId||state.status!=="active"||state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||state.interactiveRolls.phase!=="combat"||
+    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.initiative[state.turnIndex]?.id!==input.actorId||!actor?.ownerId||actor.team!=="party"||actor.pendingSpellCast||
+    !canAct(actor)||!hasStandardAction(actor)||!canCastSpellInCurrentForm(actor).allowed||hasCondition(actor,"deafened")||isCombatantSilenced(state,actor)||
+    isGloballyGrappled(state,actor.id)||threatenedByEnemy(state,actor)||hasAntimagicSuppressionAt(state,actor))throw Error("Conjuração indisponível.");
+  const progression=actor.casterProgressions?.find(p=>p.listId==="cleric"&&p.casting==="prepared"&&p.caster==="divine");
+  const entry=actor.preparedEntries?.find(e=>e.entryId===input.entryId);
+  if(!progression||progression.maxUnlockedCircle<3||!Number.isSafeInteger(progression.casterLevel)||progression.casterLevel<1||effectiveAbilityScore(actor,progression.spellAbility)<13||
+    !entry||entry.spent||entry.spellId!=="invisibility-purge"||entry.progressionId!=="cleric"||entry.circle!==3||entry.domainRestricted||entry.viaAnyspell||entry.preparedMetamagic||
+    actor.activeEffects?.some(e=>e.id===`purge:${input.castId}`))throw Error("Conjuração indisponível.");
+  const next=cloneState(state),caster=currentActor(next),selected=caster.preparedEntries!.find(e=>e.entryId===input.entryId)!;
+  const effect=makeInvisibilityPurgeEffect({effectId:`purge:${input.castId}`,sourceActorId:caster.id,casterLevel:Math.max(1,progression.casterLevel-activeNegativeLevels(caster)),appliedRound:next.round,rulesVersion:effectiveRulesVersion(next)});
+  selected.spent=true;
+  const legacy=caster.spells.find(e=>e.id===selected.spellId&&e.remaining>0);if(legacy)legacy.remaining--;
+  spendStandardAction(caster);
+  // Separate overlapping receipts: max reach is evaluated per live aura, not pooled.
+  caster.activeEffects=[...(caster.activeEffects??[]),effect];
+  log(next,{type:"cast",actorId:caster.id,message:`${caster.name} conjura Purga de Invisibilidade (em si).`});
   return next;
 }
 

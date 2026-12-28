@@ -1,3 +1,4 @@
+import {beginVerifiedInvisibilityPurgeSelfCast} from "@/lib/rules/combat/engine";
 import { beginVerifiedHideWardSelfCast } from "@/lib/rules/combat/engine";
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
@@ -3232,16 +3233,20 @@ async function syncCombatHeroVitals(
   }
 }
 
-export async function executeGmSessionCommand(
-  userId: string,
-  campaignId: string,
-  sessionId: string,
-  envelope: {
-    expectedRevision: number;
-    idempotencyKey: string;
-    command: GmSessionCommand;
-  },
-) {
+type PrivatePurgeCommand={type:"private_invisibility_purge_cast_self";actorId:string;preparedEntryId:string;gmApprovedByUserId:string};
+type SessionCommandEnvelope<C>={expectedRevision:number;idempotencyKey:string;command:C};
+const privatePurgeAuthority=Symbol("private Mesa Purge host");
+export async function executeGmSessionCommand(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<GmSessionCommand>){
+  return executeGmSessionCommandInternal(userId,campaignId,sessionId,envelope);
+}
+/** Private server-only boundary, no route, schema or MCP caller. The future host
+ * must supply authenticated owner AND explicit authenticated GM approval, not
+ * ids taken from a client payload. Present caller is disposable QA only. */
+export async function executePrivateInvisibilityPurgeCast(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<Omit<PrivatePurgeCommand,"type">>){
+  return executeGmSessionCommandInternal(userId,campaignId,sessionId,{...envelope,command:{...envelope.command,type:"private_invisibility_purge_cast_self"}},privatePurgeAuthority);
+}
+async function executeGmSessionCommandInternal(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<GmSessionCommand|PrivatePurgeCommand>,authority?:symbol){
+  if(envelope.command.type==="private_invisibility_purge_cast_self"&&authority!==privatePurgeAuthority)throw new GmCampaignError("Conjuração indisponível.",403);
   const payloadHash = stableHash(envelope.command);
 
   return db.transaction(async (tx) => {
@@ -3310,7 +3315,7 @@ export async function executeGmSessionCommand(
       .where(and(eq(gmMember.campaignId, campaignId), eq(gmMember.userId, userId)));
 
     // Bloqueio estrito quando pausado
-    const allowedWhilePaused = new Set<GmSessionCommand["type"]>([
+    const allowedWhilePaused = new Set<GmSessionCommand["type"] | PrivatePurgeCommand["type"]>([
       "resume_session",
       "gm_intervene",
       "roll_check",
@@ -5464,6 +5469,24 @@ export async function executeGmSessionCommand(
         break;
       }
 
+      case "private_invisibility_purge_cast_self": {
+        const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
+        if(authority!==privatePurgeAuthority||isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||!ownHero||ownHero.heroId!==cmd.actorId||activeDelegation||excludedHeroIdSet.has(cmd.actorId)||cmd.gmApprovedByUserId===userId)throw unavailable();
+        const gmApprover=await requireActiveMember(tx,campaignId,cmd.gmApprovedByUserId);
+        if(gmApprover.role!=="gm")throw unavailable();
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+        if(leases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+        const run=structuredClone(activeRunRow.data),actor=run.combat.combatants.find(c=>c.id===cmd.actorId&&c.ownerId===userId);
+        if(!actor)throw unavailable();
+        const prevLogLen=run.combat.log.length;
+        try{run.combat=beginVerifiedInvisibilityPurgeSelfCast(run.combat,{actorId:actor.id,entryId:cmd.preparedEntryId,castId:stableHash({sessionId,runId:activeRunRow.id,userId,key:envelope.idempotencyKey}),authorizedHost:true});}catch{throw unavailable();}
+        const syncedRun=syncRunVisionMemory(run);
+        await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+        // The cast log is about the bearer only, no enumeration of purged actors.
+        for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        break;
+      }
       case "hide_from_undead_cast_self": {
         const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
         // Pilot explicit campaign allowlist, server-only, absent => no capability.
