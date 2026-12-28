@@ -1873,7 +1873,7 @@ export function evaluateMonsterActions(
         (!suppliedVisibility || suppliedVisibility.has(c.id))).map(c => c.id))
     : suppliedVisibility;
   // Descer por salto com risco de dano exige escolha consciente, nunca delegação automática.
-  const allLegal = getLegalActions(state, actor.id).filter(action => action.type !== "jump-down" && action.type !== "long-jump" && action.type !== "dominate-command" && !(action.type === "climb" && action.edgeId && findEdge(state.map, action.edgeId)?.requiresFreeHands));
+  const allLegal = getLegalActions(state, actor.id).filter(action => action.type !== "jump-down" && action.type !== "long-jump" && action.type !== "dominate-command" && action.spellId !== "align-weapon" && !(action.type === "climb" && action.edgeId && findEdge(state.map, action.edgeId)?.requiresFreeHands));
 
   // Lote P2: influência mental ativa (Enfeitiçar / Dominar) aplica-se apenas a NPCs —
   // jamais sequestra PC real nem restringe IA de PC ausente (`pcPolicy` / `ownerId` / `kind === "pc"`) sem decisão explícita.
@@ -2135,7 +2135,7 @@ export function stepAiAction(
     const still = currentActor(next);
     if (still.id !== actor.id) return next;
     const rawLeftover = getLegalActions(next, actor.id).filter(
-      (a) => a.type !== "end-turn" && a.type !== "grapple-release" && a.type !== "jump-down" && a.type !== "long-jump" && !(a.type === "climb" && a.edgeId && findEdge(state.map, a.edgeId)?.requiresFreeHands),
+      (a) => a.type !== "end-turn" && a.type !== "grapple-release" && a.type !== "jump-down" && a.type !== "long-jump" && a.spellId !== "align-weapon" && !(a.type === "climb" && a.edgeId && findEdge(state.map, a.edgeId)?.requiresFreeHands),
     );
     const leftover = options.pcPolicy
       ? rawLeftover.filter(options.pcPolicy.isActionAllowed)

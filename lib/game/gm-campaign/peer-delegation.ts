@@ -461,7 +461,7 @@ export function filterLegalActionsForPeerDelegation(
   >,
 ): CombatAction[] {
   return legalActions.filter(
-    (action) => action.type!=="major-cloak-command"&&isPeerDelegatedActionPermitted(action, actor, lease).ok,
+    (action) => action.type!=="major-cloak-command"&&action.spellId!=="align-weapon"&&isPeerDelegatedActionPermitted(action, actor, lease).ok,
   );
 }
 

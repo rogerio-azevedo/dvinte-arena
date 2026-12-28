@@ -606,6 +606,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
 export interface GmSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "gm";
   majorCloakPilotAvailable?: boolean;
+  alignWeaponPilotAvailable?:boolean;
   r4Pilot?:R4GmPilotView;
   /** Test-only GM SNA pilot panel, no raw host facts. */
   snaPilot?:SnaMesaGmPilotView;
@@ -812,6 +813,7 @@ export type GmSessionCommand =
       revisionId: string;
       /** Opt-in explícito do Mestre para piloto sem rollover diário. */
       majorCloakPilot?: boolean;
+      alignWeaponPilot?:boolean;
       fromCurrentScene?: boolean;
       seed?: number;
       /** Obrigatório quando há heróis excluídos da sessão: confirma o conjunto exato que ficará de fora desta luta. */

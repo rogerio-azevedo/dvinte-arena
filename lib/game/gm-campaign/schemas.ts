@@ -494,6 +494,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("start_encounter"),
     majorCloakPilot: z.boolean().optional(),
+    alignWeaponPilot:z.boolean().optional(),
     revisionId: z.string().min(1).max(100),
     fromCurrentScene: z.boolean().optional(),
     seed: z.number().int().min(1).max(2147483647).optional(),

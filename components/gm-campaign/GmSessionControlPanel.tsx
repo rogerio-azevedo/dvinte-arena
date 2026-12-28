@@ -191,6 +191,7 @@ export function GmSessionControlPanel({
     JSON.stringify(draftMapRef) !== JSON.stringify(snapshot.scene.mapRef);
   const [fromScene, setFromScene] = useState(true);
   const [majorCloakPilot,setMajorCloakPilot]=useState(false);
+  const [alignWeaponPilot,setAlignWeaponPilot]=useState(false);
   const [finishOutcome, setFinishOutcome] = useState<GmEncounterOutcome>("party_won");
   const [finishNote, setFinishNote] = useState("");
 
@@ -762,6 +763,7 @@ export function GmSessionControlPanel({
                           Transicionar direto da cena atual (preserva posições e dormindo → caído)
                         </label>
                       )}
+                      {snapshot.alignWeaponPilotAvailable&&<label className="flex items-start gap-2 text-xs text-cyan-200"><input type="checkbox" checked={alignWeaponPilot} onChange={e=>setAlignWeaponPilot(e.target.checked)}/>Alinhar Arma: piloto do dono, arma própria, cena pública.</label>}
                       {snapshot.majorCloakPilotAvailable&&<label className="flex items-start gap-2 text-xs text-violet-200">
                         <input type="checkbox" checked={majorCloakPilot} onChange={e=>setMajorCloakPilot(e.target.checked)}/>
                         Manto do Deslocamento Maior: piloto do dono, 15 rodadas por instância sem recarga automática.
@@ -774,6 +776,7 @@ export function GmSessionControlPanel({
                             type: "start_encounter",
                             revisionId: selectedEnc.revisionId,
                             ...(snapshot.majorCloakPilotAvailable&&majorCloakPilot?{majorCloakPilot:true}:{}),
+                            ...(snapshot.alignWeaponPilotAvailable&&alignWeaponPilot?{alignWeaponPilot:true}:{}),
                             fromCurrentScene:
                               snapshot.scene.sceneMode === "theater" ? false : fromScene,
                             ...(excludedIds.length > 0

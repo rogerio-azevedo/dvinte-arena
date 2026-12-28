@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { ActionBar } from "@/components/arena/ActionBar";
+import {AlignWeaponControl} from "@/components/arena/AlignWeaponControl";
 import {MajorCloakControl} from "@/components/arena/MajorCloakControl";
 import {projectMajorCloakOwnerView} from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
 import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
@@ -1861,13 +1862,15 @@ function SessionTableLive({
   const ownerMajorCloakView=encounter&&activeActor?projectMajorCloakOwnerView(encounter.combat,activeActor):null;
   const ownerMajorCloak=Boolean(!isGmUi&&ownCombatTurn&&activeActor&&activeActor.ownerId===snapshot.you&&
     ownerMajorCloakView&&ownerMajorCloakView.remaining!==null);
+  const ownerAlignWeapon=Boolean(!isGmUi&&ownCombatTurn&&activeActor?.ownerId===snapshot.you&&activeActor&&encounter?.combat.alignWeaponLocalEligibleEntries?.[activeActor.id]?.length);
   const actionBarExtraSlot =
-    ownerMajorCloak ||
+    ownerAlignWeapon || ownerMajorCloak ||
     (ownCombatTurn && activeActor?.companionMeta && encounter) ||
     (ownCombatTurn && eligibleArtifactPowers.length > 0 && activeActor) ||
     (isGmUi && activeActorLease && (ownCombatTurn || activeActorLease.controller === "copilot")) ||
     (!isGmUi && myActiveLease) ? (
       <>
+        {ownerAlignWeapon&&encounter&&activeActor&&<AlignWeaponControl combat={encounter.combat} actor={activeActor} legal={legalActions} disabled={busy||paused||presentation.presenting} onAction={sendCombatAction} hostLabel="Piloto Mesa"/>}
         {ownerMajorCloak&&encounter&&activeActor&&<MajorCloakControl combat={encounter.combat} actor={activeActor}
           legal={legalActions} disabled={busy||paused||presentation.presenting}
           onAction={action=>sendCombatAction({...action,roundItemEncounterId:encounter.combat.roundItemContext?.encounterId})}/>}

@@ -706,7 +706,7 @@ export function filterLegalActionsForPcLease(
   lease: Pick<GmPcControlLeaseRecord, "allowedActionKinds" | "allowedResourceKinds">,
 ): CombatAction[] {
   return legalActions.filter(
-    (action) => action.type!=="major-cloak-command"&&isActionPermittedByLease(action, actor, ownerPref, lease).ok,
+    (action) => action.type!=="major-cloak-command"&&action.spellId!=="align-weapon"&&isActionPermittedByLease(action, actor, ownerPref, lease).ok,
   );
 }
 

@@ -579,6 +579,8 @@ export interface ActiveEffect {
   enlargePersonSuppressed?: boolean;
   /** Private staged Mesa carry proof; omit in viewer projections. */
   enlargeSelfCarryReceipt?: { sourceRunId:string; castId:string; entryId:string };
+  /** Private Mesa Align Weapon origin, never passed to a viewer. */
+  mesaAlignWeaponCarry?: { sourceRunId:string; entryId:string };
   /** Unverified carry cannot reactivate itself at action boundaries. */
   enlargePersonCarryBlocked?: boolean;
   sizeGrowthSnapshot?: {
@@ -2164,6 +2166,10 @@ export interface CombatState {
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
   /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
   alignWeaponPilot?: true;
+  /** Server-owned run id: separates the host from local training. */
+  alignWeaponMesaRunId?:string;
+  /** Authoritative per-actor effect bindings, including verified carry. */
+  alignWeaponMesaVerifiedEffects?:Record<string,string[]>;
   alignWeaponLocalRunId?: string;
   alignWeaponLocalEligibleEntries?: Record<string,string[]>;
   /** Settlement replay guard for host-only Enlarge Person lifecycle. */

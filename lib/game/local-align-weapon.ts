@@ -31,8 +31,7 @@ export function stripLocalAlignWeaponPilot(state:CombatState):CombatState{
   delete next.alignWeaponPilot;delete next.alignWeaponLocalRunId;delete next.alignWeaponLocalEligibleEntries;
   return next;
 }
-export function startLocalAlignWeaponPilot(state:CombatState,builds:readonly CharacterBuild[],storage:LocalRoundStorage,runId:string):CombatState{
-  if(!runId)return state;
+export function explicitAlignWeaponEntries(state:CombatState,builds:readonly CharacterBuild[]):Record<string,string[]>{
   const eligible:Record<string,string[]>={};
   const equippedIds=state.combatants.flatMap(c=>c.attacks.map(a=>a.equipmentPhysicalInstanceId).filter(Boolean));
   for(const actor of state.combatants){
@@ -55,6 +54,11 @@ export function startLocalAlignWeaponPilot(state:CombatState,builds:readonly Cha
     }).map(e=>e.entryId)??[];
     if(valid.length)eligible[actor.id]=valid;
   }
+  return eligible;
+}
+export function startLocalAlignWeaponPilot(state:CombatState,builds:readonly CharacterBuild[],storage:LocalRoundStorage,runId:string):CombatState{
+  if(!runId)return state;
+  const eligible=explicitAlignWeaponEntries(state,builds);
   if(!Object.keys(eligible).length)return state;
   const next:CombatState={...state,alignWeaponPilot:true,alignWeaponLocalRunId:runId,alignWeaponLocalEligibleEntries:eligible};
   try{return write(storage,next)?next:state;}catch{return state;}
