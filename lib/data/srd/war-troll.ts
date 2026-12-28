@@ -52,8 +52,8 @@ export const WAR_TROLL: MonsterDef = {
     {
       id: "war-troll-dazing-blow",
       name: "Golpe Pasmante (Ext)",
-      action: "passive",
       trigger: "on-hit",
+      cost: "free-on-hit",
       attackIds: ["claw-left", "claw-right"],
       effect: {
         kind: "save-effect",

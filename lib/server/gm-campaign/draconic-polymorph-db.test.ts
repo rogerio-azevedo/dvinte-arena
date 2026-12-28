@@ -447,7 +447,7 @@ describe.skipIf(!HAS_QA_DB)(
         raceId: "human",
         classId: "fighter",
         level: 10,
-        alignment: "NN",
+        alignment: "N",
         baseScores: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
         skillRanks: {},
         feats: ["toughness"],
@@ -501,10 +501,7 @@ describe.skipIf(!HAS_QA_DB)(
         id: lobbyId,
         code: `QA${randomUUID().slice(0, 6).toUpperCase()}`,
         hostId: owner.id,
-        mode: "pvp",
-        status: "in-game",
-        stage: 1,
-        maxPlayers: 2,
+        status: "running",
       });
       await arenasMod.createArena(
         {

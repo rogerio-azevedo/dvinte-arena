@@ -21,6 +21,7 @@ import {
   swapCost,
 } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
+import { createInteractiveRollsState } from "@/lib/rules/interactive-rolls";
 import { projectEffectiveSheetView } from "@/lib/rules/effective-sheet";
 import {
   hydrateActiveTransformationOnCombatant,
@@ -58,11 +59,9 @@ function makeTargetEnemy(id: string, x: number, y: number, overrides: Partial<Co
     position: { x, y },
     abilities: { str: 14, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
     hp: 180,
-    maxHp: 180,
     armorBonus: 0,
     naturalArmor: 0,
     bab: 6,
-    saves: { fort: 2, ref: 2, will: 2 },
     speed: 30,
     reachFeet: 5,
     attacks: [
@@ -81,7 +80,7 @@ function makeTargetEnemy(id: string, x: number, y: number, overrides: Partial<Co
       },
     ],
   });
-  return { ...base, ...overrides };
+  return { ...base, saves: { fort: 2, ref: 2, will: 2 }, ...overrides };
 }
 
 function advanceTo(state: CombatState, actorId: string): CombatState {
@@ -401,11 +400,9 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
       position: { x: 5, y: 5 },
       abilities: { str: 12, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
       hp: 40,
-      maxHp: 40,
       armorBonus: 0,
       naturalArmor: 0,
       bab: 4,
-      saves: { fort: 3, ref: 3, will: 3 },
       speed: 30,
       reachFeet: 5,
       attacks: [],
@@ -465,7 +462,7 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
         kind: "silence",
         spellId: "silence",
         sourceActorId: enemy.id,
-        center: { x: 4, y: 5 },
+        origin: { x: 4, y: 5 },
         radiusFeet: 20,
         cells: ["3,4", "4,4", "5,4", "3,5", "4,5", "5,5", "3,6", "4,6", "5,6"],
         expiresRound: 10,
@@ -569,7 +566,7 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
         spent: false,
       },
     ];
-    hero.spells = [...hero.spells, { id: "polymorph", remaining: 1, max: 1 }];
+    hero.spells = [...hero.spells, { id: "polymorph", remaining: 1 }];
     hero.hp -= 20;
 
     let state = startCombat({ seed: 9, party: [hero], monsters: [makeTargetEnemy("orc", 12, 5)], map: OPEN_MAP });
@@ -647,7 +644,7 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
     expect(dazeSpec?.attackIds).not.toContain("bite");
 
     // 1. Ataque com CLAVA encantada -> garante acerto (evitando 1 natural da semente) e dispara Golpe Pasmante CD 26!
-    let turnState = advanceTo(applyAction(state, { type: "end-turn", actorId: hero.id }), hero.id);
+    const turnState = advanceTo(applyAction(state, { type: "end-turn", actorId: hero.id }), hero.id);
     const clubId = turnState.combatants.find((c) => c.id === hero.id)!.weaponItemId!;
     let afterClub: CombatState | null = null;
     for (let s = 1; s <= 15; s++) {
@@ -758,15 +755,10 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
       const p3State = structuredClone(turnState);
       p3State.rngState = s * 9973;
       p3State.combatants.find((c) => c.id === livingFoe.id)!.ownerId = "player-defender";
-      p3State.interactiveRolls = {
-        enabled: true,
-        version: 1,
-        nextSeq: 1,
-        pending: [],
-        recentResolved: [],
-        mode: "players-only",
-        timeoutMs: 30_000,
-      };
+      p3State.interactiveRolls = createInteractiveRollsState(
+        { enabled: true, timerMode: "narrative-no-deadline" },
+        "combat",
+      );
       const attempt = applyAction(p3State, {
         type: "attack",
         actorId: hero.id,
@@ -788,7 +780,7 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
       type: "resolve-roll",
       actorId: livingFoe.id,
       rollRequestId: pendingSave!.id,
-      expectedRollVersion: afterP3Hit!.interactiveRolls!.version,
+      expectedRollVersion: afterP3Hit!.interactiveRolls!.revision,
     });
     expect(resolvedP3.combatants.find((c) => c.id === livingFoe.id)!.conditions).toContain("dazed");
   });
@@ -814,13 +806,13 @@ describe("Metamorfose Dracônica + Troll de Guerra + Equipamento Compatível (Fa
       <ActionBar
         actor={localActor}
         legal={legalLocal}
+        hint="Selecione uma ação"
         mode="move"
         onMode={() => {}}
-        attackId={null}
-        onAttack={() => {}}
         spellId={null}
         onSpell={() => {}}
         onAction={(act) => dispatched.push(act)}
+        disabled={false}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /Transformar/i }));
