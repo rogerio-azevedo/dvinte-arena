@@ -1,3 +1,4 @@
+import type { TemplateSmiteUse } from "./template-smite";
 import type { SummonLifecycleRow, TemporarySummonActor } from "./host-lifecycle";
 
 /** Versioned markers are authoritative host data, not a player action schema. */
@@ -12,6 +13,8 @@ export interface TemporarySummonOccurrence {
   readonly activeActorIds: readonly string[];
   /** Once removed, an actor ID cannot reappear even after reload/retry. */
   readonly removedActorIds: readonly string[];
+  /** Private per-summoned-actor receipt; retained as tombstone after removal. */
+  readonly templateSmites?: Readonly<Record<string,TemplateSmiteUse>>;
 }
 /** Host-only subturn cursor. The initiative entry still names the caster.
  * This marker never authorizes a PC or a second initiative roll. */

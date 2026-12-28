@@ -18,6 +18,14 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   expect(isSnaMesaTestPilotEnabled({NODE_ENV:"production",SNA_MESA_TEST_PILOT_ENABLED:"true"})).toBe(false);
   expect(isSnaMesaTestPilotEnabled({NODE_ENV:"development",SNA_MESA_TEST_PILOT_ENABLED:"true"})).toBe(false);
   expect(isSnaMesaTestPilotEnabled({NODE_ENV:"test"})).toBe(false);
+  const browserQa={NODE_ENV:"development",SNA_MESA_TEST_PILOT_ENABLED:"true",SNA_MESA_LOCAL_BROWSER_QA:"true",
+   DATABASE_URL:"postgresql://snaqa@127.0.0.1:58643/snaqa",BETTER_AUTH_URL:"http://127.0.0.1:3456",
+   BETTER_AUTH_SECRET:"sna-browser-qa-disposable-test-only"};
+  expect(isSnaMesaTestPilotEnabled(browserQa)).toBe(true);
+  expect(isSnaMesaTestPilotEnabled({...browserQa,NODE_ENV:"production"})).toBe(false);
+  expect(isSnaMesaTestPilotEnabled({...browserQa,DATABASE_URL:"postgresql://snaqa@remote.example/snaqa"})).toBe(false);
+  expect(isSnaMesaTestPilotEnabled({...browserQa,DATABASE_URL:"postgresql://snaqa@127.0.0.1:58643/dvinte"})).toBe(false);
+
   db=(await import("@/lib/db/client")).db;schema=await import("@/lib/db/schema");auth=(await import("@/lib/auth")).auth;store=await import("./store");
  });
  afterAll(()=>{delete process.env.SNA_MESA_TEST_PILOT_ENABLED;});
@@ -181,8 +189,13 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   const inv=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:3});
   const member=await store.acceptGmInvite(owner.id,"Cleric",inv.token,{alias:"Cleric",characterId:id});
   const heroId=member.heroId!;
+  // Actual GM-authored NPC with an explicit sheet alignment, not a
+  // guess at the alignment of an SRD creature by species/name.
+  const evilNpc=await store.createGmCreature(gm.id,camp.id,{name:"QA evil NPC",kind:"npc-class",teamDefault:"monsters",
+   build:{...build,id:randomUUID(),ownerId:undefined,name:"QA evil NPC",classId:"fighter",level:4,alignment:"LM",
+    deityId:undefined,spells:[],grimoire:undefined,inventoryInstances:[],weaponId:"quarterstaff",baseScores:{str:10,dex:10,con:14,int:10,wis:10,cha:8}}});
   const enc=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA flat SM1",objective:"test",publicDescription:"",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:12,height:10},aiDifficulty:"adventurer",
-   units:[{unitId:"qa-sm1-foe",label:"QA foe",source:{kind:"srd",templateId:"wolf"},team:"monsters",position:{x:6,y:4},control:"manual"}],partySpawns:[{x:2,y:4}]});
+   units:[{unitId:"qa-sm1-foe",label:"QA foe",source:{kind:"creature",creatureId:evilNpc.id},team:"monsters",position:{x:6,y:4},control:"manual"}],partySpawns:[{x:2,y:4}]});
   const pub=await store.publishGmEncounter(gm.id,camp.id,enc.id);
   const session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
   const snap=()=>store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId);
@@ -195,6 +208,7 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   const runId=(await snap()).encounter!.runId!,load=async()=>(await db.select().from(schema.gmEncounterRun).where(eq(schema.gmEncounterRun.id,runId)))[0]!;
   const initial=await load();
   expect(initial.data.snaHost?.expandedOrigins).toHaveLength(1);
+  expect(initial.data.combat.combatants.find(c=>c.id==="qa-sm1-foe")?.alignment).toBe("LM");
   const entryId=initial.data.snaHost!.expandedOrigins![0]!.sources[0]!.preparedEntryId!;
   if(currentActor(initial.data.combat).id!==heroId)await exec(gm.id,{type:"combat_action",action:{type:"end-turn",actorId:currentActor(initial.data.combat).id}});
 
@@ -222,6 +236,9 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   const dog=current.data.combat.combatants.find(c=>c.temporarySummon)!;
   expect(dog).toMatchObject({name:"Cão celestial",templateId:"dog",creatureType:"Magical Beast",alignment:"LB",spellResistance:6,damageResistances:{acid:5,cold:5,electricity:5}});
   expect(dog.abilities.int).toBe(3);
+  const occ=dog.temporarySummon!.occurrenceId;
+  expect(current.data.combat.temporarySummonsHost?.occurrences[occ]?.templateSmites?.[dog.id]).toMatchObject({template:"celestial",hitDice:1,remaining:1});
+
   expect(current.data.combat.initiative).toEqual(initial.data.combat.initiative);
 
   // Step through subturn, real attack, and expiry after CL=2 rounds.
@@ -231,11 +248,20 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
    if(state.pendingAoo){const a=state.combatants.find(c=>c.id===state.pendingAoo!.reactorId)!;await exec(a.ownerId??gm.id,{type:"combat_action",action:{type:"decline-aoo",actorId:a.id}});continue;}
    const ledger=state.temporarySummonsHost!,actor=currentActor(state);
    if(!ledger?.enginePilot)break;
-   if(ledger.enginePilot.pendingBoundary||actor.temporarySummon||!ledger.occurrences[ledger.enginePilot.occurrenceId]?.activeActorIds.length){await exec(gm.id,{type:"sna_host_step"});continue;}
+   if(ledger.enginePilot.pendingBoundary||actor.temporarySummon||!ledger.occurrences[ledger.enginePilot.occurrenceId]?.activeActorIds.length){
+    const revision=(await snap()).revision,key=randomUUID(),command={type:"sna_host_step"} as const;
+    const receipt=await exec(gm.id,command,revision,key),saved=await load();
+    expect(await exec(gm.id,command,revision,key)).toEqual(receipt);
+    expect((await load()).data.combat).toEqual(saved.data.combat);
+    continue;
+   }
    await end();
   }
   current=await load();
   expect(current.data.combat.log.some(e=>e.actorId===dog.id&&["attack","miss","hit","damage"].includes(e.type))).toBe(true);
+  expect(current.data.combat.log.filter(e=>e.actorId===dog.id&&e.tag==="summon-template-smite")).toHaveLength(1);
+  expect(current.data.combat.temporarySummonsHost?.occurrences[occ]?.templateSmites?.[dog.id]).toMatchObject({remaining:0});
+
   expect(current.data.combat.combatants.some(c=>c.temporarySummon)).toBe(false);
   expect(current.data.combat.temporarySummonsHost?.enginePilot).toBeUndefined();
   expect(current.data.combat.initiative).toEqual(initial.data.combat.initiative);
@@ -303,6 +329,8 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
   for(const rat of rats){
    expect(rat).toMatchObject({name:"Rato atroz infernal",creatureType:"Magical Beast",alignment:"LM",spellResistance:6,damageResistances:{cold:5,fire:5}});
    expect(rat.abilities.int).toBe(3);
+   expect(afterSpawn.data.combat.temporarySummonsHost?.occurrences[rat.temporarySummon!.occurrenceId]?.templateSmites?.[rat.id])
+    .toMatchObject({template:"fiendish",remaining:1});
   }
   expect(afterSpawn.data.combat.initiative).toEqual(initial.data.combat.initiative);
 
@@ -318,7 +346,10 @@ describe.skipIf(!url)("SNA C4D test-only real GM store cycle",()=>{
    await exec(gm.id,{type:"sna_host_step"});
   }
   expect(actedIds.size).toBe(required);
-  expect(currentActor((await load()).data.combat).id).toBe(heroId);
+  const acted=(await load()).data.combat;
+  for(const rat of rats)expect(acted.temporarySummonsHost?.occurrences[rat.temporarySummon!.occurrenceId]?.templateSmites?.[rat.id]?.remaining).toBe(1);
+  expect(acted.log.some(e=>e.tag==="summon-template-smite")).toBe(false); // wolf's alignment is not attested
+  expect(currentActor(acted).id).toBe(heroId);
 
   // Sorcerer sees canDismiss and dismisses (D) spending standard action, no slot refund!
   const ownerTurn=await store.readGmSessionSnapshot(owner.id,camp.id,session.sessionId);

@@ -8,6 +8,9 @@ import type { CombatState, Combatant } from "@/lib/rules/types";
 import { hasPendingCombatResolution, hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls/core";
 import { releaseHold } from "@/lib/rules/combat/maneuvers";
 import { isConfirmedSummonHostDelta, summonHostStateFingerprint, type SummonHostLocator, type SummonPreparedHostDelta, type SummonLifecycleRow, type SummonHostRecord } from "./host-lifecycle";
+import { getMonster, isArenaMonsterId } from "@/lib/data/srd/monsters";
+import { parseMonsterHitDiceCount, verifySrdSummonTemplateApplied } from "./templates";
+import { admitTemplateSmite, type TemplateSmiteUse } from "./template-smite";
 import { spellTier } from "./catalog";
 import type { TemporarySummonOccurrence, TemporarySummonCombatantMeta, TemporarySummonStateV1 } from "./state-types";
 
@@ -59,6 +62,13 @@ function validLedgerUnchecked(state:CombatState):boolean{
       if(c.length!==1||!m||!isTemporarySummon(c[0]!)||m.occurrenceId!==id||m.ownerActorId!==o.row.casterActorId||m.controllerId!==o.row.controllerId||
          m.actionId!==o.row.actionId||m.sessionId!==o.row.sessionId||m.encounterId!==o.row.encounterId||c[0]!.ownerId||c[0]!.companionMeta||
          state.initiative.some(i=>i.id===actorId))return false;
+    }
+    for(const [actorId,use] of Object.entries(o.templateSmites??{})){
+      if(use.actorId!==actorId||use.occurrenceId!==id||use.schemaVersion!==1||
+        !["celestial","fiendish"].includes(use.template)||!Number.isSafeInteger(use.hitDice)||use.hitDice<1||
+        ![0,1].includes(use.remaining)||(use.remaining===0?!use.spentAttemptId:use.spentAttemptId!==undefined)||
+        (!o.activeActorIds.includes(actorId)&&!o.removedActorIds.includes(actorId)))return false;
+      if(o.activeActorIds.includes(actorId)&&state.combatants.find(c=>c.id===actorId)?.temporarySummon?.appliedTemplate!==use.template)return false;
     }
     for(const actorId of o.removedActorIds){
       if(actors.has(actorId)||gone.has(actorId)||state.combatants.some(c=>c.id===actorId)||state.initiative.some(i=>i.id===actorId))return false;gone.add(actorId);
@@ -142,6 +152,7 @@ export function prepareTemporarySummonStateCommit(locator:SummonHostLocator,d:Su
   const id=summonOccurrenceId(d.row),active=new Set(old?.activeActorIds??[]),removed=new Set(old?.removedActorIds??[]);
   if(d.actorsToCreate.length&&(!r.actorAuthorized||!r.lease.active||r.lease.id!==d.row.leaseId||r.lease.controllerId!==d.row.controllerId||!old||old.activeActorIds.length||old.removedActorIds.length||d.row.history.at(-1)?.kind!=="complete"))return manual("invalid-spawn-stage");
   const allIDs=new Set(state.combatants.map(c=>c.id));
+  const templateSmites:Record<string,TemplateSmiteUse>={...old?.templateSmites};
   for(const a of d.actorsToCreate){
     const m=a.meta,c=a.combatant;
     if(allIDs.has(c.id)||active.has(c.id)||removed.has(c.id)||c.ownerId||c.companionMeta||c.temporarySummon||c.kind!=="monster"||
@@ -149,6 +160,14 @@ export function prepareTemporarySummonStateCommit(locator:SummonHostLocator,d:Su
        m.sessionId!==d.row.sessionId||m.encounterId!==d.row.encounterId||m.actionId!==d.row.actionId||m.turnAnchorActorId!==d.row.casterActorId||
        m.awardsXP||m.dropsLoot||m.persistentInventory||m.companion||m.globalCharacter||m.gmHero||m.initiativeRoll)return manual("invalid-temporary-actor");
     const temporarySummon:TemporarySummonCombatantMeta={...m,schemaVersion:1,occurrenceId:id};
+    if(m.appliedTemplate){
+      if(!c.templateId||!isArenaMonsterId(c.templateId)||!c.alignment)return manual("unverified-template-smite-origin");
+      const base=getMonster(c.templateId),hd=parseMonsterHitDiceCount(base.hitDice);
+      const use=hd&&admitTemplateSmite({occurrenceId:id,actorId:c.id,template:m.appliedTemplate,
+        verifiedTemplate:verifySrdSummonTemplateApplied(c,m.appliedTemplate,base,c.alignment),hitDice:hd});
+      if(!use)return manual("unverified-template-smite-admission");
+      templateSmites[c.id]=use;
+    }
     state.combatants.push({...structuredClone(c),temporarySummon});allIDs.add(c.id);active.add(c.id);
   }
   const remove=new Set(d.actorIdsToRemove);
@@ -168,7 +187,7 @@ export function prepareTemporarySummonStateCommit(locator:SummonHostLocator,d:Su
     for(const h of [...(state.holds??[])])if(remove.has(h.grapplerId)||remove.has(h.targetId))releaseHold(state,h.id);
     for(const actorId of remove){active.delete(actorId);removed.add(actorId);}
   }
-  const o:TemporarySummonOccurrence={occurrenceId:id,row:structuredClone(d.row),activeActorIds:[...active],removedActorIds:[...removed]};
+  const o:TemporarySummonOccurrence={occurrenceId:id,row:structuredClone(d.row),activeActorIds:[...active],removedActorIds:[...removed],...(Object.keys(templateSmites).length?{templateSmites}:{})};
   const ledger:TemporarySummonStateV1={...state.temporarySummonsHost,schemaVersion:1,requiresRuntimeIntegration:true,occurrences:{...state.temporarySummonsHost?.occurrences,[id]:o}};
   state.temporarySummonsHost=ledger;
   if(!validateTemporarySummonLedgerForHost(state)||!same(state.initiative,r.state.initiative)||state.turnIndex!==r.state.turnIndex||state.round!==r.state.round||state.rngState!==r.state.rngState)return manual("state-contract-violation");

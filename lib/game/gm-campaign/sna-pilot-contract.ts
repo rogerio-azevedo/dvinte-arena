@@ -45,11 +45,18 @@ export const SnaMesaSystemStepSchema=z.object({type:z.literal("sna_host_step")})
 export const SnaMesaAbandonSchema=z.object({type:z.literal("sna_gm_abandon_cast")}).strict();
 export type SnaMesaPilotCommand=z.infer<typeof SnaMesaStartSchema>|z.infer<typeof SnaMesaCompletionSchema>|z.infer<typeof SnaMesaFactsCommandSchema>|z.infer<typeof SnaMesaSystemStepSchema>|z.infer<typeof SnaMesaAbandonSchema>;
 
-/** Intentionally test-only: no production, preview or dev user ingress until
- * C4E/C5+ browser/closure/authorization certification. No environment flag alone
- * can activate this in production. */
+/** Test-only or explicitly isolated browser QA. Normal development, preview,
+ * and production remain fail-closed; no flag or credentials can activate prod.
+ * The browser runner must use a separate loopback-only snaqa database/account. */
 export function isSnaMesaTestPilotEnabled(env:Record<string,string|undefined>=process.env):boolean{
- return env.NODE_ENV==="test"&&env.SNA_MESA_TEST_PILOT_ENABLED==="true";
+ if(env.SNA_MESA_TEST_PILOT_ENABLED!=="true")return false;
+ if(env.NODE_ENV==="test")return true;
+ if(env.NODE_ENV!=="development"||env.SNA_MESA_LOCAL_BROWSER_QA!=="true")return false;
+ try{
+  const db=new URL(env.DATABASE_URL??""),origin=new URL(env.BETTER_AUTH_URL??"");
+  return db.protocol==="postgresql:"&&db.hostname==="127.0.0.1"&&db.pathname==="/snaqa"&&db.username==="snaqa"&&
+   origin.protocol==="http:"&&origin.hostname==="127.0.0.1"&&Boolean(origin.port)&&Boolean(env.BETTER_AUTH_SECRET?.startsWith("sna-browser-qa-"));
+ }catch{return false;}
 }
 export function isSnaMesaPilotCommand(type:string):boolean{
  return ["gm_set_sna_scene_facts","sna_cast_prepared","sna_complete_wolf","sna_host_step","sna_gm_abandon_cast"].includes(type);

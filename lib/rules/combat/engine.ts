@@ -1,11 +1,12 @@
 import {combatantVisionObserver} from "../combat-vision";
-import {isTargetPreciselyDetected,isCombatantInvisible} from "../vision";
+import {isTargetPreciselyDetected} from "../vision";
 import {prepareSummonSubturn,currentSummonSubturnActorId,isConfirmedSummonSchedulerDecision} from "../spells/p3b-summoning/subturn-scheduler";
 import {C3A_SPELL_ID,prepareSnaOneWolfStart,prepareSnaOneWolfCompletion,prepareSnaOneWolfSystemTransition,type SummonCastHost,type SummonCastCanonicalBridge,type LockedSummonCastRecord} from "../spells/p3b-summoning/cast-transaction";
 import {summonHostStateFingerprint,replayAuthoritativeSummonLifecycle,type SummonHostLocator,type SummonHostRecord} from "../spells/p3b-summoning/host-lifecycle";
+import {resolveTemplateSmiteAttempt} from "../spells/p3b-summoning/template-smite";
 import {summonOccurrenceId} from "../spells/p3b-summoning/state-reducer";
 import {isCellSuppressedByAntimagic} from "../spells/p2-rules";
-import {makeInvisibilityPurgeEffect} from "../spells/invisibility-purge/runtime";
+import {makeInvisibilityPurgeEffect,isInvisibleInCombat} from "../spells/invisibility-purge/runtime";
 import { isSelfUtilitySpellId } from "../spells/self-utility-catalog";
 import { jumpEnhancementAtCasterLevel, isVerifiedCreatureCurseRemovable, hasVerifiedJumpItemBreakdown } from "../spells/self-utility";
 import { applySingleConditionSpell, singleConditionSpellCanAffect, powerWordDuration, isSingleConditionSpellId } from "../spells/single-condition-spells";
@@ -501,7 +502,7 @@ import type {
   RollModifier,
 } from "../types";
 
-interface SnaEnginePilotToken {revision:number}
+interface SnaEnginePilotToken {revision:number;smite?:{actorId:string;targetId:string;attackId:string;occurrenceId:string}}
 const snaEnginePilotTokens=new WeakSet<object>();
 export interface ApplyActionOptions {
   /** Host-pilot token only from the sealed engine wrapper, never a DTO. */
@@ -3835,6 +3836,31 @@ function tryPostHitPoison(
   }
 }
 
+/** Consume only the host-declared single normal melee roll, after canonical
+ * attack legality is resolved. Never copy this declaration to a wire action. */
+function settleSummonSmiteForAttack(state:CombatState,attacker:Combatant,target:Combatant,attack:AttackProfile,hits:boolean):number{
+  const token=activeActionOptions?.snaEnginePilotToken,decl=token?.smite;
+  const ledger=state.temporarySummonsHost;
+  if(!token||!snaEnginePilotTokens.has(token)||!decl||!ledger||!ledger.enginePilot||
+    ledger.scheduler?.actorId!==attacker.id||ledger.scheduler.phase!=="acting"||
+    decl.actorId!==attacker.id||decl.targetId!==target.id||decl.attackId!==attack.id||
+    attacker.temporarySummon?.occurrenceId!==decl.occurrenceId||
+    !["melee","natural"].includes(attack.kind)||hasAntimagicSuppressionAt(state,attacker))return 0;
+  const occurrence=ledger.occurrences[decl.occurrenceId],use=occurrence?.templateSmites?.[attacker.id];
+  if(!occurrence||!use||!occurrence.activeActorIds.includes(attacker.id))return 0;
+  const result=resolveTemplateSmiteAttempt(use,{occurrenceId:decl.occurrenceId,actorId:attacker.id,
+    attemptId:`${decl.occurrenceId}:${attacker.id}:${token.revision}`,declaration:"template-smite",
+    actionKind:"normal-melee",resolution:hits?"hit":"miss",targetAlignment:target.alignment,authorized:true});
+  if(result.kind!=="spent")return 0;
+  state.temporarySummonsHost={...ledger,occurrences:{...ledger.occurrences,[decl.occurrenceId]:{...occurrence,
+    templateSmites:{...occurrence.templateSmites,[attacker.id]:result.next}}}};
+  const effectId=use.template==="celestial"?"template:celestial-smite":"template:fiendish-smite";
+  const label=use.template==="celestial"?"Destruir o Mal":"Destruir o Bem";
+  attacker.activeEffects=attacker.activeEffects?.map(e=>e.effectSpecId===effectId?{...e,label:`${label} (uso gasto)`}:e);
+  log(state,{type:"info",actorId:attacker.id,tag:"summon-template-smite",message:`${attacker.name} usa ${label}.`});
+  return result.extraDamage;
+}
+
 function resolveAttack(
   state: CombatState,
   attacker: Combatant,
@@ -4040,6 +4066,8 @@ function resolveAttack(
   const autoHit = d20 === 20;
   const autoMiss = d20 === 1;
   const hits = !autoMiss && (autoHit || total >= ac);
+  const templateSmiteDamage = !spellHitOnly && !opts.aoo && !opts.charge && !opts.cleave && !nonlethal
+    ? settleSummonSmiteForAttack(state,attacker,target,attack,hits) : 0;
 
   breakCharmOnHostileAct(state, attacker, target, (ev) => log(state, ev));
 
@@ -4310,6 +4338,7 @@ function resolveAttack(
         pointBlank +
         favoredDamage +
         smiteDamage +
+        templateSmiteDamage +
         powerDamage +
         spellMeleeDamage +
         solidFogMeleePenalty,
@@ -15233,7 +15262,7 @@ export function getVerifiedSnaPilotPerceivedEnemyIds(state:CombatState,loc:Summo
   const visual={enabled:false,width:state.map.width,height:state.map.height,cells:new Uint8Array(state.map.width*state.map.height).fill(4)};
   return new Set(state.combatants.filter(target=>target.team!==actor.team&&target.hp>0&&hasCombatantLineOfSight(state,actor,target)&&
     isTargetPreciselyDetected({map:state.map,observer,visualProjection:visual,combat:state,gmOverride:{forcedVisible:[],forcedHidden:[]},
-      target:{position:target.position,size:target.size,elevationFeet:combatantElevationFeet(state.map,target),invisible:isCombatantInvisible(target,visionMagicSuppressedAt(state,target))}})).map(c=>c.id));
+      target:{position:target.position,size:target.size,elevationFeet:combatantElevationFeet(state.map,target),invisible:isInvisibleInCombat(state,target)}})).map(c=>c.id));
 }
 /** Host advances actual canonical actions, only after boundary settlements.
  * No public action can drive a state with enginePilot marker. */
@@ -15256,7 +15285,16 @@ export function applyVerifiedSnaEngineHostAction(state:CombatState,loc:SummonHos
       action.sequence?.some(step=>!visible.has(step.targetId))||
       !visible.size&&["attack","full-attack","charge","move","five-foot-step"].includes(action.type))return null;
   }
-  const next=withSnaPilotToken(loc.expectedRevision,token=>applyAction(state,action,{...options,snaEnginePilotToken:token}));
+  const next=withSnaPilotToken(loc.expectedRevision,token=>{
+    // A normal, single melee attack selected by the sealed host automatic
+    // policy may declare the template's one daily use. The target must be
+    // precisely perceived and the instantiated template has a private receipt.
+    if(!pending&&current?.temporarySummon&&action.type==="attack"&&!action.style&&!current.attackSequence&&action.targetId&&action.damageMode!=="nonlethal"){
+      const a=current.attacks.find(x=>x.id===action.attackId);
+      if(a&&["melee","natural"].includes(a.kind)) token.smite={actorId:current.id,targetId:action.targetId,attackId:a.id,occurrenceId:current.temporarySummon.occurrenceId};
+    }
+    return applyAction(state,action,{...options,snaEnginePilotToken:token});
+  });
   // If the wolf was slain mid-turn, stop the host before another action.
   // Canonical lifecycle cleanup then resumes the same normal turn without
   // repeating its initial ticks.

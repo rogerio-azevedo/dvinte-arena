@@ -126,3 +126,10 @@ Verificadas as seções IV–IX e tabelas completas da mesma [fonte aberta SRD 3
   - 11 suítes / 84 testes verdes (`p3b-summoning/*`, `sna-host-pilot.test.ts`, `sna-pilot-write-guard-db.test.ts`, `sna-pilot-runtime-db.test.ts`, `SnaPilotPanel.test.tsx`), incluindo 7 cenários reais no `store.ts` + PG descartável (C5 lobo + Clérigo NB SM I Cão Celestial + Feiticeiro SM II `1d3` Ratos Atrozes Infernais com subturnos sequenciais e dispensa `(D)` + Druida conversão espontânea Barkskin → SNA II Elemental do Fogo Pequeno), mais `engine-pilot.test.ts` PG real e `SessionTableClient.test.tsx` (11/11).
   - ESLint focal limpo (0 erros/warnings) e `tsc --noEmit` limpo (0 erros).
 - **Pendências**: variantes manuais (`lemure`, `satyr`, `pixie`, `grig`, `celestial-charger`), criaturas `Large+` / 3D / voo / habitat aquático, criaturas com SLAs (`archetype: "caster"`), ativação de Smite Evil/Good no ataque, Dispel Magic / AMF pós-invocação e reconstituição individual 24h SRD, homologação browser Next live autenticada em desktop 1280 / mobile 390, e superfícies Arena Online / História / MCP.
+
+
+### C7 — checkpoint privado de Smite e reconciliação (28/12)
+
+- Merge sobre main publicada `c19665ce`; regras dos pilotos mais recentes preservadas. Smite celeste/ínfero usa ledger privado por invocação/ator, confirmado na criação, e ataque normal canônico do host: +HD (máx. +20), sem bônus de ataque/CAR, uso único também no miss. Ausência de tendência conhecida é indisponibilidade, jamais inferência por nome.
+- PG real sintético 7/7, 664 focais/integração ampliada em motor/Mesa/projeções, TypeScript/lint focal sem erros. Chrome Next local real PASS desktop 1280/mobile 390, limitado ao runner QA; detalhes de critérios/limites em [C7](../qa/p3b-template-smite-contract-2812.md).
+- **Sem selo de suporte global ou piloto de produção.** Manter este plano ativo para escrita/roster/grimório/economia, AMF/dispel/banimento e formas/casos de turno ainda não modelados, CTA em outros modos e homologação humana. Os 18 IDs permanecem Consulta; esta entrega não autoriza ativação de flags.

@@ -179,6 +179,7 @@ describe("P3B isolated engine adapter integrated with canonical combat engine", 
       attacks: [{ id: "club", name: "Clava", kind: "melee", damage: "1d4", damageType: "bludgeoning", critRange: 20, critMultiplier: 2, rangeIncrement: 0, reachFeet: 5, attackBonus: 1, damageBonus: 0 }],
     });
 
+    enemy.alignment = "LM";
     const h = makeHarness(cleric, enemy, { deityAlignment: "NB" });
 
     // Good cleric cannot cast Fiendish (evil descriptor) creature!
@@ -235,13 +236,36 @@ describe("P3B isolated engine adapter integrated with canonical combat engine", 
     });
     expect(dog.abilities.int).toBe(3);
     expect(dog.ownerId).toBeUndefined();
+    const smiteOccurrence=dog.temporarySummon!.occurrenceId;
+    const smite=()=>h.r.state.temporarySummonsHost?.occurrences[smiteOccurrence]?.templateSmites?.[dog.id];
+    expect(smite()).toMatchObject({template:"celestial",hitDice:1,remaining:1});
+
 
     // Begin Celestial Dog subturn and run canonical AI attack!
     h.tickBoundary();
     expect(currentActor(h.r.state).id).toBe(dog.id);
     const chosen = chooseVerifiedSnaAutomaticAction(h.r.state, h.loc(), h.engineHost);
     expect(chosen).toMatchObject({ actorId: dog.id, targetId: "foe" });
+    expect(chosen?.type).toBe("attack");
+    // Two sealed proposals from the same RNG and authenticated snapshot.
+    // The comparison fixture represents an already-spent daily use.
+    const beforeSmite=structuredClone(h.r.state);
+    const beforeLedger=h.r.state.temporarySummonsHost!;
+    const beforeOccurrence=beforeLedger.occurrences[smiteOccurrence]!;
+    h.r.state.temporarySummonsHost={...beforeLedger,occurrences:{...beforeLedger.occurrences,[smiteOccurrence]:{
+      ...beforeOccurrence,templateSmites:{...beforeOccurrence.templateSmites,[dog.id]:{...smite()!,remaining:0,spentAttemptId:"previous-valid-attempt"}}
+    }}};
+    const withoutSmite=applyVerifiedSnaEngineHostAction(h.r.state,h.loc(),h.engineHost,chosen!);
+    expect(withoutSmite).not.toBeNull();
+    h.r.state=beforeSmite;
     h.action(chosen!);
+    const hpWithout=withoutSmite!.state.combatants.find(c=>c.id==="foe")!.hp;
+    // The deterministic attack is a successful non-critical delivery; only
+    // the static HD bonus differs, through the canonical damage/DR path.
+    expect(h.enemy().hp).toBe(hpWithout-1);
+    expect(smite()).toMatchObject({remaining:0});
+    expect(h.r.state.log.filter(e=>e.actorId===dog.id&&e.tag==="summon-template-smite")).toHaveLength(1);
+    expect(JSON.stringify(stripPrivateSummonFields(h.r.state))).not.toContain("templateSmites");
     expect(h.r.state.log.some((e) => e.actorId === dog.id && ["attack", "hit", "miss", "damage"].includes(e.type))).toBe(true);
     h.end();
     // Returns to Cleric's normal turn on round 2 without extra initiative!
