@@ -56,16 +56,16 @@ describe("Bestiário Final — Lote 48 (4 Dragões Prismáticos finais -> 684/68
   const manifestPath = resolve(process.cwd(), "assets/monsters/lote48/manifest.json");
   const manifest: ManifestEntry[] = JSON.parse(readFileSync(manifestPath, "utf8"));
 
-  test("completes 100% SRD bestiary coverage (684 unique, 0 generic, 0 missing) while keeping unmapped fallback intact", () => {
+  test("preserves all 684 existing unique models and labels supplemental War Troll as generic until art exists", () => {
     expect(BESTIARIO_LOTE48_TOKENS).toHaveLength(4);
     expect(manifest).toHaveLength(4);
     expect(new Set(BESTIARIO_LOTE48_TOKENS.map((t) => t.url)).size).toBe(4);
     expect(new Set(manifest.map((m) => m.sha256)).size).toBe(4);
 
     const catalog = listMonsterCatalog();
-    expect(catalog).toHaveLength(684);
+    expect(catalog).toHaveLength(685);
     expect(catalog.filter((e) => e.token === "unique")).toHaveLength(684);
-    expect(catalog.filter((e) => e.token === "generic")).toHaveLength(0);
+    expect(catalog.filter((e) => e.token === "generic").map((e) => e.id)).toEqual(["war-troll"]);
     expect(catalog.filter((e) => e.token === "missing")).toHaveLength(0);
 
     for (const c of CASES) {

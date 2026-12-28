@@ -89,6 +89,7 @@ const PRIORITY_WILD_SHAPE_IDS = [
 ];
 
 const PRIORITY_POLYMORPH_IDS = [
+  "war-troll",
   "cave-troll",
   "troll",
   "fleshraker",
@@ -1805,9 +1806,10 @@ export function applyTransformationToCombatant(
     }
   }
 
+  // War Troll has no legacy replay history; use the current natural/equipment split even in an old encounter.
   const extraordinaryAbilityVersion = isSameActivationSwap
     ? previous?.extraordinaryAbilityVersion
-    : state.transformationAbilityVersion;
+    : (monster.id === "war-troll" ? "srd-ex-trigger-v1" : state.transformationAbilityVersion);
   const equipmentState = applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
     extraordinaryAbilityVersion,
     equipmentMelds: validated.equipmentMelds,

@@ -1,5 +1,6 @@
 import rows from "./srd-monsters.json";
 import type { MonsterDef } from "./monster-def";
+import { WAR_TROLL } from "./war-troll";
 import { applyCuratedMonsterOverlay } from "./monster-abilities";
 import { monsterNamePt } from "./monster-names-pt";
 import { parseSrdMonster, slugifyMonsterName } from "./parse-srd-monster";
@@ -27,6 +28,7 @@ const ALIAS_NAMES: Record<string, string> = {
 };
 
 const CUSTOM_MONSTERS: MonsterDef[] = [
+  WAR_TROLL,
   {
     id: "human-warrior",
     hitDice: "1d8",

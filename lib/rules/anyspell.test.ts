@@ -967,7 +967,7 @@ describe("Anyspell — conjuração em combate: CD/SAB, NC divino, ASF, DMM, gas
   });
 });
 
-test.each([50, 25])("Ramza sintético: Anyspell Maior prepara Metamorfose e Troll das Cavernas com ASF %i%% e slot exato", (asfPercent) => {
+test.each([[50, "cave-troll", 29, 11], [25, "cave-troll", 29, 11], [50, "war-troll", 31, 14], [25, "war-troll", 31, 14]] as const)("Ramza sintético: Anyspell Maior e Metamorfose com ASF %i%% em %s e slot exato", (asfPercent, formId, str, naturalArmor) => {
   const build = makeRamzaInspiredCleric13(asfPercent === 25 ? { armorId: "breastplate", shieldId: null } : {});
   const bought = buyArcaneScroll(build, "polymorph", 4, "buy-polymorph-fixture");
   const reject = prepareAnyspellOnBuild(bought.build, { domainSlotCircle: 3, spellId: "polymorph", sourceKind: "scroll", sourceInstanceId: bought.instanceId });
@@ -985,10 +985,10 @@ test.each([50, 25])("Ramza sintético: Anyspell Maior prepara Metamorfose e Trol
   for (let seed = 1; seed <= 40 && (!fail || !pass); seed++) {
     const hero = combatantFromBuild(prepped.build, { x: 3, y: 5 });
     expect(hero.arcaneSpellFailurePercent).toBe(asfPercent);
-    let state = startCombat({ seed, party: [hero], monsters: [makeTargetEnemy("orc", 12, 5)], map: OPEN_MAP });
+    let state = startCombat({ seed, party: [hero], monsters: [makeTargetEnemy("orc", 12, 5)], map: OPEN_MAP, ...(formId === "war-troll" && asfPercent === 25 ? { transformationAbilityVersion: "srd-ex-trigger-v1" as const } : {}) });
     state = advanceTo(state, hero.id);
     const legal = getLegalActions(state, hero.id);
-    const action = legal.find((a) => a.type === "transform" && a.formId === "cave-troll" && a.preparedEntryId === exact);
+    const action = legal.find((a) => a.type === "transform" && a.formId === formId && a.preparedEntryId === exact);
     expect(action).toBeDefined();
     expect(legal.some((a) => a.type === "cast" && a.spellId === "polymorph")).toBe(false);
     expect(() => applyAction(state, {...action!, preparedEntryId: undefined})).toThrow(/Metamorfose exige/);
@@ -1004,12 +1004,27 @@ test.each([50, 25])("Ramza sintético: Anyspell Maior prepara Metamorfose e Trol
       expect(transformed.size).toBe("medium");
     } else {
       pass = true;
-      expect(transformed.activeTransformation?.formId).toBe("cave-troll");
+      expect(transformed.activeTransformation?.formId).toBe(formId);
       expect(transformed.activeTransformation?.remainingDurationSeconds).toBe(780);
       expect(transformed.size).toBe("large");
-      expect(transformed.abilities.str).toBe(29);
-      expect(transformed.naturalArmor).toBe(11);
+      expect(transformed.abilities.str).toBe(str);
+      expect(transformed.naturalArmor).toBe(naturalArmor);
       expect(transformed.abilitiesSpec?.some((s) => s.effect.kind === "fast-healing" || s.effect.kind === "regeneration")).toBe(false);
+      if (formId === "war-troll") {
+        expect(transformed.abilities.dex).toBe(16);
+        expect(transformed.abilities.con).toBe(29);
+        expect(transformed.reachFeet).toBe(10);
+        expect(transformed.bab).toBe(hero.bab);
+        expect(transformed.damageReduction ?? 0).toBe(hero.damageReduction ?? 0);
+        expect(transformed.spellResistance ?? 0).toBe(hero.spellResistance ?? 0);
+        const equipment = transformed.attacks.filter((a) => a.kind !== "natural");
+        const original = hero.attacks.filter((a) => a.kind !== "natural");
+        expect(equipment.map(({ id, damage, damageBonus, attackBonus }) => ({ id, damage, damageBonus, attackBonus })))
+          .toEqual(original.map(({ id, damage, damageBonus, attackBonus }) => ({ id, damage, damageBonus, attackBonus })));
+        expect(transformed.activeTransformation?.extraordinaryAbilityVersion).toBe("srd-ex-trigger-v1");
+        expect(transformed.armorBonus).toBe(hero.armorBonus);
+        expect(transformed.shieldBonus).toBe(hero.shieldBonus);
+      }
     }
     expect(getLegalActions(after, hero.id).some((a) => a.type === "transform" && a.preparedEntryId === exact)).toBe(false);
   }

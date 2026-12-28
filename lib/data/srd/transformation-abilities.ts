@@ -1,3 +1,4 @@
+import { WAR_TROLL_FORM_AUDIT } from "./war-troll";
 import {
   effectiveAbilityBreakdown,
   type AbilityBreakdownCombatant,
@@ -41,6 +42,7 @@ export type TransformationAbilityRuntimeStatus =
 
 export type HeroAbilityScalingFormula =
   | "none"
+  | "fort-hd-con"
   | "poison-fort-hd-con"
   | "str-size-opposed-trip"
   | "bab-str-size-grapple"
@@ -1367,6 +1369,7 @@ export interface TransformationFormInventoryEntry {
 }
 
 export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventoryEntry[] = [
+  WAR_TROLL_FORM_AUDIT,
   // ==================== CANÍDEOS & DERRUBAR ====================
   {
     canonicalId: "wolf",
