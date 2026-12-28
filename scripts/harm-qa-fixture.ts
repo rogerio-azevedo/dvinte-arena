@@ -55,16 +55,15 @@ export async function stageHarmFixtureCase(f:HarmFixture,input:{hp:number;temp:b
   const action=getLegalActions(state,actor.id).find(a=>a.type==="cast"&&a.spellId==="harm"&&a.targetId===target.id&&!a.defensive&&(!a.preparedEntryId||a.preparedEntryId===entry.entryId));
   if(!action)throw Error("QA actual Harm not offered");
   const cast={...action,preparedEntryId:entry.entryId};
-  // Choose deterministic test seed using actual touch + manual save resolver on
+  // Choose deterministic test seed using actual touch + NPC automatic save resolver on
   // an isolated copy. Actual user's UI/store still rolls and spends normally.
   let witness:number|undefined;
   for(let seed=1;seed<=128;seed++){
     const copy=structuredClone(state);copy.rngState=seed;
     const casted=applyAction(copy,cast,{nowMs:1000,aooMode:"manual"});
-    const pending=casted.interactiveRolls?.pending.find(r=>r.actorId===target.id&&r.saveType==="will"&&r.kind==="save");
-    if(!pending)continue;
-    const resolved=applyAction(casted,{type:"resolve-roll",actorId:target.id,rollRequestId:pending.id},{nowMs:1100,rollResolutionSource:"manual",rollResolvedByUserId:f.gmId});
-    if(resolved.log.slice(casted.log.length).some(e=>e.type==="save"&&e.targetId===target.id&&e.check?.status===(input.pass?"success":"fail"))){witness=seed;break;}
+    // P6 Harm prompts human players only; even GM-manual NPCs resolve Will automatically.
+    const events=casted.log.slice(copy.log.length);
+    if(events.some(e=>e.type==="save"&&e.targetId===target.id&&e.saveType==="will"&&e.check?.status===(input.pass?"success":"fail"))){witness=seed;break;}
   }
   if(witness===undefined)throw Error("QA seed search failed; do not force roll outcome");
   state.rngState=witness;
