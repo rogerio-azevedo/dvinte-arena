@@ -63,7 +63,10 @@ if(mode==='seed'){
   const data=structuredClone(row.data);assert.equal(data.combat.interactiveRolls?.pending.length??0,0);
   data.combat.turnIndex=data.combat.initiative.findIndex(i=>i.id===owner.heroId);assert(data.combat.turnIndex>=0);
   const caster=data.combat.combatants.find(c=>c.id===owner.heroId),peer=data.combat.combatants.find(c=>c.id===other.heroId),target=data.combat.combatants.find(c=>c.name==='QA Circle Attacker');
-  assert.deepEqual(caster.position,{x:3,y:4});assert.deepEqual(peer.position,{x:5,y:4});assert.deepEqual(target.position,{x:5,y:5});
+  // The encounter spawn order is member-ID dependent. Assign distinct initial
+  // positions by bound hero ID before any real cast, rather than assuming the
+  // first party spawn belongs to this player. No postcast staging.
+  assert(caster&&peer&&target);caster.position={x:3,y:4};peer.position={x:5,y:4};target.position={x:5,y:5};
   caster.usedStandard=caster.usedMove=caster.usedFullRound=false;target.alignment='CM';target.spellResistance=0;
   data.combat.map={...data.combat.map,walls:width===390?['4,4']:[]};
   await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
