@@ -134,3 +134,24 @@ export {
   type UnequipCompanionSlotInput,
   type UnequipCompanionSlotResult,
 } from "./inventory";
+
+export {
+  COMPANION_SLICE_E_RULE_REFERENCES,
+  applyCompanionSpellDeliveryPlan,
+  buildAuditedDruidBuffDescriptor,
+  createCompanionConHpTrackingState,
+  evaluateCompanionHpProgressionAudit,
+  planCompanionSpellDelivery,
+  reconcileCompanionConDerivedHp,
+  removeEffectAndReconcileConHp,
+  snapshotCompanionVitalsReconciled,
+  sweepSharedSpellsAndReconcileConHp,
+  type CompanionBuffSpellDescriptor,
+  type CompanionConHpReconciliationResult,
+  type CompanionConHpTrackingState,
+  type CompanionHpProgressionAudit,
+  type CompanionShareSpellDecisionBlocker,
+  type CompanionShareSpellPlanResult,
+  type CompanionSpellDeliveryMode,
+  type CompanionSpellRangeKind,
+} from "./share-spells-con-hp";
