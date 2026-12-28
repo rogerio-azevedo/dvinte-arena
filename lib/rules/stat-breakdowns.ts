@@ -22,14 +22,13 @@ import { getBestFlightCapability } from "./flight";
 import {
   doesWeaponEffectApplyToAttack,
   effectiveAttackReachFeet,
-  findActiveProtectionFromEvil,
   hasFreedomOfMovement,
   isMasterworkAttack,
 } from "./spells/p1a-rules";
 import { activeNegativeLevels } from "./spells/p1b-rules";
 import { applyBlinkSpeedReduction, hasActiveBlink } from "./spells/p2-rules";
 import { combatDistanceFeet, hasCombatantLineOfEffect } from "./terrain";
-import { visionMagicSuppressedAt } from "./vision-magic";
+import { isVisionEffectActive, visionMagicSuppressedAt } from "./vision-magic";
 import {
   expertiseValue,
   finesseAbility,
@@ -75,14 +74,16 @@ function isEvilTarget(
 
 /**
  * Verifica se o combatente está dentro de uma aura ativa de Círculo Mágico contra o Mal (10 pés / 3 m)
- * de si mesmo ou de aliado vivo do mesmo time.
+ * de si mesmo ou de qualquer portador: a emanação beneficia todas as criaturas
+ * na área com linha de efeito, não apenas aliados.
  */
 export function findActiveMagicCircleAgainstEvil(
   state: CombatState | undefined,
   target: Combatant,
 ): { active: boolean; sourceLabelPt?: string; sourceEffectId?: string } {
+  if (state && visionMagicSuppressedAt(state, target)) return { active: false };
   const own = (target.activeEffects ?? []).find(
-    (e) => (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0,
+    (e) => isVisionEffectActive(e) && (e.magicCircleAgainstEvilRadiusFeet ?? 0) > 0,
   );
   if (own) {
     return {
@@ -91,7 +92,7 @@ export function findActiveMagicCircleAgainstEvil(
       sourceEffectId: own.id,
     };
   }
-  const ownProt = findActiveProtectionFromEvil(target);
+  const ownProt = (target.activeEffects ?? []).find((e) => e.protectionFromEvil && isVisionEffectActive(e));
   if (ownProt) {
     return {
       active: true,
@@ -102,11 +103,11 @@ export function findActiveMagicCircleAgainstEvil(
   if (!state) return { active: false };
   for (const unit of state.combatants) {
     if (unit.id === target.id) continue;
-    if (unit.team !== target.team || hasCondition(unit, "dead") || unit.hp <= -10) continue;
+    if (hasCondition(unit, "dead") || unit.hp <= -10 || visionMagicSuppressedAt(state, unit)) continue;
     for (const eff of unit.activeEffects ?? []) {
       const radius = eff.magicCircleAgainstEvilRadiusFeet;
-      if (!radius || radius <= 0) continue;
-      if (combatDistanceFeet(state, unit, target) <= radius) {
+      if (!radius || radius <= 0 || !isVisionEffectActive(eff)) continue;
+      if (combatDistanceFeet(state, unit, target) <= radius && hasCombatantLineOfEffect(state, unit, target)) {
         return {
           active: true,
           sourceLabelPt: `${effectLabel(eff, "Círculo Mágico contra o Mal")} (${unit.name})`,
@@ -148,7 +149,7 @@ export function findActiveAlignmentWardForPole(
     const legacy = findActiveMagicCircleAgainstEvil(state, target);
     if (legacy.active) return legacy;
   }
-  const ownWard = (target.activeEffects ?? []).find((e) => e.alignmentWard?.pole === pole);
+  const ownWard = (target.activeEffects ?? []).find((e) => isVisionEffectActive(e) && e.alignmentWard?.pole === pole);
   if (ownWard) {
     return {
       active: true,
@@ -159,10 +160,10 @@ export function findActiveAlignmentWardForPole(
   if (!state) return { active: false };
   for (const unit of state.combatants) {
     if (unit.id === target.id) continue;
-    if (unit.team !== target.team || hasCondition(unit, "dead") || unit.hp <= -10) continue;
+    if (hasCondition(unit, "dead") || unit.hp <= -10) continue;
     if (visionMagicSuppressedAt(state, unit)) continue;
     for (const eff of unit.activeEffects ?? []) {
-      if (eff.alignmentWard?.pole !== pole || eff.alignmentWard.radiusFeet <= 0) continue;
+      if (!isVisionEffectActive(eff) || eff.alignmentWard?.pole !== pole || eff.alignmentWard.radiusFeet <= 0) continue;
       if (
         combatDistanceFeet(state, unit, target) <= eff.alignmentWard.radiusFeet &&
         hasCombatantLineOfEffect(state, unit, target)

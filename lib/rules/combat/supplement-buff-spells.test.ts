@@ -8,6 +8,7 @@ import {
   activeEffectMeleeDamageBonus,
   hasHasteExtraAttack,
 } from "./monster-specials";
+import { combatantAcFast, magicCircleEvilBonusForCombatant } from "../stat-breakdowns";
 import { effectiveSaveBreakdown } from "../checks";
 import { hasCondition } from "../conditions";
 import { collectSpellLightSources } from "../vision";
@@ -575,6 +576,33 @@ describe("Magias suplementares prioritárias (Spell Compendium / BoED) e buffs S
         (m) => /Círculo Mágico contra o Mal/i.test(m.label) && m.value === 2,
       ),
     ).toBe(true);
+  });
+
+  test.each(["magic-circle-against-evil","magic-circle-against-chaos"] as const)("%s real cast: all creatures, LoE, AMF source and expiration",spellId=>{
+    const build:CharacterBuild={id:"circle-caster",name:"QA Cleric",raceId:"human",classId:"cleric",level:13,alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:protection"],baseScores:{str:14,dex:12,con:14,int:12,wis:22,cha:12},feats:[],skillRanks:{},weaponId:"quarterstaff",armorId:null,shieldId:null,spells:[],xp:78000,goldCp:0,grimoire:{revision:1,preparedSpells:{"cleric:3":[spellId]},domainPreparedSpells:{}}};
+    const caster=combatantFromBuild(build,{x:4,y:5});
+    const ally=makeCleric({id:"circle-ally",position:{x:6,y:5}});
+    const foeIn=makeEnemy("circle-other-team",4,7,{alignment:"N"});
+    const source=makeEnemy("circle-source",9,5,{alignment:"CM"});
+    let state=advanceTo(startCombat({seed:812,party:[caster,ally],monsters:[foeIn,source],map:OPEN_MAP}),caster.id);
+    const get=(id:string)=>state.combatants.find(c=>c.id===id)!;
+    const entry=get(caster.id).preparedEntries!.find(e=>e.spellId===spellId)!;
+    state=applyAction(state,{type:"cast",actorId:caster.id,targetId:caster.id,spellId,preparedEntryId:entry.entryId});
+    const actual=get(caster.id).activeEffects!.find(e=>e.effectSpecId===`spell:${spellId}`)!;
+    expect(actual).toBeTruthy();expect(get(caster.id).preparedEntries!.find(e=>e.entryId===entry.entryId)!.spent).toBe(true);
+    const bonus=(targetId:string)=>magicCircleEvilBonusForCombatant(state,get(targetId),get(source.id));
+    expect(bonus(ally.id)).toBe(2);expect(bonus(foeIn.id)).toBe(2);
+    const touchAc=()=>combatantAcFast(get(ally.id),get(source.id),"touch",0,{state});
+    const save=()=>effectiveSaveBreakdown(get(ally.id),"will",{magicCircleEvilBonus:bonus(ally.id)}).total;
+    const protectedAc=touchAc(),protectedSave=save();
+    expect(bonus(source.id)).toBe(0); // outside 10 ft
+    const before=structuredClone(actual);
+    state.map={...state.map,walls:["5,5"]};expect(bonus(ally.id)).toBe(0);expect(bonus(foeIn.id)).toBe(2);expect(touchAc()).toBe(protectedAc-2);expect(save()).toBe(protectedSave-2);
+    state.map={...state.map,walls:[]};expect(bonus(ally.id)).toBe(2);
+    get(caster.id).activeEffects!.push({id:"qa-amf",effectSpecId:"spell:antimagic-field",appliedRound:state.round,remainingRounds:10,conditions:[],antimagicFieldRadiusFeet:5});
+    expect(bonus(ally.id)).toBe(0);expect(bonus(caster.id)).toBe(0);expect(actual).toEqual(before);
+    get(caster.id).activeEffects=get(caster.id).activeEffects!.filter(e=>e.id!=="qa-amf");expect(bonus(ally.id)).toBe(2);
+    actual.remainingRounds=0;expect(bonus(ally.id)).toBe(0);expect(bonus(caster.id)).toBe(0);
   });
 
   test("Espinhos: exige arma de madeira, aplica +2 ataque / +10 dano em NC 12 sem empilhar melhoria e dobra margem de crítico", () => {
