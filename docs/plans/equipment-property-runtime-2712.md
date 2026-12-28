@@ -6,3 +6,8 @@ Base 6f40b6b5 (inclui 9121e578 de equipamentos em Metamorfose Cave/War Troll e m
 - Importa somente contrato `weapon-v2` e adaptador de ataque melee equipado por instância. Usa três pacotes elementais e Sagrada, sem multiplicar bônus no crítico, com resistência/imunidade por energia e RD por alinhamento. Certificado inconsistente não concede dano fantasma.
 - Energia sempre ligada é comportamento legado preservado; ações de comando, burst, nível negativo por empunhador incompatível e outras propriedades não estão homologados aqui. Não altera fichas, preços ou catálogo.
 - Testes trazidos da branch original; ainda exigem gate completo sobre a base nova, incluindo Cave/War Troll e armas sem certificado.
+
+## V0-A
+- Colapsa os bônus tipados ataque/dano de uma única melhoria, sem confundir equivalência econômica com melhoria real. Snapshot forjado e ID canônico devem concordar; armadura/escudo normalizam bônus-base, obra-prima não acumula com melhoria mágica. Prévia da Forja distingue os dois valores.
+- Nenhum débito, alteração de propriedade ou mutação de dados reais. Fichas computadas novamente no fluxo normal; snapshots de combate já iniciados não são reescritos por esta correção.
+- Testes focais originais estão incluídos, mas nesta integração ainda não foram executados; exigir TS/lint/full e QA em Chrome sobre a base nova.

@@ -4,6 +4,7 @@ import {
   toLegacySlot,
   typedBonusesToLegacyItemBonuses,
 } from "@/lib/data/compendium/adapters";
+import { parseLegacyComposedId } from "@/lib/data/compendium/aliases";
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Ability, GearKey } from "@/lib/rules/types";
 import {
@@ -154,10 +155,30 @@ export function listCatalogItems(): CatalogItem[] {
   return CATALOG;
 }
 
+/** A canonical forged item identity and snapshot base must agree before the
+ * composition can override stale projected bonuses. Never use equivalent price. */
+function composedInstanceEnhancement(inst: InventoryItemInstance): number | undefined {
+  const r = inst.resolved;
+  const parsed = parseLegacyComposedId(inst.itemId);
+  if (!r || !parsed || r.baseId !== parsed.baseId ||
+      !["weapon", "armor", "shield"].includes(r.slot)) return undefined;
+  const c = inst.composition;
+  if (c && (c.baseId !== parsed.baseId || c.enhancement !== parsed.enhancement ||
+      c.materialId !== parsed.materialId ||
+      [...c.specialAbilityIds].sort().join(",") !== [...parsed.specialAbilityIds].sort().join(","))) return undefined;
+  return parsed.enhancement;
+}
+
 export function instanceToCatalogItem(inst: InventoryItemInstance): CatalogItem | null {
   if (!inst.resolved) return getCatalogItem(inst.itemId);
   const r = inst.resolved;
   const legacyCatalog = getCatalogItem(inst.itemId);
+  let bonuses = typedBonusesToLegacyItemBonuses(r.bonuses);
+  const enhancement = composedInstanceEnhancement(inst);
+  if (enhancement !== undefined) {
+    bonuses = bonuses.filter((b) => b.kind !== "enhancement" && !(enhancement > 0 && b.kind === "masterwork"));
+    if (enhancement > 0) bonuses.push({ kind: "enhancement", amount: enhancement });
+  }
   return {
     id: inst.itemId,
     name: r.namePt,
@@ -169,7 +190,7 @@ export function instanceToCatalogItem(inst: InventoryItemInstance): CatalogItem 
     ...(r.proficiency ? { proficiency: r.proficiency } : {}),
     ...(r.armorKind && r.armorKind !== "extra" ? { armorKind: r.armorKind } : {}),
     ...(r.baseId ? { baseId: r.baseId } : {}),
-    bonuses: typedBonusesToLegacyItemBonuses(r.bonuses),
+    bonuses,
     ...(legacyCatalog?.special ? { special: legacyCatalog.special } : {}),
   };
 }
@@ -236,9 +257,9 @@ function armorDefFromInstance(
     const r = inst.resolved;
     const a = r.armorStats!;
     const enhFromBonuses = r.bonuses
-      .filter((b) => b.bonusType === "enhancement")
+      .filter((b) => b.target === "ac" && b.bonusType === "enhancement")
       .reduce((sum, b) => sum + b.amount, 0);
-    const enh = Math.max(inst.composition?.enhancement ?? 0, enhFromBonuses);
+    const enh = composedInstanceEnhancement(inst) ?? enhFromBonuses;
     // Snapshots compostos antigos gravavam `armorStats.armorBonus` já somado com `enhancement`;
     // evita contagem dupla quando `resolveLoadout` soma `bonusAmount(item, "enhancement")`.
     let baseArmorBonus = a.armorBonus;
@@ -247,7 +268,8 @@ function armorDefFromInstance(
       const refBase = asShield
         ? SHIELDS.find((item) => item.id === refId)
         : ARMORS.find((item) => item.id === refId);
-      if (refBase && refBase.id !== "none" && a.armorBonus === refBase.armorBonus + enh) {
+      if (refBase && refBase.id !== "none" && (a.armorBonus === refBase.armorBonus + enh ||
+          (enhFromBonuses > 0 && a.armorBonus === refBase.armorBonus + enhFromBonuses))) {
         baseArmorBonus = refBase.armorBonus;
       }
     }
@@ -484,7 +506,7 @@ export function resolveLoadout(build: {
     resistance,
     speedBonus,
     skills,
-    weaponAttack: bonusAmount(weaponItem, "enhancement") + bonusAmount(weaponItem, "masterwork"),
+    weaponAttack: Math.max(bonusAmount(weaponItem, "enhancement"), bonusAmount(weaponItem, "masterwork")),
     weaponDamage: bonusAmount(weaponItem, "enhancement"),
     naturalAttackEnhancement,
     armorCheck: effectiveArmorCheck,

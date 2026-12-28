@@ -668,6 +668,10 @@ export function UniversalShopPanel({
                   {formatPriceCpPt(forgePreview.result.totalPriceCp)}
                 </strong>
               </div>
+              <div className="mt-2 space-y-1 text-[#e8d6ba]" data-testid="forge-enhancement-vs-price">
+                <p>Aprimoramento real: +{forgePreview.result.enhancement} {forgeCategory === "weapon" ? "no ataque e dano" : "na CA"}</p>
+                <p>Bônus equivalente para preço: +{forgePreview.result.equivalentBonus} (não é um bônus adicional de combate)</p>
+              </div>
               <ul className="mt-2 space-y-1 text-[#b9a48a]">
                 {forgePreview.result.priceBreakdown.map((line, i) => (
                   <li key={i} className="flex justify-between gap-2">

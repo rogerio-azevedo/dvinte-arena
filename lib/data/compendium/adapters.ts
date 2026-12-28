@@ -75,6 +75,11 @@ export function toLegacySlot(slot: BodySlot): ItemSlot {
 
 export function typedBonusesToLegacyItemBonuses(bonuses: readonly TypedBonus[]): ItemBonus[] {
   const result: ItemBonus[] = [];
+  // The legacy weapon schema uses ONE enhancement for both attack and damage.
+  // A typed +1 attack / +1 damage pair is not +2 enhancement. Masterwork is
+  // likewise a single attack modifier, never an additional magic bonus.
+  let weaponEnhancement = 0;
+  let weaponMasterwork = 0;
   for (const bonus of bonuses) {
     if (bonus.target === "ability" && bonus.ability) {
       result.push({ kind: "ability", ability: bonus.ability, amount: bonus.amount });
@@ -94,10 +99,15 @@ export function typedBonusesToLegacyItemBonuses(bonuses: readonly TypedBonus[]):
       ) {
         result.push({ kind: bonus.bonusType, amount: bonus.amount });
       }
+    } else if (bonus.target === "attack" || bonus.target === "damage") {
+      if (bonus.bonusType === "enhancement") weaponEnhancement = Math.max(weaponEnhancement, bonus.amount);
+      else if (bonus.bonusType === "masterwork" && bonus.target === "attack") weaponMasterwork = Math.max(weaponMasterwork, bonus.amount);
     } else if (bonus.bonusType === "enhancement" || bonus.bonusType === "masterwork") {
       result.push({ kind: bonus.bonusType, amount: bonus.amount });
     }
   }
+  if (weaponEnhancement > 0) result.push({ kind: "enhancement", amount: weaponEnhancement });
+  else if (weaponMasterwork > 0) result.push({ kind: "masterwork", amount: weaponMasterwork });
   return result;
 }
 
