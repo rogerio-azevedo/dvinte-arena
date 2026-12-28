@@ -141,3 +141,30 @@ export function retainProvenWardAfterCombat(input:VerifiedInput,target:Combatant
   if(!result||result.remainingSeconds!==remainingSeconds||result.remainingRounds!==remainingRounds||result.casterLevel!==ward.casterLevel||result.durationKind!=="minutes"||result.conditions.length!==0||result.dispellable!==true||result.metamagic||result.hiddenFromPlayers||result.visibility==="gm-only")return;
   return ward;
 }
+
+/** Select only proof event revisions actually referenced by a stored snapshot.
+ * Never search other campaigns or accept a client-supplied event list. The
+ * roster has at most a small number of companions in four snapshot roots.
+ */
+function wardRoots(raw:unknown) {
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))return [];
+  const p=(raw as {progress?:import("@/lib/campaign/types").CampaignSaveV1}).progress;
+  if(!p||typeof p!=="object")return [];
+  return [p.companions,p.checkpoint?.companionsSnapshot,p.dynamicCamp?.nightCheckpoint?.companionsSnapshot,p.postCombat?.secondaryEncounter?.retrySnapshot?.companions];
+}
+export function hasStoryWardReceipt(raw:unknown):boolean {
+  return wardRoots(raw).some(list=>Array.isArray(list)&&list.some(record=>record&&Object.prototype.hasOwnProperty.call(record,"storyPoisonWard")));
+}
+export function referencedStoryWardEventRevisions(raw:unknown,campaignId:string,revision:number):number[] {
+  const roots=wardRoots(raw);
+  const results=new Set<number>();
+  for(const list of roots){
+    if(!Array.isArray(list))continue;
+    for(const record of list){
+      const proof=record?.storyPoisonWard?.proof;
+      if(proof?.campaignId===campaignId&&Number.isSafeInteger(proof.eventRevision)&&proof.eventRevision>0&&proof.eventRevision<=revision)results.add(proof.eventRevision);
+      if(results.size>32)return []; // malformed/bloated snapshot fails closed, no unbounded lookup
+    }
+  }
+  return [...results];
+}

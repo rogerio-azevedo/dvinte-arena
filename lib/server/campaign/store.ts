@@ -1,6 +1,6 @@
 import { randomInt, randomUUID, createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { db } from "@/lib/db/client";
 import {
@@ -27,6 +27,7 @@ import {
   type EconomyLockTarget,
 } from "../economy-locks";
 import { loadUserDiceStyles } from "../dice-styles";
+import {createStoryWardReceiptVerifier,hasStoryWardReceipt,referencedStoryWardEventRevisions} from "./companion-poison-ward";
 import {
   hydrateLegacyCoopCompanionsTx,
   resolveAuthorizedCompanionForStoryHeroTx,
@@ -126,6 +127,16 @@ async function activeSession(tx: Tx, id: string) {
       and(eq(campaignSession.campaignId, id), isNull(campaignSession.closedAt)),
     );
   return current;
+}
+
+/** Only the DB transaction can supply proof events to restore. No input DTO
+ * contains this argument. Ordinary saves perform no extra query. */
+async function restoreWithStoryWardEvidence(tx:Tx,id:string,raw:unknown,revision:number,members:HeroOwner[]) {
+  const revisions=referencedStoryWardEventRevisions(raw,id,revision);
+  if(!revisions.length)return restore(raw,revision,members);
+  const events=await tx.select({campaignId:campaignEvent.campaignId,actorId:campaignEvent.actorId,requestKey:campaignEvent.requestKey,revision:campaignEvent.revision,command:campaignEvent.command})
+    .from(campaignEvent).where(and(eq(campaignEvent.campaignId,id),inArray(campaignEvent.revision,revisions)));
+  return restore(raw,revision,members,createStoryWardReceiptVerifier({campaignId:id,events}));
 }
 
 async function previous(
@@ -299,7 +310,7 @@ export async function readCampaign(actorId: string, id: string) {
         members.map((m) => m.userId),
         tx,
       );
-      const save = restore(row.snapshot, row.revision, members);
+      const save = await restoreWithStoryWardEvidence(tx,id,row.snapshot,row.revision,members);
       const projected = projectCoopStateForPlayer(save, actorId);
       let grimoireSyncPreview: GrimoireSyncPreview | null = null;
       const myPartyHero = save.party.find((h) => h.ownerId === actorId) ?? null;
@@ -393,7 +404,7 @@ export async function expireCoopCampaignRollsIfDue(
       .where(and(memberKey(id, actorId), isNotNull(campaignMember.acceptedAt)));
     if (!member) return false;
     const members = await accepted(tx, id);
-    const before = restore(row.snapshot, row.revision, members);
+    const before = await restoreWithStoryWardEvidence(tx,id,row.snapshot,row.revision,members);
     const now = new Date();
     const nowMs = now.getTime();
     const expiredCombatIds = findExpiredPendingRollIds(
@@ -454,8 +465,9 @@ export async function expireCoopCampaignRollsIfDue(
       }
     }
     const revision = row.revision + 1;
-    const state = snapshot({ ...next, updatedAt: now.toISOString(), revision });
-    restore(state, revision, await accepted(tx, id));
+    const candidate = snapshot({ ...next, updatedAt: now.toISOString(), revision });
+    const validated = await restoreWithStoryWardEvidence(tx,id,candidate,revision,await accepted(tx,id));
+    const state = hasStoryWardReceipt(candidate) ? snapshot(validated) : candidate;
     const session = await activeSession(tx, id);
     await tx
       .update(campaign)
@@ -526,7 +538,7 @@ export async function executeCampaign(
     const session = await activeSession(tx, id);
     requireRule((session?.id ?? null) === sessionId, "conflict");
     const members = await accepted(tx, id);
-    const before = restore(row.snapshot, row.revision, members);
+    const before = await restoreWithStoryWardEvidence(tx,id,row.snapshot,row.revision,members);
     if (
       cmd.type === "open" ||
       cmd.type === "start" ||
@@ -968,12 +980,13 @@ export async function executeCampaign(
             .where(memberKey(id, person.userId));
       }
     }
-    const state = snapshot(
+    const candidate = snapshot(
       next === before
         ? before
         : { ...next, updatedAt: now.toISOString(), revision },
     );
-    restore(state, revision, await accepted(tx, id));
+    const validated = await restoreWithStoryWardEvidence(tx,id,candidate,revision,await accepted(tx,id));
+    const state = hasStoryWardReceipt(candidate) ? snapshot(validated) : candidate;
     await tx
       .update(campaign)
       .set({ snapshot: state, revision, updatedAt: now })

@@ -8,7 +8,7 @@ import {immunityReasonForSave} from "@/lib/rules/checks";
 import {FIRST_CHAPTER_ID} from "@/lib/campaign/valdoria";
 import type {CharacterBuild,HeroVitals} from "@/lib/rules/types";
 import {restore,snapshot} from "./rules";
-import {createStoryWardReceiptVerifier,executeProvenCompanionWardCast,materializeProvenCompanionWard,retainProvenWardAfterCombat,verifyStoryCompanionWard,type CommittedWardCastEvent} from "./companion-poison-ward";
+import {createStoryWardReceiptVerifier,executeProvenCompanionWardCast,materializeProvenCompanionWard,retainProvenWardAfterCombat,verifyStoryCompanionWard,referencedStoryWardEventRevisions,type CommittedWardCastEvent} from "./companion-poison-ward";
 const now="2026-12-28T00:00:00Z";
 function fixture() {
   const caster:CharacterBuild={...generateCharacter({level:13,classId:"cleric",seed:1302}),id:"qa-ward-cleric",ownerId:"qa-ward-user-a",name:"Clérigo QA",alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:good"],grimoire:{revision:1,preparedSpells:{"cleric:4":["neutralize-poison","neutralize-poison"]}}};
@@ -81,4 +81,13 @@ describe("Story Companion Ward Phase B: internal committed-event + ledger proof"
   expect(()=>executeProvenCompanionWardCast({...args,before:poisoned})).toThrow("provenance bridge");
   expect(poisoned).toEqual(prior);
  });
+});
+
+test("proof event lookup restricted to referenced revisions and selected campaign; malformed breadth fails closed",()=>{
+ const ward=(campaignId:string,eventRevision:number)=>({storyPoisonWard:{proof:{campaignId,eventRevision}}});
+ const raw={progress:{companions:[ward("A",9),ward("B",4),ward("A",12)],checkpoint:{companionsSnapshot:[ward("A",7)]},
+   dynamicCamp:{nightCheckpoint:{companionsSnapshot:[ward("A",9),ward("A",3)]}},postCombat:{secondaryEncounter:{retrySnapshot:{companions:[ward("A",5)]}}}}};
+ expect(referencedStoryWardEventRevisions(raw,"A",10).sort()).toEqual([3,5,7,9]);
+ expect(referencedStoryWardEventRevisions(raw,"B",10)).toEqual([4]);
+ expect(referencedStoryWardEventRevisions({progress:{companions:Array.from({length:33},(_,i)=>ward("A",i+1))}},"A",40)).toEqual([]);
 });
