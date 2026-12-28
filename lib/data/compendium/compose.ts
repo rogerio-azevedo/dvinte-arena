@@ -164,6 +164,7 @@ export function composeWeapon(
   base: WeaponEntry,
   input: Omit<EquipmentComposition, "baseId">,
   specialAbilityCatalog: ReadonlyMap<string, WeaponSpecialAbilitySpec | EquipmentAbilityEntry> = new Map(),
+  options: { legacyReadOnlyV8?: boolean } = {},
 ): ComposedWeaponResult {
   if (base.price.kind !== "priced") {
     throw new Error(`Arma ${base.id} não possui preço base comercializável.`);
@@ -195,6 +196,15 @@ export function composeWeapon(
     }
     if (abilityId === "ability-weap-vorpal" && !base.damageTypes.includes("slashing")) {
       throw new Error("Vorpal exige arma corpo a corpo cortante.");
+    }
+    if (!options.legacyReadOnlyV8 && (abilityId === "ability-weap-disruption" || abilityId === "ability-weap-vicious") && specialAbilityIds.filter(id => id === abilityId).length !== 1) {
+      throw new Error("Propriedade especial duplicada.");
+    }
+    if (!options.legacyReadOnlyV8 && abilityId === "ability-weap-disruption" && (base.attackKind !== "melee" || !base.damageTypes.includes("bludgeoning"))) {
+      throw new Error("Disruption exige arma corpo a corpo de concussão.");
+    }
+    if (!options.legacyReadOnlyV8 && abilityId === "ability-weap-vicious" && base.attackKind !== "melee") {
+      throw new Error("Vicious exige arma corpo a corpo.");
     }
     const spec = abilityPricingFromEntry(rawSpec);
     abilityEquivalent += spec.bonusEquivalent;

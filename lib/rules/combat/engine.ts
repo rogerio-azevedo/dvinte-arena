@@ -1,3 +1,4 @@
+import { DISRUPTION_DC, DISRUPTION_ID, VICIOUS_ID, disruptionTarget, disruptionSaveContext, resolveDisruption, validWeaponV8Certificate, type DisruptionContinuation } from "../equipment-property-runtime/weapon-v8-riders";
 import {combatantVisionObserver} from "../combat-vision";
 import {isTargetPreciselyDetected} from "../vision";
 import {prepareSummonSubturn,currentSummonSubturnActorId,isConfirmedSummonSchedulerDecision} from "../spells/p3b-summoning/subturn-scheduler";
@@ -4489,6 +4490,7 @@ function resolveAttack(
     }
   }
 
+  const v8 = !spellHitOnly && !hasAntimagicSuppressionAt(state,attacker)&&!hasAntimagicSuppressionAt(state,target) ? validWeaponV8Certificate(attacker,attack) : undefined;
   const equipmentV2Hit = suppressWeaponRiders ? null : resolveWeaponV2Hit(attacker, attack, target, weaponConfirmation);
   const vorpal = !suppressWeaponRiders&&!nonlethal ? vorpalOutcome(attacker,attack,target,d20,weaponConfirmation) : "none";
   const alignAuthorization=state.alignWeaponMesaRunId ? attacker.activeEffects?.some(e=>e.alignedWeapon?.instanceId===attack.equipmentPhysicalInstanceId&&e.mesaAlignWeaponCarry&&state.alignWeaponMesaVerifiedEffects?.[attacker.id]?.includes(e.id)) : state.alignWeaponPilot;
@@ -4628,6 +4630,30 @@ function resolveAttack(
         hp: listedHp(target),
       }),
     });
+  }
+
+  // Vicious triggers exactly once for the landed physical strike, independently
+  // of confirmation, nonlethal weapon mode or physical RD. Source and opponent
+  // are both damaged even if the normal strike already finished the opponent.
+  if(v8?.propertyIds.includes(VICIOUS_ID)){
+    const other=rollDice(rng,"2d6"),self=rollDice(rng,"1d6");
+    const otherDealt=hasCondition(target,"dead")?0:hurt(state,target,other.total,{ignoreDr:true});
+    log(state,{type:"damage",tag:"equipment-v8-vicious",actorId:attacker.id,targetId:target.id,
+      dice:diceFromRolls(6,other.rolls),total:other.total,dealt:otherDealt,message:damageText({name:target.name,amount:otherDealt,source:"Vicious",hp:listedHp(target)})});
+    const ownDealt=hasCondition(attacker,"dead")?0:hurt(state,attacker,self.total,{ignoreDr:true});
+    log(state,{type:"damage",tag:"equipment-v8-vicious-self",actorId:attacker.id,targetId:attacker.id,
+      dice:diceFromRolls(6,self.rolls),total:self.total,dealt:ownDealt,message:damageText({name:attacker.name,amount:ownDealt,source:"Vicious (retorno)",hp:listedHp(attacker)})});
+  }
+  if(v8?.propertyIds.includes(DISRUPTION_ID)&&disruptionTarget(target)){
+    const hitLogIndex=state.log.length;
+    log(state,{type:"info",tag:"equipment-v8-disruption-trigger",actorId:attacker.id,targetId:target.id,message:"Disruption: morto-vivo atingido."});
+    const continuation:DisruptionContinuation={kind:"weapon-disruption-save",attackerId:attacker.id,targetId:target.id,instanceId:v8.instanceId,attackId:attack.id,hitLogIndex};
+    if(state.interactiveRolls?.enabled&&shouldPromptInteractiveRollForCombatant(state,target)){
+      const bd=effectiveSaveBreakdown(target,"will",disruptionSaveContext),banner=saveBannerText("will","Disruption","ability");
+      enqueuePendingRoll(state.interactiveRolls,{kind:"save",subkind:"will",actor:target,dieSides:20,bonus:bd.total,modifiers:bd.modifiers,
+        dc:DISRUPTION_DC,saveType:"will",visibility:"owner-and-gm",sourceActorId:attacker.id,sourceActorName:attacker.name,sourceRef:DISRUPTION_ID,
+        title:banner.title,narrative:banner.narrative,tooltip:banner.tooltip,nowMs:activeActionOptions?.nowMs,continuation});
+    }else resolveDisruption(state,continuation,rng,{log:ev=>log(state,ev),kill:t=>killInstantDeath(state,t,attacker.id,"Disruption")});
   }
 
   if(vorpal==="sever"&&!hasCondition(target,"dead")){
@@ -4851,7 +4877,7 @@ function resolveAttack(
     tryPostHitPoison(state, attacker, target, attack, rng);
   }
 
-  if (!opts.aoo && !opts.forbidExtraAttacks && !ranged && foeDown(target)) {
+  if (!opts.aoo && !opts.forbidExtraAttacks && !ranged && foeDown(target) && (!v8 || (canAct(attacker)&&!hasCondition(attacker,"disabled")))) {
     tryCleave(state, attacker, target, attack, rng, opts.damageMode);
   }
   if (!opts.aoo && !opts.forbidExtraAttacks && canSpringAttack(attacker, ranged)) {
@@ -5411,6 +5437,8 @@ function resolveBatchOrRemainingFullAttack(
       }
       activeSeq.cursor = activeSeq.source==="weapon-iterative"?slot.index+1:activeSeq.cursor+1;
       activeSeq.revision += 1;
+      if(resolvedAttack.equipmentWeaponV8&&hasCondition(actor,"disabled"))break;
+      if(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&r.continuation.kind==="weapon-disruption-save"))break;
     }
 
     const stillRemaining =
@@ -5466,6 +5494,7 @@ function resolveBatchOrRemainingFullAttack(
           ev.presentationGroup = presentationGroup;
         }
       }
+      if(attack.equipmentWeaponV8&&hasCondition(actor,"disabled"))break;
     }
     actor.facing = startFacing;
     actor.usedFullRound = true;
@@ -5535,6 +5564,8 @@ function resolveBatchOrRemainingFullAttack(
     }
     seq.cursor = seq.source==="weapon-iterative"?slot.index+1:seq.cursor+1;
     seq.revision += 1;
+    if(resolvedAttack.equipmentWeaponV8&&hasCondition(actor,"disabled"))break;
+    if(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&r.continuation.kind==="weapon-disruption-save"))break;
   }
 
   const stillRemaining =
@@ -5557,7 +5588,7 @@ function resolveBatchOrRemainingFullAttack(
     clearAttackSequence(actor);
   } else {
     // Alvo caiu antes do fim do lote: mantém golpes remanescentes sem redirecionar automaticamente!
-    const committed = seq.revision >= 2 || Boolean(seq.style);
+    const committed = seq.revision >= 2 || Boolean(seq.style) || Boolean(state.interactiveRolls?.pending.some(r=>r.status==="pending"&&r.continuation.kind==="weapon-disruption-save"));
     seq.committed = committed;
     seq.pausedAfterTargetDown = true;
     if (committed) {

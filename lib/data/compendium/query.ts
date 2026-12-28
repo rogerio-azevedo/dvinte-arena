@@ -399,6 +399,7 @@ export function resolveComposedWeaponById(id: string): ComposedWeaponResult | nu
       ...(parsed.baneDesignation?{baneDesignation:parsed.baneDesignation}:{}),
     },
     abilities,
+    { legacyReadOnlyV8: true }, // historical IDs remain readable, not purchasable by direct ID
   );
 }
 
