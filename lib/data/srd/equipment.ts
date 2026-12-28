@@ -72,6 +72,10 @@ export const WEAPONS: WeaponDef[] = LEGACY_WEAPON_IDS.map((id) =>
 /** Canonical explicit base weapon support without changing the historical random gear pool. */
 export const EXPLICIT_WEAPONS: WeaponDef[] = [getLegacyWeaponFromCompendium("scimitar")];
 
+export function explicitWeaponsForClass(cls: {weaponProficiency:"simple"|"martial";extraWeaponProficiencies?:readonly string[]}): WeaponDef[] {
+  return EXPLICIT_WEAPONS.filter(w=>w.proficiency==="simple"||cls.weaponProficiency==="martial"||cls.extraWeaponProficiencies?.includes(w.id));
+}
+
 export const ARMORS: ArmorDef[] = [
   { id: "none", name: "Sem armadura", kind: "light", armorBonus: 0, maxDex: null, checkPenalty: 0, spellFailure: 0, price: 0 },
   ...LEGACY_ARMOR_IDS.map((id) => getLegacyArmorFromCompendium(id)),

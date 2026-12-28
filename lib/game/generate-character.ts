@@ -10,7 +10,7 @@ import {
   getClass,
   getRace,
 } from "@/lib/data/srd";
-import { EXPLICIT_WEAPONS } from "@/lib/data/srd/equipment";
+import { EXPLICIT_WEAPONS, explicitWeaponsForClass } from "@/lib/data/srd/equipment";
 import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import { createRng, type Rng } from "@/lib/rules/dice";
 import {
@@ -326,8 +326,7 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
   const cls = getClass(classId);
   // Explicit additions outside the historical random pool must keep class proficiency.
   const explicitWeapon = EXPLICIT_WEAPONS.find((weapon) => weapon.id === input.weaponId);
-  if (explicitWeapon?.proficiency === "martial" && cls.weaponProficiency !== "martial" &&
-      !cls.extraWeaponProficiencies?.includes(explicitWeapon.id)) {
+  if (explicitWeapon && !explicitWeaponsForClass(cls).some(w=>w.id===explicitWeapon.id)) {
     throw new Error(`A classe ${cls.name} não possui proficiência em ${explicitWeapon.name}.`);
   }
   const race = input.raceId ? getRace(input.raceId) : pick(rng, RACES);
