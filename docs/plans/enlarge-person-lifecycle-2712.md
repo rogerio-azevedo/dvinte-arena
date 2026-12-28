@@ -216,3 +216,38 @@ fora do combate e dismiss/cancelamento no host. Testar troca de encontro e
 descanso/reload sem tamanho divergente; o cenário staged atual comprova apenas
 um encontro e não deve ser publicado como feature. Hosts Arena/Story e alvo
 terceiro continuam fora deste recorte.
+
+### C2-B — continuidade entre encontros, staged
+
+A conclusão do D1 próprio no host privado grava recibo interno `(sourceRunId,
+castId, entryId)` no efeito. O próximo `start_encounter` consulta apenas runs
+finalizadas da MESMA campanha apontadas pelos recibos de heróis efetivos e
+confere origem capturada/owner, cast iniciado, settlement de uma rodada,
+efeito original presente e slot D1 gasto tanto na origem quanto nos vitais
+atuais. NC, duração e snapshot base/elevado/alcance devem coincidir e o tempo
+restante não pode superar o da origem. Recibo e continuação privados não são
+serializados nos snapshots/efeitos para jogadores ou Mestre.
+
+Já no novo mapa, após todos os posicionamentos materializados e ANTES da
+iniciativa, restaura-se somente o efeito canônico e o estado de tamanho/alcance
+na célula nova (jamais a anterior). O mapa não é reposicionado para fabricar
+espaço e não se concede PV, efeitos alheios ou slot. Espaço insuficiente/AMF
+conserva o tempo restante e suprime FOR/DES/tamanho/dano/alcance até geometria
+segura. Mudança incompatível de forma exige arbitragem; a intenção do efeito
+permanece limitada pelo relógio. Recibo inválido/ausente não bloqueia outros
+heróis: efeito finito fica inerte com aviso genérico ao Mestre (sem geométricas
+ou IDs ocultos, sem voltar a ativar sozinho); duração corrompida/indefinida não
+vira permanente. O snapshot não comprovado não pode reverter/trocar PV, tamanho
+ou alcance. Entrada tardia como reforço com este efeito ainda exige arbitragem
+até receber o mesmo fluxo verificado de origem e geometria.
+
+Focais 19 PASS, PG descartável 1 skip (Mac sem banco): origem executada de fato,
+recusa de campanha/dono/débito/duração divergentes, avanço narrativo de 60s,
+120 rodadas restantes no novo mapa, tamanho/reach/stats e D1 intactos, HP
+inalterado, new spawn 10,6; prova ausente fica inerte, parede e antimagia
+suprimem sem teleporte, reaplicação após liberação, expiração narrativa sem
+reset D1. Suíte staged PG agora encerra o primeiro encontro real e inicia
+segundo encontro publicado diferente, comprova novo spawn, continuidade,
+origem privada e opt-in novamente OFF. Ainda **sem rota pública/CTA**; C2-C
+precisa confirmar PG+TS/lint, cancelamento/dismiss explícitos, interações de
+AMF no meio de ação composta e arbitragem de reforço. Sem promoção de selo.

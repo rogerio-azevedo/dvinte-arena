@@ -1,3 +1,4 @@
+import {restoreEnlargeCarryAtNewEncounter} from "@/lib/rules/spells/enlarge-person/carry";
 import { trapSearchInsight } from "@/lib/rules/spells/p8-utility";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
@@ -1071,6 +1072,9 @@ export function reinforceHeroIntoCombat(input: {
     throw new Error(`${input.hero.build.name} já está presente neste combate.`);
   }
 
+  // Carried Enlarge needs the original finished-run proof and full placement
+  // review; late insertion has not been staged with that authority yet.
+  if(input.hero.vitals.activeEffects?.some(e=>e.effectSpecId==="spell:enlarge-person"))throw new Error("Aumentar Pessoa neste reforço exige arbitragem do Mestre.");
   const occupied = occupiedTerrainKeys(combat);
   const buildCopy: CharacterBuild = {
     ...structuredClone(input.hero.build),
@@ -1232,6 +1236,8 @@ export function startEncounterFromRevision(input: {
   settings?: GmCampaignSettings;
   artifactPowersByHeroId?: ReadonlyMap<string, CombatantArtifactPowerSnapshot[]>;
   interactiveRolls?: InteractiveRollConfig;
+  /** Internal server verified effect ID per hero after historical run receipt validation. */
+  verifiedEnlargeCarry?: ReadonlyMap<string,string>;
 }): GmEncounterRunData {
   const { revision, heroes, seed, currentScene, fromCurrentScene } = input;
   const revisionRef = normalizeMapRef(
@@ -1387,6 +1393,12 @@ export function startEncounterFromRevision(input: {
     1,
     ...heroes.map((h) => Math.max(1, Math.floor(h.vitals.spellRestEpoch ?? 1))),
   );
+  const carryNotes:string[]=[];
+  const carryGeometry={map,combatants:[...partyWithCompanions,...visibleMonsters]};
+  for(const actor of partyWithCompanions){
+    const result=restoreEnlargeCarryAtNewEncounter(carryGeometry,actor,input.verifiedEnlargeCarry?.get(actor.id));
+    if(result==="suppressed"||result==="unverified")carryNotes.push(`${actor.name}: Aumentar Pessoa sem crescimento neste posicionamento; consulte o Mestre.`);
+  }
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",
@@ -1422,6 +1434,7 @@ export function startEncounterFromRevision(input: {
       : {}),
   });
 
+  for(const note of carryNotes)combat.log.push({type:"info",message:note});
   for (const warning of companionBuilt.warnings) {
     combat.log.push({
       type: "status",

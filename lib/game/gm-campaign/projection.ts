@@ -1073,7 +1073,10 @@ export function projectEncounterRunForGm(input: {
   }
   const gmCombat = structuredClone(input.run.combat);
   delete gmCombat.enlargeSelfStartedIds;delete gmCombat.enlargePersonSettlementReceipts;
-  for(const actor of gmCombat.combatants)if(actor.pendingSpellCast?.arcaneEnlargeSelf)delete actor.pendingSpellCast.arcaneEnlargeSelf;
+  for(const actor of gmCombat.combatants){
+    if(actor.pendingSpellCast?.arcaneEnlargeSelf)delete actor.pendingSpellCast.arcaneEnlargeSelf;
+    for(const effect of actor.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
+  }
   if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
     ...event,
@@ -1866,6 +1869,7 @@ export function projectSessionSnapshot(input: {
     const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
     const includePrivate = includePref || Boolean(effectiveInspectHeroId && m.heroId === effectiveInspectHeroId);
     const clonedVitals = structuredClone(m.vitals);
+    if(clonedVitals)for(const effect of clonedVitals.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
     if (clonedVitals && effectiveRole !== "gm") {
       clonedVitals.activeEffects = sanitizeActiveEffectsForViewer(clonedVitals.activeEffects, {
         viewerRole: "player", isOwner: includePrivate, hiddenActorIds: hiddenUnitIdsForVitals,

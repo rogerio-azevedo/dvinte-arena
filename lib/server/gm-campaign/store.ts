@@ -1,4 +1,4 @@
-import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun,offerEnlargeSelfDomainAttempt,stagedEnlargeCommandSchema} from "./enlarge-self-host-store";
+import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun,offerEnlargeSelfDomainAttempt,stagedEnlargeCommandSchema,verifyEnlargeSelfCarriedOrigin} from "./enlarge-self-host-store";
 import { beginVerifiedHideWardSelfCast } from "@/lib/rules/combat/engine";
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
@@ -770,7 +770,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                 revision: h.revision,
                 vitals:
                   member.role === "gm"
-                    ? h.vitals
+                    ? {...h.vitals,activeEffects:sanitizeActiveEffectsForViewer(h.vitals.activeEffects,{viewerRole:"gm"})}
                     : {
                         ...h.vitals,
                         activeEffects: sanitizeActiveEffectsForViewer(h.vitals.activeEffects, {
@@ -4133,11 +4133,26 @@ export async function executeGmSessionCommand(
           effectiveHeroes.map((h) => h.heroId),
         );
         const companions = await loadCampaignHeroCompanionsInTx(tx, campaignId, effectiveHeroes);
+        // Carried Enlarge is accepted only from a finished run of this same
+        // campaign; the original cast receipt and current exact D1 debt must agree.
+        const carryRunIds=[...new Set(effectiveHeroes.flatMap(h=>(h.vitals.activeEffects??[]).flatMap(e=>{
+          const id=e.enlargeSelfCarryReceipt?.sourceRunId;
+          return e.effectSpecId==="spell:enlarge-person"&&typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)?[id]:[];
+        })))];
+        const sources=carryRunIds.length?await tx.select().from(gmEncounterRun).where(and(eq(gmEncounterRun.campaignId,campaignId),eq(gmEncounterRun.status,"finished"),inArray(gmEncounterRun.id,carryRunIds))):[];
+        const verifiedEnlargeCarry=new Map<string,string>();
+        for(const hero of effectiveHeroes){
+          const effects=(hero.vitals.activeEffects??[]).filter(e=>e.effectSpecId==="spell:enlarge-person");
+          if(effects.length!==1)continue;
+          const effect=effects[0]!;
+          if(verifyEnlargeSelfCarriedOrigin({campaignId,hero,effect,source:sources.find(r=>r.id===effect.enlargeSelfCarryReceipt?.sourceRunId)}))verifiedEnlargeCarry.set(hero.heroId,effect.id);
+        }
         const runData = startEncounterFromRevision({
           revisionId: revRow.id,
           revision: revRow.data,
           heroes: effectiveHeroes,
           companions,
+          verifiedEnlargeCarry,
           seed: cmd.seed ?? randomInt(1, 2147483647),
           currentScene: nextScene,
           fromCurrentScene: cmd.fromCurrentScene,

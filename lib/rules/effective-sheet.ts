@@ -819,7 +819,7 @@ export function sanitizeActiveEffectsForViewer(
   },
 ): ActiveEffect[] {
   if (!effects || effects.length === 0) return [];
-  if (opts.viewerRole === "gm") return structuredClone([...effects]);
+  if (opts.viewerRole === "gm") return structuredClone([...effects]).map(effect=>{delete effect.enlargeSelfCarryReceipt;return effect;});
   const safe: ActiveEffect[] = [];
   for (const eff of effects) {
     if (eff.hiddenFromPlayers || eff.visibility === "gm-only") continue;
@@ -829,6 +829,7 @@ export function sanitizeActiveEffectsForViewer(
     // in a player-facing sheet or fog projection; remaining seconds suffice.
     delete cloned.conditionClock;
     delete cloned.hideWardPrivate;
+    delete cloned.enlargeSelfCarryReceipt;
     delete cloned.untrackedConditionClaims;
     const hiddenController = Boolean(
       cloned.mentalInfluence &&

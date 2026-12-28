@@ -23,10 +23,10 @@ export interface ArcaneEnlargeSelfHostIntent{
   sourceBuild:CharacterBuild;preparedEntryId?:string;slotCircle?:1;
   selfConsent:true;
 }
-export interface ArcaneEnlargeSelfHostContext{sessionId:string;currentRevision:number;nextRevision:number;nowMs:number}
+export interface ArcaneEnlargeSelfHostContext{sessionId:string;currentRevision:number;nextRevision:number;nowMs:number;sourceRunId?:string}
 export interface ArcaneEnlargeSelfPending{
   actionId:string;ownerUserId:string;listId:"wizard"|"sorcerer"|"cleric";entryId?:string;slotRemainingAfter?:number;
-  damageSeq:number;pendingRollId?:string;
+  damageSeq:number;pendingRollId?:string;sourceRunId?:string;
 }
 type Log=(ev:CombatEvent)=>void;
 const SPELL="enlarge-person";
@@ -154,4 +154,8 @@ export function completeArcaneEnlargeSelf(state:CombatState,actor:Combatant,pend
   // Own spell/voluntary save: no RM check against own spell; Fortitude explicitly waived.
   const applied=applyVerifiedEnlargePersonPlan(state,result.value,`arcane-self:${cast.actionId}`,cl,pending.startedRound,log);
   if(!applied.ok)log({type:"info",actorId:actor.id,message:"Aumentar Pessoa não pôde concluir; espaço permanece gasto."});
+  else if(cast.listId==="cleric"&&cast.sourceRunId&&cast.entryId==="prep:cleric:1:dom:enlarge-person"){
+    const effect=actor.activeEffects?.find(e=>e.id===applied.effect.id);
+    if(effect)effect.enlargeSelfCarryReceipt={sourceRunId:cast.sourceRunId,castId:cast.actionId,entryId:cast.entryId};
+  }
 }

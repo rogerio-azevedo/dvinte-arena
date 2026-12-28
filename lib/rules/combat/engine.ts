@@ -14995,7 +14995,8 @@ export function beginVerifiedArcaneEnlargeSelfCast(state:CombatState,intent:Arca
     ...(source.entry?{preparedEntryId:source.entry.entryId}:{}),
     casterLevel:source.cl,spellAbility:source.prog.spellAbility,spellLevel:1,startedRound:next.round,lastChanneledRound:next.round,
     roundsTotal:1,roundsCompleted:1,arcaneEnlargeSelf:{actionId:intent.actionId,ownerUserId:intent.ownerUserId,listId:source.listId,
-      ...(source.entry?{entryId:source.entry.entryId}:{slotRemainingAfter:source.slot!.remaining}),damageSeq:0}};
+      ...(source.entry?{entryId:source.entry.entryId}:{slotRemainingAfter:source.slot!.remaining}),damageSeq:0,
+      ...(source.listId==="cleric"&&ctx.sourceRunId?{sourceRunId:ctx.sourceRunId}:{})}};
   spendCastActionForSpell(actor,"enlarge-person");
   clearAttackSequence(actor);
   log(next,{type:"cast",actorId:actor.id,targetId:actor.id,message:`${actor.name} inicia Aumentar Pessoa (1 rodada inteira; espaço gasto).`});

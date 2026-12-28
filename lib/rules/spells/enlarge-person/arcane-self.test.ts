@@ -8,9 +8,14 @@ import {getSpellExecutionRoute} from "../runtime-contract";
 import type {AttackProfile,CharacterBuild} from "../../types";
 import {projectInteractiveRollsForViewer} from "../../interactive-rolls/projection";
 import {createInitialSessionVisionState} from "../../vision";
-import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun} from "@/lib/server/gm-campaign/enlarge-self-host-store";
+import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun,verifyEnlargeSelfCarriedOrigin} from "@/lib/server/gm-campaign/enlarge-self-host-store";
 import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/types";
 import type {ArcaneEnlargeSelfHostIntent} from "./arcane-self";
+import {advanceHeroVitalsGameTime,extractHeroVitals,startEncounterFromRevision,buildPublishedRevision} from "@/lib/game/gm-campaign/engine";
+import {DEFAULT_GM_CAMPAIGN_SETTINGS} from "@/lib/game/gm-campaign/types";
+import {restoreEnlargeCarryAtNewEncounter} from "./carry";
+import {effectiveAbilityScoreFast} from "../../ability-breakdown";
+import {reconcileEnlargePersonSuppression} from "./lifecycle";
 
 const arrow:AttackProfile={id:"arrow",name:"Arco sintético",kind:"ranged",damage:"1d4",damageType:"piercing",
   critRange:20,critMultiplier:2,rangeIncrement:60,reachFeet:0,attackBonus:50,damageBonus:0};
@@ -146,6 +151,55 @@ describe("private host arcane self Enlarge Person",()=>{
     const result=startArcaneEnlargeSelfFromRun(request);
     expect(result?.combatants.find(c=>c.id===f.actor.id)?.pendingSpellCast?.arcaneEnlargeSelf?.actionId).toBe("cast-adapter");
     expect(run.combat.combatants.find(c=>c.id===f.actor.id)?.preparedEntries?.some(e=>e.spent)).toBe(false);
+  });
+  it("historical D1 carry validates original run + owner + debt, restores new footprint before initiative and preserves clock",()=>{
+    const f=fixture("cleric"),sourceRunId="qa-origin-run";
+    const run:GmEncounterRunData={schemaVersion:1,encounterId:"enc",revisionId:"enc-rev",revisionNumber:1,title:"QA",mapPresetId:"qa",combat:f.state,
+      unitControl:{caster:"manual"},hiddenUnits:[],creatureSnapshots:{},vision:createInitialSessionVisionState({enabled:false,mode:"off"})};
+    let hero:GmHeroMemberView={heroId:f.actor.id,userId:"owner",alias:"QA",build:f.intent.sourceBuild,vitals:{currentHp:f.actor.hp,conditions:[],updatedAt:"fixture"}};
+    const captured=captureArcaneEnlargeSelfOrigins(run,[hero],{campaignId:"camp",sessionId:"qa-session",runId:sourceRunId,revision:3});
+    run.enlargeSelfCapturedOrigins=captured;
+    let state=startArcaneEnlargeSelfFromRun({run,captured,campaignId:"camp",runId:sourceRunId,context:f.ctx,hero,actorId:f.actor.id,requesterUserId:"owner",actionId:"cast-carry",
+      preparedEntryId:f.intent.preparedEntryId,selfConsent:true,hostOwnerAuthorizationVerified:true,hostOptIn:true});
+    if(!state)throw Error("Missing staged cast");state=end(state);state=end(state);
+    const actor=self(state);const original=actor.activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person");if(!original)throw Error("Missing carry effect");
+    expect(original.enlargeSelfCarryReceipt).toEqual({sourceRunId,castId:"cast-carry",entryId:f.intent.preparedEntryId});
+    const before=extractHeroVitals(actor,"fixture",hero.vitals);hero={...hero,vitals:advanceHeroVitalsGameTime(before,60,"fixture")};
+    const effect=hero.vitals.activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person");if(!effect)throw Error("Missing carried vitals");
+    const source={id:sourceRunId,campaignId:"camp",sessionId:"qa-session",status:"finished",data:{...run,combat:state}};
+    expect(verifyEnlargeSelfCarriedOrigin({campaignId:"camp",hero,effect,source})).toBe(true);
+    expect(verifyEnlargeSelfCarriedOrigin({campaignId:"other",hero,effect,source})).toBe(false);
+    expect(verifyEnlargeSelfCarriedOrigin({campaignId:"camp",hero:{...hero,userId:"other"},effect,source})).toBe(false);
+    expect(verifyEnlargeSelfCarriedOrigin({campaignId:"camp",hero:{...hero,vitals:{...hero.vitals,spentPreparedEntryIds:[]}},effect,source})).toBe(false);
+    expect(verifyEnlargeSelfCarriedOrigin({campaignId:"camp",hero,effect:{...effect,remainingSeconds:781,remainingRounds:131},source})).toBe(false);
+    const draft={schemaVersion:1 as const,title:"Next",objective:"",publicDescription:"",mapPresetId:"blank:grid",mapRef:{kind:"blank" as const,mode:"grid" as const,width:16,height:12},aiDifficulty:"adventurer" as const,
+      partySpawns:[{x:10,y:6}],units:[{unitId:"other-enemy",label:"Orc",source:{kind:"srd" as const,templateId:"orc"},team:"monsters" as const,position:{x:3,y:3},control:"manual" as const}]};
+    const revision=buildPublishedRevision({encounterId:"next",revisionNumber:1,draft,creatures:{},publishedAt:"2026-12-28T00:00:00Z"});
+    const next=startEncounterFromRevision({revisionId:"next-rev",revision,heroes:[hero],seed:10,settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,fogOfWarDefaultMode:"off"},verifiedEnlargeCarry:new Map([[actor.id,effect.id]])});
+    const carried=self(next.combat);expect(carried.size).toBe("large");expect(carried.reachFeet).toBe(10);expect(carried.position).toEqual({x:10,y:6});
+    expect(carried.activeEffects?.find(e=>e.id===effect.id)).toMatchObject({remainingRounds:120,remainingSeconds:720,sizeGrowthSnapshot:{previousPosition:{x:10,y:6}}});
+    expect(carried.preparedEntries?.find(e=>e.entryId===f.intent.preparedEntryId)?.spent).toBe(true);
+    expect(carried.hp).toBe(actor.hp);expect(carried.maxHp).toBe(actor.maxHp);
+    expect(effectiveAbilityScoreFast(carried,"str")).toBe(effectiveAbilityScoreFast(actor,"str"));
+    const blocked=startEncounterFromRevision({revisionId:"next-rev",revision,heroes:[hero],seed:10,settings:DEFAULT_GM_CAMPAIGN_SETTINGS});
+    const unverified=self(blocked.combat);expect(unverified.size).toBe("medium");expect(unverified.activeEffects?.find(e=>e.id===effect.id)?.enlargePersonCarryBlocked).toBe(true);
+    reconcileEnlargePersonSuppression(blocked.combat);expect(unverified.size).toBe("medium");
+    const cramped=structuredClone(blocked.combat);const fresh=combatantFromBuild(hero.build,{x:10,y:6});fresh.activeEffects=[structuredClone(effect)];fresh.preparedEntries?.forEach(e=>{if(e.entryId===f.intent.preparedEntryId)e.spent=true;});
+    cramped.combatants=[fresh,...cramped.combatants.filter(c=>c.id!==fresh.id)];cramped.map.walls=["11,6"];
+    expect(restoreEnlargeCarryAtNewEncounter(cramped,fresh,effect.id)).toBe("suppressed");expect(fresh.position).toEqual({x:10,y:6});expect(fresh.size).toBe("medium");
+    cramped.map.walls=[];reconcileEnlargePersonSuppression(cramped);expect(fresh.size).toBe("large");expect(fresh.activeEffects?.find(e=>e.id===effect.id)?.remainingSeconds).toBe(720);
+    const antimagic=structuredClone(blocked.combat),amfActor=combatantFromBuild(hero.build,{x:10,y:6});
+    amfActor.activeEffects=[structuredClone(effect)];amfActor.preparedEntries?.forEach(e=>{if(e.entryId===f.intent.preparedEntryId)e.spent=true;});
+    const emitter=antimagic.combatants.find(c=>c.team==="monsters")!;emitter.position={x:12,y:6};
+    emitter.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,conditions:[],antimagicFieldRadiusFeet:15}];
+    antimagic.combatants=[amfActor,...antimagic.combatants.filter(c=>c.id!==amfActor.id)];
+    expect(restoreEnlargeCarryAtNewEncounter(antimagic,amfActor,effect.id)).toBe("suppressed");
+    expect(amfActor.size).toBe("medium");expect(amfActor.activeEffects?.find(e=>e.id===effect.id)?.remainingSeconds).toBe(720);
+    emitter.activeEffects=[];reconcileEnlargePersonSuppression(antimagic);expect(amfActor.size).toBe("large");
+    const expiredHero={...hero,vitals:advanceHeroVitalsGameTime(hero.vitals,720,"fixture")};
+    const expired=startEncounterFromRevision({revisionId:"next-rev",revision,heroes:[expiredHero],seed:10,verifiedEnlargeCarry:new Map([[actor.id,effect.id]])});
+    expect(self(expired.combat).size).toBe("medium");expect(self(expired.combat).preparedEntries?.find(e=>e.entryId===f.intent.preparedEntryId)?.spent).toBe(true);
+
   });
   it("failed concentration genuinely interrupts without refund; AMF start blocked",()=>{
     const f=fixture();let state=attackDuringCast(f,-100);

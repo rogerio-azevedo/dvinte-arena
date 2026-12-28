@@ -577,6 +577,10 @@ export interface ActiveEffect {
   isMentalAffliction?: boolean;
   /** Snapshot reversível de crescimento mágico de tamanho (ex.: Força dos Justos). */
   enlargePersonSuppressed?: boolean;
+  /** Private staged Mesa carry proof; omit in viewer projections. */
+  enlargeSelfCarryReceipt?: { sourceRunId:string; castId:string; entryId:string };
+  /** Unverified carry cannot reactivate itself at action boundaries. */
+  enlargePersonCarryBlocked?: boolean;
   sizeGrowthSnapshot?: {
     previousSize: Size;
     newSize: Size;

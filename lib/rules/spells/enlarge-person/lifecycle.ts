@@ -85,7 +85,7 @@ export function reconcileEnlargePersonSuppression(state:CombatState,log?:Log):Se
   const changed=new Set<string>();
   for(const target of state.combatants){
     const effect=target.activeEffects?.find(e=>e.effectSpecId===ENLARGE_PERSON_EFFECT&&e.sizeGrowthSnapshot);
-    if(!effect||!effect.sizeGrowthSnapshot||target.hp<=-10)continue;
+    if(!effect||!effect.sizeGrowthSnapshot||effect.enlargePersonCarryBlocked||target.hp<=-10)continue;
     const snap=effect.sizeGrowthSnapshot;
     if(!effect.enlargePersonSuppressed && hasAntimagicSuppressionAt(state,target)){
       shrinkGrowthAtCurrentPosition(state,target,snap,log);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and,eq } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
@@ -54,7 +54,7 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     const envelope=async(command:Command)=>({expectedRevision:(await snap()).revision,idempotencyKey:randomUUID(),command});
     const send=(uid:string,e:Awaited<ReturnType<typeof envelope>>)=>["gm_enlarge_self_opt_in","enlarge_self_cast_prepared"].includes(e.command.type)?store.executeStagedEnlargeSelfCommand(uid,camp.id,sess.sessionId,e):store.executeGmSessionCommand(uid,camp.id,sess.sessionId,e);
     const cmd=async(uid:string,c:Command)=>send(uid,await envelope(c));
-    const row=async()=>(await db.select().from(schema.gmEncounterRun).where(eq(schema.gmEncounterRun.sessionId,sess.sessionId)))[0]!;
+    const row=async()=>(await db.select().from(schema.gmEncounterRun).where(and(eq(schema.gmEncounterRun.sessionId,sess.sessionId),eq(schema.gmEncounterRun.status,"active"))))[0]!;
     const combat=async()=>(await row()).data.combat;
     const actor=async()=>(await combat()).combatants.find(c=>c.id===w)!;
     const owners=new Map<string,string>([[w,p.id],[f,q.id],...units.map(u=>[u.unitId,gm.id] as [string,string])]);
@@ -103,6 +103,23 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     expect((await actor()).activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person")?.remainingRounds).toBe(130);
     const [hero]=await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,w));
     expect(hero?.vitals.spentPreparedEntryIds).toContain(entryId);
+    const sourceRow=await row();
+    const sourceEffect=(await actor()).activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person");if(!sourceEffect)throw Error("Missing source effect");
+    expect(sourceEffect.enlargeSelfCarryReceipt?.sourceRunId).toBe(sourceRow.id);
+    // End with the effect still active and start an actual second encounter
+    // from a new published revision and a genuinely different spawn.
+    await cmd(gm.id,{type:"finish_encounter",outcome:"party_won",returnToScene:true});
+    const nextDraft=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA Enlarge Next",objective:"QA",publicDescription:"QA",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:16,height:12},aiDifficulty:"adventurer",partySpawns:[{x:8,y:2},{x:4,y:7}],units});
+    const nextPublished=await store.publishGmEncounter(gm.id,camp.id,nextDraft.id);
+    await cmd(gm.id,{type:"start_encounter",revisionId:nextPublished.revisionId,seed:222});
+    const nextRow=await row();expect(nextRow.id).not.toBe(sourceRow.id);
+    const nextActor=await actor();expect(nextActor.size).toBe("large");expect(nextActor.reachFeet).toBe(10);expect(nextActor.position).toEqual({x:8,y:2});
+    expect(nextActor.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);
+    expect(nextActor.activeEffects?.find(e=>e.id===sourceEffect.id)).toMatchObject({remainingRounds:sourceEffect.remainingRounds,remainingSeconds:sourceEffect.remainingSeconds,sizeGrowthSnapshot:{previousPosition:{x:8,y:2}}});
+    expect(nextActor.hp).toBe((await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,w)))[0]!.vitals.currentHp);
+    expect(nextRow.data.enlargeSelfPilotOptIn).toBeUndefined();
+    for(const uid of [p.id,q.id,gm.id])expect(JSON.stringify(await snap(uid))).not.toContain("enlargeSelfCarryReceipt");
+
     expect(await db.select().from(schema.character).where(eq(schema.character.id,cleric.id))).toEqual(globalBefore);
   },90_000);
 });
