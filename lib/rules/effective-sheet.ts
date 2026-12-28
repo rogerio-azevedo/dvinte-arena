@@ -828,6 +828,7 @@ export function sanitizeActiveEffectsForViewer(
     // Internal clock carries caster/tied initiative IDs and cannot be exposed
     // in a player-facing sheet or fog projection; remaining seconds suffice.
     delete cloned.conditionClock;
+    delete cloned.hideWardPrivate;
     delete cloned.untrackedConditionClaims;
     const hiddenController = Boolean(
       cloned.mentalInfluence &&

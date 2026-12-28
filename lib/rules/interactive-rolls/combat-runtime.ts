@@ -3,6 +3,7 @@ import {canResolveInstantDeathSave,resolveInstantDeathSave} from "../spells/inst
 import {liveEnervationHost,resolveEnervationHostRoll} from "../spells/p7-control/enervation-host";
 import {liveIdiocyHost,resolveIdiocyHostRoll,idiocyCastAbilityAllowed} from "../spells/p7-control/touch-idiocy-host";
 import { liveRayHost,resolveRayHostRoll } from "../spells/p7-control/ray-exhaustion-host";
+import { resolveHideWardObserverRoll } from "@/lib/rules/spells/hide-from-undead/runtime";
 import {reconcileR4Runtime,resolveR4RuntimePhase,afterR4RuntimePhase,type R4RuntimeHostContext} from "@/lib/rules/spells/r4-host-runtime";
 import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
 import { makeCasterAnchoredConditionEffect } from "@/lib/rules/condition-clock";
@@ -708,6 +709,7 @@ function resolveSinglePendingRoll(
       if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;
       break;
     }
+    case "hide-ward-will": { result=resolveHideWardObserverRoll(state,req,rng); break; }
     case "r4-host-phase": {result=resolveR4RuntimePhase(state,req,hooks.r4HostContext?.(),rng,hooks.log);break;}
     case "initiative-entry": {
       const actor = state.combatants.find((c) => c.id === cont.combatantId);

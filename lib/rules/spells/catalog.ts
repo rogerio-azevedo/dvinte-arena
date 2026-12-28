@@ -400,6 +400,10 @@ export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): n
 
 export function getSpell(id: string): SpellDef {
   const canonicalId = canonicalizeSpellId(id);
+  // Internal gated prototype; do not list among production executable spells.
+  if(canonicalId==="align-weapon")return {id:"align-weapon",name:"Alinhar Arma",level:2,school:"transmutation",target:"ally",rangeFeet:5,
+    rangeSpec:{kind:"touch",baseFeet:5},support:"reference",description:"Alinha uma arma manufaturada tocada ao Bem, Mal, Ordem ou Caos por 1 min/NC, sem dano adicional.",
+    classes:["cleric"],levelsByList:{cleric:2},components:{verbal:true,somatic:true,material:false}};
   const spell = SPELLS.find((item) => item.id === canonicalId);
   if (!spell) throw new Error(`Magia desconhecida: ${id}`);
   return spell;

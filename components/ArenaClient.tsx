@@ -5,6 +5,7 @@ import { useMassCastSelection } from "@/components/arena/useMassCastSelection";
 import { isP1bMultiTargetSpell } from "@/lib/rules/spells/p1b-rules";
 import { MajorCloakControl } from "./arena/MajorCloakControl";
 import { projectMajorCloakOwnerView } from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
+import { AlignWeaponControl } from "./arena/AlignWeaponControl";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 import { getEmptyAttackTargetsMessage } from "@/components/arena/attack-target-feedback";
 
@@ -1347,6 +1348,9 @@ export function ArenaClient({
     ? <MajorCloakControl combat={combat} actor={actor} legal={legal}
         disabled={!playerTurn || animating || view.playing} onAction={(action)=>{void onAction(action);}} /> : undefined;
 
+  const alignWeaponSlot=sheetContext==="arena-local"&&sandbox&&ownTurn&&actor&&combat.alignWeaponPilot
+    ? <AlignWeaponControl key={actor.id} combat={combat} actor={actor} legal={legal} disabled={!playerTurn||animating||view.playing} onAction={action=>{void onAction(action);}}/>:undefined;
+
   const flightSlot =
     ownTurn && actor && (flightSummary || stackedColumnEntries.length > 1) ? (
       <div className="flex w-full max-w-full min-w-0 flex-col items-center gap-1.5">
@@ -1412,7 +1416,7 @@ export function ArenaClient({
       flightPreview={flightPreview}
       flightSlot={flightSlot}
       flightStallWarning={ownTurn && actor ? getFlightStallWarning(combat, actor) : null}
-      extraContextSlot={companionAutoSlot ?? majorCloakSlot}
+      extraContextSlot={companionAutoSlot ?? (majorCloakSlot||alignWeaponSlot?<div className="flex flex-wrap gap-2">{majorCloakSlot}{alignWeaponSlot}</div>:undefined)}
       onOpenClimb={
         climbGroups.length > 0
           ? () => setClimbPromptEdgeId(climbGroups[0]!.edgeId)

@@ -1,3 +1,4 @@
+import { beginVerifiedHideWardSelfCast } from "@/lib/rules/combat/engine";
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
 import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
@@ -2880,6 +2881,18 @@ export async function readGmSessionSnapshot(
           }).verified
         : undefined;
 
+      let hideWardPilot:import("@/lib/game/gm-campaign/types").PlayerSessionSnapshot["hideWardPilot"];
+      // Offer only actor-owned exact occurrences. Do not inspect observers, threats or hidden scene facts.
+      if(member.role==="player"&&runData&&sess.phase==="combat"&&runData.combat.status==="active"&&
+        (process.env.DVINTE_HIDE_FROM_UNDEAD_PILOT_CAMPAIGNS??"").split(",").map(x=>x.trim()).filter(Boolean).includes(campaignId)){
+        const hero=heroByUser.get(userId);
+        const actor=hero&&runData.combat.combatants.find(c=>c.id===hero.id&&c.ownerId===userId);
+        if(actor&&runData.combat.initiative[runData.combat.turnIndex]?.id===actor.id&&!actor.usedStandard&&!actor.usedFullRound){
+          const entries=actor.preparedEntries?.filter(e=>!e.spent&&e.spellId==="hide-from-undead"&&e.circle===1&&e.progressionId==="cleric"&&
+            !e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic).map(e=>({actorId:actor.id,preparedEntryId:e.entryId}))??[];
+          if(entries.length)hideWardPilot={entries};
+        }
+      }
       let r4PlayerPilot:import("@/lib/game/gm-campaign/types").R4PlayerPilotView|undefined;
       let r4GmPilot:import("@/lib/game/gm-campaign/types").R4GmPilotView|undefined;
       if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
@@ -2935,7 +2948,7 @@ export async function readGmSessionSnapshot(
         campaignId: camp.id,
         campaignTitle: camp.title,
         privateNotes: member.role === "gm" ? (camp.privateNotes ?? "") : undefined,
-        r4PlayerPilot,r4GmPilot,
+        r4PlayerPilot,r4GmPilot,hideWardPilot,
         sessionId: sess.id,
         phase: sess.phase,
         revision: sess.revision,
@@ -5447,6 +5460,28 @@ export async function executeGmSessionCommand(
         break;
       }
 
+      case "hide_from_undead_cast_self": {
+        const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
+        // Pilot explicit campaign allowlist, server-only, absent => no capability.
+        const allowed=(process.env.DVINTE_HIDE_FROM_UNDEAD_PILOT_CAMPAIGNS ?? "").split(",").map(x=>x.trim()).filter(Boolean);
+        if(!allowed.includes(campaignId)||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||
+          sess.scene.pendingCheckRequests?.length||!ownHero||ownHero.heroId!==cmd.actorId||activeDelegation)throw unavailable();
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+        if(leases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+        const run=structuredClone(activeRunRow.data);
+        const actor=run.combat.combatants.find(c=>c.id===cmd.actorId && c.ownerId===userId);
+        if(!actor)throw unavailable();
+        const prevLogLen=run.combat.log.length;
+        try {
+          run.combat=beginVerifiedHideWardSelfCast(run.combat,{actorId:actor.id,entryId:cmd.preparedEntryId,
+            castId:stableHash({sessionId,runId:activeRunRow.id,userId,key:envelope.idempotencyKey}),authorizedHost:true,nowMs});
+        } catch { throw unavailable(); }
+        const syncedRun=syncRunVisionMemory(run);
+        await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+        for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        break;
+      }
       case "r4_cast_prepared": {
         const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
         if(sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||

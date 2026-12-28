@@ -1,4 +1,5 @@
 "use client";
+import { HideWardOwnerPanel } from "./HideWardOwnerPanel";
 import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
 import {R4GmPilotPanel,R4OwnerPilotPanel} from "./R4PilotPanel";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
@@ -3514,6 +3515,7 @@ function SessionTableLive({
             {sideTab === "actions" && (
               <div className="space-y-3 text-xs">
                 {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="gm"&&snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {!snapshot.encounter ? (
                   <>
@@ -5077,6 +5079,7 @@ function SessionTableLive({
                 </div>
               )}
               {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
+              {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}
               {snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
                   <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
                     targets={snapshot.scene.party.map(h=>({id:h.id,name:h.name}))}

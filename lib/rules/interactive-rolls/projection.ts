@@ -224,7 +224,9 @@ export function projectInteractiveRollsForViewer(
 ): InteractiveRollsState | undefined {
   if (!ir) return undefined;
   if (opts.viewerRole === "gm") {
-    const gm=structuredClone(ir);delete gm.pendingR4Cast;delete gm.settledR4Casts;return gm;
+    const gm=structuredClone(ir);delete gm.pendingR4Cast;delete gm.settledR4Casts;
+    if(gm.hideWardPrivateResolved) { gm.recentResolved = [...gm.recentResolved, ...gm.hideWardPrivateResolved]; delete gm.hideWardPrivateResolved; }
+    return gm;
   }
 
   const hiddenIds = opts.hiddenCombatantIds ?? new Set<string>();

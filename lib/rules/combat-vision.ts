@@ -1,3 +1,4 @@
+import { hasPotentialHideWardTarget, hideWardBlocksObserver } from "./spells/hide-from-undead/runtime";
 import { getMonster } from "@/lib/data/srd/monsters";
 import { getAnimalCompanionSpecies } from "./companions";
 import { combatantElevationFeet } from "./terrain";
@@ -81,7 +82,7 @@ export function computeHiddenEnemyIdsForTeam(combat: CombatState, viewerTeam: Te
     combat.zones?.some((z) => z.expiresRound >= combat.round && z.obscuresVision),
   );
   const hasPotentiallyHiddenEnemy =
-    hasFogZones ||
+    hasFogZones || viewerAllies.some(a => hasPotentialHideWardTarget(combat, a.id)) ||
     combatants.some(
       (enemy) =>
         enemy.team !== viewerTeam &&
@@ -105,9 +106,9 @@ export function computeHiddenEnemyIdsForTeam(combat: CombatState, viewerTeam: Te
     if (enemy.team === viewerTeam || !enemy.position) continue;
     const suppressed = visionMagicSuppressedAt(combat, enemy);
     const inv = isCombatantInvisible(enemy, suppressed);
-    if (!inv && !hasFogZones) continue;
+    if (!inv && !hasFogZones && !viewerAllies.some(a => hideWardBlocksObserver(combat, a.id, enemy.id))) continue;
     const target = {
-      position: enemy.position,
+      id: enemy.id, position: enemy.position,
       size: enemy.size ?? "medium",
       elevationFeet: combatantElevationFeet(combat.map, enemy),
       invisible: inv,

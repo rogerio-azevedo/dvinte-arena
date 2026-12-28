@@ -162,6 +162,7 @@ export type RollContinuation =
   | import("../spells/p7-control/touch-idiocy-host").IdiocyHostContinuation
   | import("../spells/p7-control/enervation-host").EnervationHostContinuation
   | {kind:"r4-host-phase";actionId:string;phaseId:string}
+  | {kind:"hide-ward-will";castId:string;observerId:string}
   | {
       kind: "initiative-entry";
       combatantId: string;
@@ -763,6 +764,8 @@ export interface InteractiveRollsState {
   revision: number;
   pending: PendingRollRequest[];
   recentResolved: PendingRollRequest[];
+  /** Sealed Hide from Undead saves never consume public history/sequence counters. */
+  hideWardPrivateResolved?: PendingRollRequest[];
   initiativeRolls?: Record<string, InitiativeRollEntry>;
   resumeAfterPending?: InteractiveRollsResumeHint;
   /**
