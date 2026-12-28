@@ -8,6 +8,7 @@ import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredConditi
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
 import { resolveWeaponV2Hit } from "../equipment-property-runtime/weapon-v2-runtime";
+import { majorCloakCommandOptions,executeMajorCloakCommand,tickMajorCloakAtOwnerTurn,suspendMajorCloakIfIncompatible } from "../equipment-property-runtime/major-cloak-runtime";
 import {
   CLERIC_SPONTANEOUS_CURES,
   CLERIC_SPONTANEOUS_INFLICTS,
@@ -1245,6 +1246,7 @@ export function startCombat(input: {
   interactiveRolls?: InteractiveRollConfig;
   dragonshapePersistence?: CombatState["dragonshapePersistence"];
   dragonshapeClock?: CombatState["dragonshapeClock"];
+  roundItemContext?: CombatState["roundItemContext"];
 }): CombatState {
   const terrainErrors = validateTerrainLayout(input.map);
   if (terrainErrors.length > 0) {
@@ -1286,6 +1288,7 @@ export function startCombat(input: {
     ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
     ...(input.dragonshapePersistence ? { dragonshapePersistence: { ...input.dragonshapePersistence } } : {}),
     ...(input.dragonshapeClock ? { dragonshapeClock: { ...input.dragonshapeClock } } : {}),
+    ...(input.roundItemContext ? {roundItemContext:structuredClone(input.roundItemContext)} : {}),
     holds: [],
     nextHoldSeq: 1,
   };
@@ -1447,12 +1450,14 @@ function skipInactive(state: CombatState, rng: Rng): void {
     if(!actor){stepTurnIndex(state);guard+=1;continue;}
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
       revertTransformationIfDead(state, actor);
+      suspendMajorCloakIfIncompatible(state,actor);
       reconcileAirborneAfterStateChange(state, actor, rng, flightHooks(), "abatido no ar");
       stepTurnIndex(state);
       guard += 1;
       continue;
     }
     tickCombatantTransformation(state, actor, rng);
+    tickMajorCloakAtOwnerTurn(state,actor);
     if (hasCondition(actor, "dead") || actor.hp <= -10) {
       checkEnd(state);
       if (state.status !== "active") return;
@@ -12540,6 +12545,12 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
     }
 
+    if (!disabledOnly && !globallyGrappled && !isSonicDamageBlockedBySilence(state,actor) &&
+        !hasAntimagicSuppressionAt(state,actor) && (!actor.activeTransformation || actor.activeTransformation.allowsNormalSpellcasting)) {
+      for(const option of majorCloakCommandOptions(state,actor)) actions.push({
+        type:"major-cloak-command",actorId:actor.id,itemId:option.instanceId,armed:option.armed,
+      });
+    }
     if (!globallyGrappled) {
       const seenItemKeys = new Set<string>();
       const pushConsumableActions = (item: CombatConsumable) => {
@@ -14981,6 +14992,7 @@ function applyActionImpl(
     if (!applied.ok) {
       throw new Error(applied.error);
     }
+    suspendMajorCloakIfIncompatible(next,transformTarget);
     if (isFlashmorph) {
       spendStandUp(actor);
     } else {
@@ -15989,6 +16001,15 @@ function applyActionImpl(
     } else {
       resolveSwap(next, actor, action);
     }
+  } else if (action.type === "major-cloak-command") {
+    // Command word: standard action, does not provoke. Exact legal action was resolved above.
+    if(!chosen.itemId||typeof chosen.armed!=="boolean")throw new Error("Comando do manto invalido.");
+    const result=executeMajorCloakCommand(next,actor,chosen.itemId,chosen.armed);
+    if(!result.ok)throw new Error("Manto indisponivel neste contexto.");
+    clearAttackSequence(actor);
+    spendStandardAction(actor);
+    log(next,{type:"buff",actorId:actor.id,targetId:actor.id,tag:"major-cloak-command",
+      message:`Manto do Deslocamento Maior: ${result.active?"ativado":"desativado"} (restam ${result.remaining} rodadas de uso diario).`});
   } else if (action.type === "use-item") {
     if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "uso de item", {

@@ -549,6 +549,11 @@ export function classifyCombatAction(
         alwaysSafeFallback: false,
         labelPt: "Ativação de poder de artefato",
       };
+    case "major-cloak-command":
+      return {
+        actionKind: "daily_abilities", resourceKind: "daily_abilities", alwaysSafeFallback: false,
+        labelPt: "Manto do Deslocamento Maior (reserva diária)",
+      };
     case "rage":
     case "smite":
     case "lay-on-hands":

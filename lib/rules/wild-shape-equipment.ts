@@ -488,6 +488,8 @@ export interface EquippedItemRuntimeSnapshot {
   nonWildSpecialLabelsPt: string[];
   /** Exact bound weapon composition, independent from legacy projected equivalent bonus. */
   weaponV2Evidence?: {enhancement:number;propertyIds:string[]};
+  /** Actual wondrous item instance bound to its expected body slot. */
+  roundItemEvidence?: "cloak-of-displacement-major";
 }
 
 export interface CombatantEquipmentProfile {
@@ -1357,6 +1359,8 @@ export function buildCombatantEquipmentProfile(
     items.push({
       slot,
       ...(inst ? { instanceId: inst.instanceId } : {}),
+      ...(slot==="shoulders"&&itemId==="cloak-of-displacement-major"&&inst?.boundSlot==="shoulders"&&inst.quantity===1&&inst.itemId===itemId
+        ? {roundItemEvidence:"cloak-of-displacement-major" as const} : {}),
       itemId,
       namePt: cat?.name ?? inst?.resolved?.namePt ?? itemId,
       hasWildProperty: false,
