@@ -6,11 +6,12 @@ import {applyEconomyCommand, previewComposedPurchase, EconomyCommandSchema} from
 import {ShopCartOperationSchema,simulateCharacterShopCart} from "@/lib/server/shop-cart";
 import {equipItemByInstance} from "@/lib/game/inventory";
 import {combatantFromBuild} from "@/lib/game/build-character";
-import {applyAction,startCombat,buildCanonicalAttackSequenceSlots,getAttackSequenceSummary,getLegalActions} from "@/lib/rules/combat/engine";
+import {activeNegativeLevels} from "../negative-levels";
+import {applyAction,currentActor,startCombat,buildCanonicalAttackSequenceSlots,getAttackSequenceSummary,getLegalActions} from "@/lib/rules/combat/engine";
 import {makeCombatant} from "@/lib/rules/combat/factory";
 import type {CharacterBuild,Combatant,CombatState} from "@/lib/rules/types";
 import {applyTransformationToCombatant} from "@/lib/rules/transformation";
-import {resolveCertifiedWeaponBane,validWeaponV2Certificate} from "./weapon-v2-runtime";
+import {resolveCertifiedWeaponBane,resolveWeaponV2Hit,validWeaponV2Certificate} from "./weapon-v2-runtime";
 import {BANE_CREATURE_SUBTYPES_V1} from "./bane-creature-facts-v1";
 
 const base:CharacterBuild={id:"v5-test-user",name:"Arqueiro sintético",raceId:"human",classId:"fighter",level:13,
@@ -185,5 +186,39 @@ describe("Speed em arcos — recibo exato",()=>{
     const f=fixture(equip(undefined,"longbow",["ability-weap-speed"]));
     f.actor.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,conditions:[],antimagicFieldRadiusFeet:10}];
     expect(buildCanonicalAttackSequenceSlots(f.state,f.actor,f.actor.attacks[0]!).slots.map(s=>s.origin)).toEqual(["bab","bab","bab"]);
+  });
+});
+
+
+describe("Integração V5 + fonte de empunhadura/ordem elemental",()=>{
+  it("mesma instância Bane/Speed/Flaming burst/Holy, portador oposto, desligar base sem perder demais riders, reload",()=>{
+    const build={...equip(orcs,"longsword",["ability-weap-holy","ability-weap-flaming-burst","ability-weap-speed"]),alignment:"CM" as const};
+    const f=fixture(build,{alignment:"CM"});
+    const cert=f.actor.attacks[0]!.equipmentWeaponV2!;
+    expect(cert.version).toBe("equipped-melee-v5-bane");
+    expect(activeNegativeLevels(f.actor)).toBe(1);
+    expect(f.actor.weaponAlignmentSources).toEqual([{instanceId:cert.instanceId,property:"holy"}]);
+    expect(resolveCertifiedWeaponBane(f.actor,f.actor.attacks[0]!,f.enemy)).toBe(2);
+    const command=getLegalActions(f.state,f.actor.id).find(c=>c.type==="weapon-element-command"&&c.abilityId==="ability-weap-flaming-burst")!;
+    expect(command).toMatchObject({itemId:cert.instanceId,armed:false});
+    let state=applyAction(f.state,command);
+    state=JSON.parse(JSON.stringify(state)) as CombatState;
+    let actor=state.combatants.find(c=>c.id===f.actor.id)!;
+    const rider=resolveWeaponV2Hit(actor,actor.attacks[0]!,f.enemy,"confirmed")!;
+    expect(rider.alignmentBypass).toEqual(["good"]);
+    expect(rider.extraDamage.map(d=>[d.property,d.dice.sides])).toEqual([["bane",6],["holy",6],["flaming-burst",10]]);
+    expect(rider.adjudication).toEqual([]);
+    // Standard command consumes the action; use real end-turn transitions.
+    state=applyAction(state,{type:"end-turn",actorId:currentActor(state).id});
+    for(let i=0;i<2&&currentActor(state).id!==actor.id;i++)state=applyAction(state,{type:"end-turn",actorId:currentActor(state).id});
+    actor=state.combatants.find(c=>c.id===f.actor.id)!;
+    expect(currentActor(state).id).toBe(actor.id);
+    const attacked=act({state,actor,enemy:state.combatants.find(c=>c.id===f.enemy.id)!},"full-attack");
+    expect(strikes(attacked)).toHaveLength(4);
+    expect(attacked.log.filter(e=>e.tag==="equipment-v3-weapon-speed")).toHaveLength(1);
+    expect(attacked.log.some(e=>e.tag==="equipment-v5-bane")).toBe(true);
+    expect(attacked.log.some(e=>e.tag==="equipment-v2-holy")).toBe(true);
+    expect(attacked.log.filter(e=>e.tag==="equipment-v2-flaming-burst").every(e=>e.dice?.every(d=>d.sides===10))).toBe(true);
+    expect(activeNegativeLevels(attacked.combatants.find(c=>c.id===actor.id)!)).toBe(1);
   });
 });
