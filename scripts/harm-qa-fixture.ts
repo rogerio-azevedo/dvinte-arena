@@ -60,7 +60,7 @@ export async function stageHarmFixtureCase(f:HarmFixture,input:{hp:number;temp:b
   let witness:number|undefined;
   for(let seed=1;seed<=128;seed++){
     const copy=structuredClone(state);copy.rngState=seed;
-    const casted=applyAction(copy,cast,{nowMs:1000,aooMode:"manual"});
+    const casted=applyAction(copy,cast,{nowMs:1000,aooMode:"prompt"});
     // P6 Harm prompts human players only; even GM-manual NPCs resolve Will automatically.
     const events=casted.log.slice(copy.log.length);
     if(events.some(e=>e.type==="save"&&e.targetId===target.id&&e.saveType==="will"&&e.check?.status===(input.pass?"success":"fail"))){witness=seed;break;}
