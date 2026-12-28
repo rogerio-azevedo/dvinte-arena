@@ -3,7 +3,9 @@ import { eq } from "drizzle-orm";
 import { describe,expect,test } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
-import { getLegalActions } from "@/lib/rules/combat/engine";
+import { getLegalActions, remainingMoveFeet } from "@/lib/rules/combat/engine";
+import { hasAntimagicSuppressionAt } from "@/lib/rules/flight";
+import { hasBlockingPendingRolls } from "@/lib/rules/interactive-rolls/core";
 import { restoreRng,rollD20 } from "@/lib/rules/dice";
 import type { CharacterBuild,CombatAction,Combatant } from "@/lib/rules/types";
 
@@ -166,15 +168,49 @@ describe.skipIf(!QA_DB)("P7 Raio — authoritative Mesa PostgreSQL",()=>{
   const row=(await db.select().from(schema.gmEncounterRun).where(eq(schema.gmEncounterRun.sessionId,sess.sessionId)))[0]!;
   const data=structuredClone(row.data);
   const victim=data.combat.combatants.find(c=>c.id===f)!;
-  victim.position={x:3,y:5};
+  // Stage a clear, straight AMF-edge path once in the disposable fixture.
+  // Campaign member order/spawn occupancy is not deterministic; another unit
+  // may otherwise occupy the return square or threaten the walk. Keep the
+  // real AMF owner 10 ft from the inner cell, and all enemies except its
+  // owner well away. Healer stays adjacent for the later legal touch cast.
+  const positions=new Map([
+    [f,{x:3,y:5}], [w,{x:2,y:2}], ["qa-ray-healer",{x:2,y:5}],
+    ["qa-orc-1",{x:6,y:5}], ["qa-orc-2",{x:12,y:8}],
+    ["qa-ray-npc",{x:12,y:5}], ["qa-ray-hidden",{x:13,y:9}],
+  ]);
+  for(const actor of data.combat.combatants){
+    const position=positions.get(actor.id);
+    if(!position)throw Error(`Unmapped synthetic actor position: ${actor.id}`);
+    actor.position=position;
+  }
   const field=data.combat.combatants.find(c=>c.id==="qa-orc-1")!;
-  field.position={x:6,y:6};
   field.activeEffects=[...(field.activeEffects??[]),{id:"qa-amf",effectSpecId:"spell:antimagic-field",appliedRound:data.combat.round,conditions:[],antimagicFieldRadiusFeet:10,durationRounds:90,remainingRounds:90}];
+  expect(remainingMoveFeet(victim)).toBeGreaterThanOrEqual(10);
+  expect(hasAntimagicSuppressionAt(data.combat,victim)).toBe(false);
+  expect(hasAntimagicSuppressionAt(data.combat,victim,{x:4,y:5})).toBe(true);
+  expect(data.combat.pendingAoo).toBeUndefined();
+  expect(hasBlockingPendingRolls(data.combat)).toBe(false);
   await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
   const effect=(await unit(f)).activeEffects!.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")!;
   const move=async(x:number)=>{
-    const action=getLegalActions(await combat(),f).find(a=>a.type==="move"&&a.destination?.x===x&&a.destination.y===5)!;
-    expect(action).toBeTruthy(); await cmd(q.id,{type:"combat_action",action});
+    const prior=await combat();
+    const actor=prior.combatants.find(c=>c.id===f)!;
+    expect(prior.initiative[prior.turnIndex]?.id).toBe(f);
+    expect(prior.pendingAoo).toBeUndefined();
+    expect(hasBlockingPendingRolls(prior)).toBe(false);
+    expect(remainingMoveFeet(actor)).toBeGreaterThanOrEqual(5);
+    expect(prior.combatants.filter(c=>c.id!==f).some(c=>c.position.x===x&&c.position.y===5)).toBe(false);
+    const action=getLegalActions(prior,f).find(a=>a.type==="move"&&a.destination?.x===x&&a.destination.y===5)!;
+    expect(action).toBeTruthy();
+    await cmd(q.id,{type:"combat_action",action});
+    const after=await combat();
+    expect(after.pendingAoo).toBeUndefined();
+    expect(hasBlockingPendingRolls(after)).toBe(false);
+    expect(after.initiative[after.turnIndex]?.id).toBe(f);
+    const moved=after.combatants.find(c=>c.id===f)!;
+    expect(moved.position).toEqual({x,y:5});
+    expect(remainingMoveFeet(moved)).toBeLessThanOrEqual(remainingMoveFeet(actor));
+    expect(hasAntimagicSuppressionAt(after,moved)).toBe(x===4);
   };
   await move(4);
   expect((await unit(f)).conditions).not.toContain("fatigued");
