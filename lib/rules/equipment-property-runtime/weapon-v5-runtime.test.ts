@@ -16,7 +16,7 @@ import {BANE_CREATURE_SUBTYPES_V1} from "./bane-creature-facts-v1";
 
 const base:CharacterBuild={id:"v5-test-user",name:"Arqueiro sintético",raceId:"human",classId:"fighter",level:13,
   alignment:"NB",baseScores:{str:16,dex:18,con:14,int:10,wis:12,cha:8},levelScores:{dex:3},skillRanks:{},
-  feats:["rapid-shot","point-blank-shot","precise-shot"],weaponId:"longsword",armorId:"chain-shirt",gear:{},xp:78000,goldCp:20_000_000};
+  feats:["rapid-shot","point-blank-shot","precise-shot"],weaponId:"longsword",armorId:"chain-shirt",shieldId:null,spells:[],gear:{},xp:78000,goldCp:20_000_000};
 const orcs={type:"humanoid",subtype:"orc"} as const;
 const giants={type:"giant"} as const;
 const weaponBuy={action:"compose-buy" as const,baseId:"longsword",masterwork:true,enhancement:1,specialAbilityIds:[BANE_PROPERTY_ID]};
