@@ -459,3 +459,24 @@ test("Preparar Grupo: DMM Persistente real de Ramza, custo exato, reload, descan
   const twice=applyCompletedJourneyRest(rest,{mode:"bed-rest-24h",includeSpellPreparation:true,ledgerKey:"dmm-rest-qa"},T1).save;
   expect(twice).toEqual(rest);
 });
+
+test("Story preparação fora de combate não gasta slot nem apaga sacrifício se expiração requer cronologia",()=>{
+ const {gunther,ramza}=makeParty();
+ const save={...createInitialCampaignSave([gunther,ramza],T0),phase:"chapter_intro" as const,partyVitals:{
+   [gunther.id]:{currentHp:2,maxHpSnapshot:computeUnbuffedBaseMaxHp(gunther),conditions:[],updatedAt:T0,activeEffects:[]},
+   [ramza.id]:{currentHp:computeUnbuffedBaseMaxHp(ramza),maxHpSnapshot:computeUnbuffedBaseMaxHp(ramza),conditions:[],updatedAt:T0,activeEffects:[]},
+ } as Record<string,import("@/lib/rules/types").HeroVitals>};
+ const guntherVitals=save.partyVitals[gunther.id]!;
+ guntherVitals.currentHp=2;
+ guntherVitals.activeEffects=[{id:"luminous-last-round",sourceActorId:ramza.id,effectSpecId:"spell:luminous-armor-greater",appliedRound:1,conditions:[],durationKind:"hours",remainingSeconds:6,sacrificeOnEnd:{ability:"str",dice:"1d3"}}];
+ const option=listHeroOutOfCombatOptions(save,ramza.id)?.cureConversions.find(c=>c.cureSpellId==="cure-light-wounds");
+ if(!option)throw Error("fixture cure");
+ const before=structuredClone(save);
+ expect(()=>executeOutOfCombatAction(save,{kind:"convert-cleric-cure",actorId:ramza.id,spellId:option.cureSpellId,preparedEntryId:option.sacrificedEntryId,targetId:gunther.id},T1)).toThrow(/recursos preservados/);
+ expect(save).toEqual(before);
+ const aged=advanceJourneyGameTime(save,6,T1,{ledgerKey:"age:luminous"});
+ const healed=executeOutOfCombatAction(aged,{kind:"convert-cleric-cure",actorId:ramza.id,spellId:option.cureSpellId,preparedEntryId:option.sacrificedEntryId,targetId:gunther.id},T1).save;
+ expect(healed.partyVitals?.[gunther.id]?.currentHp).toBeGreaterThan(2);
+ expect(healed.partyVitals?.[ramza.id]?.spentPreparedEntryIds).toContain(option.sacrificedEntryId);
+ expect(healed.partyVitals?.[ramza.id]?.abilityDamage?.str).toBe(aged.partyVitals?.[ramza.id]?.abilityDamage?.str);
+});

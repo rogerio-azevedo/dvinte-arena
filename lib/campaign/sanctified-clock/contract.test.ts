@@ -98,3 +98,26 @@ test("Story clock preserves whole-hour nonlethal recovery even splitting at spel
  expect(result.partyVitals?.caster?.nonlethalDamage).toBe(7);
  expect(result.partyVitals?.caster?.currentHp).toBe(19);
 });
+
+test("interrupted rest resolves exact sacrifice once, no rest healing/recharge; complete rest refuses unverified chronology",async()=>{
+ const {createInitialCampaignSave,parseCampaignSave}=await import("../storage");
+ const {applyInterruptedRestElapsedTime,applyCompletedJourneyRest,previewJourneyRest}=await import("../rest");
+ const f=fixture();const party=f.members.map(m=>({...generateCharacter({classId:m.build.classId,level:13,seed:m.build.id==="caster"?1302:1301}),id:m.build.id}));
+ const save={...createInitialCampaignSave(party,timestamp),partyVitals:Object.fromEntries(f.members.map(m=>[m.build.id,m.vitals]))};
+ const plan={mode:"night-8h" as const,ledgerKey:"rest:night",includeSpellPreparation:false};
+ const before=structuredClone(save);
+ expect(previewJourneyRest(save,plan).warnings.join(" ")).toMatch(/sacrifício de FOR/i);
+ expect(()=>applyCompletedJourneyRest(save,plan,timestamp)).toThrow(/recursos preservados/);
+ expect(save).toEqual(before);
+ const after=applyInterruptedRestElapsedTime(save,1,"rest:interrupt",timestamp);
+ expect(after.journeyClock?.elapsedSeconds).toBe(60);
+ expect(after.partyVitals?.caster?.currentHp).toBe(19);
+ expect(after.partyVitals?.caster?.spentPreparedEntryIds).toEqual(["exact-spent"]);
+ expect(after.partyVitals?.caster?.abilityDamage?.str).toBeGreaterThan(1);
+ expect(after.partyVitals?.target?.activeEffects).toEqual([]);
+ const restored=parseCampaignSave(JSON.stringify(after)).save;
+ expect(applyInterruptedRestElapsedTime(restored,1,"rest:interrupt",timestamp)).toBe(restored);
+ const full=applyCompletedJourneyRest(restored,plan,timestamp).save;
+ // This is a *subsequent* verified full night; normal pre-existing damage recovery remains.
+ expect(full.partyVitals?.caster?.abilityDamage?.str??0).toBe((restored.partyVitals?.caster?.abilityDamage?.str??0)-1);
+});

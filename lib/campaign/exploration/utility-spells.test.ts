@@ -1055,3 +1055,24 @@ describe("Runtime real de exploração · utilitárias R1 (Detectar Magia, Ler M
     ).toBe(true);
   });
 });
+
+test("Detectar Magia advances old Luminous Armor expiry cross-hero exactly once, with selected slot",()=>{
+ const cleric=makeSyntheticCleric13();
+ const druid=makeSyntheticDruid8();
+ const save=makeStorySave({party:[cleric,druid],chapterId:"ch04-cripta-sem-descanso",stageId:"crypt-riddle"});
+ const v=save.partyVitals![druid.id]!;
+ v.activeEffects=[{id:"luminous-expire",sourceActorId:cleric.id,effectSpecId:"spell:luminous-armor-greater",appliedRound:1,conditions:[],durationKind:"hours",durationSeconds:46800,remainingSeconds:6,armorBonus:8,meleeAttackerPenalty:-4,sacrificeOnEnd:{ability:"str",dice:"1d3"}}];
+ const oldCasterHp=save.partyVitals![cleric.id]!.currentHp;
+ const oldTargetHp=v.currentHp;
+ const r=startExplorationDetectMagic(save,{heroId:cleric.id,coneFacingDeg:0,nowMs:NOW_MS},NOW);
+ expect(r.result.slotCostDelta).toBe(1);
+ expect(r.save.journeyClock?.elapsedSeconds).toBe(6);
+ expect(r.save.partyVitals?.[cleric.id]?.spentPreparedEntryIds).toHaveLength(1);
+ const damage=r.save.partyVitals?.[cleric.id]?.abilityDamage?.str??0;
+ expect(damage).toBeGreaterThanOrEqual(1);expect(damage).toBeLessThanOrEqual(3);
+ expect(r.save.partyVitals?.[cleric.id]?.currentHp).toBe(oldCasterHp);
+ expect(r.save.partyVitals?.[druid.id]?.currentHp).toBe(oldTargetHp);
+ expect(r.save.partyVitals?.[druid.id]?.activeEffects).toEqual([]);
+ expect(r.save.journeyResources?.ledger.filter(e=>e.key.startsWith("sanctified:"))).toHaveLength(1);
+ expect(v.activeEffects).toHaveLength(1); // immutable source
+});

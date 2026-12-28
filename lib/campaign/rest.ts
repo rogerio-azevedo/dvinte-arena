@@ -27,6 +27,7 @@ import {
   type JourneyResourcesState,
 } from "./journey-resources";
 import type { CampaignSaveV1 } from "./types";
+import {settleStoryJourneySacrifice,requireNoUnsettledSanctifiedExpiry} from "./sanctified-clock/story-host";
 
 export type JourneyRestMode = "night-8h" | "bed-rest-24h";
 
@@ -449,6 +450,8 @@ export function previewJourneyRest(
   const windowClockBefore = plan.restStartClock ?? clockBefore;
 
   const warnings: string[] = [];
+  try {requireNoUnsettledSanctifiedExpiry(save,totalMinutes*SECONDS_PER_MINUTE);}
+  catch {warnings.push("Armadura Luminosa Maior termina durante este descanso. O sacrifício de FOR precisa de revisão do Mestre antes de concluir.");}
   const heroes: HeroRestPreview[] = save.party.map((hero) => {
     const baseMax = computeUnbuffedBaseMaxHp(hero);
     const vitals = save.partyVitals?.[hero.id] ?? initialHeroVitals(hero, save.updatedAt);
@@ -586,6 +589,7 @@ export function applyInterruptedRestElapsedTime(
   if (deltaSec <= 0) return save;
 
   const nextClock = advanceJourneyClock(save.journeyClock, deltaSec);
+  const sacrifice = settleStoryJourneySacrifice(save,deltaSec,ts,ledgerKey);
   const nextVitals: Record<string, HeroVitals> = save.partyVitals
     ? structuredClone(save.partyVitals)
     : {};
@@ -595,7 +599,7 @@ export function applyInterruptedRestElapsedTime(
     if (!existing) continue;
     // Interrupção antes das 8h: `isLongRest: false` -> não limpa fadiga de 8h, não cura PV naturais,
     // mas decrementa buffs finitos e cura dano não letal proporcional às horas inteiras transcorridas.
-    const ticked = advanceHeroVitalsGameTime(existing, deltaSec, ts, {
+    const ticked = sacrifice?.vitals[hero.id] ?? advanceHeroVitalsGameTime(existing, deltaSec, ts, {
       isLongRest: false,
       clearTemporaryConditions: false,
       heroLevel: hero.level,
@@ -610,9 +614,11 @@ export function applyInterruptedRestElapsedTime(
     nextVitals[hero.id] = ticked;
   }
 
+  const withSacrifice=(sacrifice?.events??[]).reduce(
+    (state,event)=>appendLedgerEntry(state,{...event,kind:"out-of-combat"}),baseResources);
   const nextResources = appendLedgerEntry(
     {
-      ...baseResources,
+      ...withSacrifice,
       prepByHero: clearAuthoritativePrepWindows(baseResources.prepByHero),
     },
     {
@@ -672,6 +678,9 @@ export function applyCompletedJourneyRest(
 
   const { totalMinutes, sleepMinutesPerHero, prepMinutes } = computeRestDurationMinutes(plan);
   const deltaSeconds = totalMinutes * SECONDS_PER_MINUTE;
+  // A long rest must not heal freshly incurred sacrifice before a lawful
+  // recovery interval. Until sleep/watch/prep timing is settled, fail closed.
+  requireNoUnsettledSanctifiedExpiry(save,deltaSeconds);
   const clockBefore = save.journeyClock ?? createInitialJourneyClock();
   const windowClockBefore = plan.restStartClock ?? clockBefore;
   const clockAfter = advanceJourneyClock(clockBefore, deltaSeconds, {

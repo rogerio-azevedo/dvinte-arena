@@ -45,6 +45,7 @@ import {
 } from "../journey-resources";
 import { canPreparePartyOutOfCombat } from "../out-of-combat";
 import type { CampaignSaveV1 } from "../types";
+import {settleStoryJourneySacrifice} from "../sanctified-clock/story-host";
 import { deriveCampaignSeed, getCurrentExplorationLocation, hashExplorationSeed } from "./resolve";
 import { EXPLORATION_VERSION, type CampaignExplorationState } from "./types";
 import {
@@ -654,8 +655,14 @@ function commitAtomicUtilityTransition(params: {
     ? structuredClone(save.partyVitals)
     : {};
 
+  const runKey = `r1-util:${params.commandKey}:${baseResources.actionSeq + 1}`;
+  const tickMemberIds=save.party.filter(m=>(nextVitalsMap[m.id]?.activeEffects?.length??0)>0).map(m=>m.id);
+  const sacrifice=elapsedDeltaSeconds>0
+    ? settleStoryJourneySacrifice(save,elapsedDeltaSeconds,timestamp,runKey,tickMemberIds)
+    : null;
+  if(sacrifice)Object.assign(nextVitalsMap,sacrifice.vitals);
   // Avança efeitos ativos existentes de todo o grupo no relógio narrativo real
-  if (elapsedDeltaSeconds > 0) {
+  if (elapsedDeltaSeconds > 0 && !sacrifice) {
     for (const member of save.party) {
       const prev = nextVitalsMap[member.id];
       if (prev && prev.activeEffects && prev.activeEffects.length > 0) {
@@ -702,10 +709,11 @@ function commitAtomicUtilityTransition(params: {
   }
 
   const cutoff = Math.max(0, nextClock.elapsedSeconds - RECENT_CASTING_WINDOW_SECONDS * 2);
-  const runKey = `r1-util:${params.commandKey}:${baseResources.actionSeq + 1}`;
+  const withSacrifice=(sacrifice?.events??[]).reduce(
+    (state,event)=>appendLedgerEntry(state,{...event,kind:"out-of-combat"}),baseResources);
   const nextResources = appendLedgerEntry(
     {
-      ...baseResources,
+      ...withSacrifice,
       prepByHero: nextPrepByHero,
       recentCasts: nextRecentCasts.filter((c) => c.castAtSeconds >= cutoff),
     },

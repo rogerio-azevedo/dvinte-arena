@@ -63,6 +63,8 @@ export function settleSanctifiedClock(scope:ClockScope,members:readonly ClockMem
  readonly currentRevision:number;readonly settledCommandIds:readonly string[];
  readonly receipts:readonly SacrificeReceipt[]; readonly timestamp:string;
  readonly effectiveMaxHpSnapshot:boolean;
+ /** Preserve former caller semantics when only members with old effects tick. */
+ readonly tickMemberIds?:readonly string[];
 }):ClockSettlement|"already-settled"|null{
  if(input.settledCommandIds.includes(scope.commandId))return "already-settled";
  if(input.currentRevision!==scope.revision||!input.timestamp)return null;
@@ -80,6 +82,7 @@ export function settleSanctifiedClock(scope:ClockScope,members:readonly ClockMem
  for(const at of boundaries){
    const delta=at-previous;
    for(const m of members){
+     if(input.tickMemberIds&&!input.tickMemberIds.includes(m.build.id))continue;
      vitals[m.build.id]=advanceHeroVitalsGameTime(vitals[m.build.id],delta,input.timestamp,{effectiveMaxHpSnapshot:input.effectiveMaxHpSnapshot});
    }
    for(const due of planned.due.filter(d=>d.dueAfterSeconds===at)){

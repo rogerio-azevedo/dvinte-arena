@@ -68,6 +68,7 @@ import {
 } from "./journey-resources";
 import { hasBlockingPostCombatSecondaryEncounter } from "./post-combat-mimic";
 import type { CampaignSaveV1 } from "./types";
+import {requireNoUnsettledSanctifiedExpiry} from "./sanctified-clock/story-host";
 
 /**
  * Magias seguras e não hostis homologadas para preparação e recuperação fora de combate
@@ -1111,14 +1112,17 @@ export function executeOutOfCombatAction(
     }
   }
 
-  const combatAction = toCombatAction(input, actor);
-  const afterState = applyAction(state, combatAction);
-  const ts = timestamp ?? new Date().toISOString();
-
   const elapsedDeltaSeconds =
     input.kind === "cast"
       ? spellDurationSecondsForCast(input.spellId)
       : EFFECT_ROUND_SECONDS;
+  // Old effects age while fresh effects begin only after the cast. Until the
+  // canonical post-action board and cross-hero settlement share this chronology,
+  // reject an expiring sacrifice before the synthetic action and slot debit.
+  requireNoUnsettledSanctifiedExpiry(save,elapsedDeltaSeconds);
+  const combatAction = toCombatAction(input, actor);
+  const afterState = applyAction(state, combatAction);
+  const ts = timestamp ?? new Date().toISOString();
 
   const baseClock = save.journeyClock ?? createInitialJourneyClock();
   const nextClock = advanceJourneyClock(baseClock, elapsedDeltaSeconds);

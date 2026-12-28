@@ -18,7 +18,7 @@ function sacrificeSeed(save:CampaignSaveV1,receiptId:string){
  * The caller persists vitals, clock and ledger as one save under existing CAS.
  * Errors deny the entire advance before any mutation (manual adjudication).
  */
-export function settleStoryJourneySacrifice(save:CampaignSaveV1,delta:number,timestamp:string,commandId:string){
+export function settleStoryJourneySacrifice(save:CampaignSaveV1,delta:number,timestamp:string,commandId:string,tickMemberIds?:readonly string[]){
  const members:ClockMember[]=save.party.flatMap(build=>{
    const vitals=save.partyVitals?.[build.id];
    return vitals?[{build,vitals}]:[];
@@ -38,12 +38,13 @@ export function settleStoryJourneySacrifice(save:CampaignSaveV1,delta:number,tim
    receiptId:d.receiptId,face:rollDie(createRng(sacrificeSeed(save,d.receiptId)),3) as 1|2|3,authority:"resolved-host-roll"
  }));
  const result=settleSanctifiedClock(scope,members,{currentRevision:save.revision,
-   settledCommandIds:save.journeyResources?.settledKeys??[],receipts,timestamp,effectiveMaxHpSnapshot:false});
+   settledCommandIds:save.journeyResources?.settledKeys??[],receipts,timestamp,effectiveMaxHpSnapshot:false,tickMemberIds});
  if(!result||result==="already-settled")throw new Error("Sacrifício de magia precisa de revisão do Mestre antes de avançar o relógio.");
  const vitals={...result.vitals};
  // The normal Journey tick recovers one level per whole hour of nonlethal damage;
  // a split at spell expiration must not lose accumulated fractional hours.
  for(const m of members){
+   if(tickMemberIds&&!tickMemberIds.includes(m.build.id))continue;
    vitals[m.build.id]=recoverVitalsNonlethalHourly(vitals[m.build.id],m.build.level,Math.floor(delta/3600),timestamp);
  }
  return {vitals,events:result.events.map(e=>{
@@ -52,4 +53,15 @@ export function settleStoryJourneySacrifice(save:CampaignSaveV1,delta:number,tim
    return {key:"sanctified:"+e.receiptId,atSeconds:(save.journeyClock?.elapsedSeconds??0)+due.dueAfterSeconds,
      summaryPt:`Sacrifício de Armadura Luminosa Maior: ${caster.build.name} sofre ${e.applied} de dano de FOR (1d3 = ${e.rolled}; FOR efetiva ${e.remainingStrength}).`};
  })};
+}
+
+/** Stop incomplete chronology hosts before any mutation or resource/clock debit.
+ * Legacy/unknown source likewise requires GM review, not silent expiry. */
+export function requireNoUnsettledSanctifiedExpiry(save:CampaignSaveV1,delta:number){
+ if(delta<=0)return;
+ const members:ClockMember[]=save.party.flatMap(build=>{
+   const vitals=save.partyVitals?.[build.id];return vitals?[{build,vitals}]:[];
+ });
+ const plan=planSanctifiedClock({scopeId:save.campaignId,revision:save.revision,elapsedSeconds:delta,commandId:"preflight-only"},members);
+ if(!plan.ok||plan.due.length)throw new Error("Armadura Luminosa Maior termina durante esta ação. A resolução do sacrifício de FOR neste fluxo requer revisão do Mestre; tempo e recursos preservados.");
 }
