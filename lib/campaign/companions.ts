@@ -25,6 +25,7 @@ import type {
   Condition,
 } from "@/lib/rules/types";
 import type { CampaignSaveV1 } from "./types";
+import {parseStoryCompanionPoisonWard,type StoryCompanionRecord} from "./companion-poison-ward";
 
 export const STORY_COMPANION_PREFIX = "story_comp_" as const;
 const SANDBOX_COMPANION_PREFIX = "sbx_comp_" as const;
@@ -163,9 +164,9 @@ export function storyMechanicalLegacyAudit(
   };
 }
 
-export function sanitizeStoryCompanionProjection(record: AnimalCompanionRecord): AnimalCompanionRecord {
-  const { notes: _notes, campaignId: _campaignId, allowedGearNotes: _gear, legacyAudit, ...safe } = record;
-  void _notes; void _campaignId; void _gear;
+export function sanitizeStoryCompanionProjection(record: StoryCompanionRecord): AnimalCompanionRecord {
+  const { notes: _notes, campaignId: _campaignId, allowedGearNotes: _gear, storyPoisonWard: _ward, legacyAudit, ...safe } = record;
+  void _notes; void _campaignId; void _gear; void _ward;
   const audit = storyMechanicalLegacyAudit(legacyAudit);
   return { ...structuredClone(safe), ...(audit ? { legacyAudit: audit } : {}) };
 }
@@ -337,7 +338,7 @@ export function parseStoryCompanions(
   raw: unknown,
   allowedHeroes: readonly CharacterBuild[],
   options?: { strict?: boolean; requireOwnerUserMatch?: boolean },
-): AnimalCompanionRecord[] | null | undefined {
+): StoryCompanionRecord[] | null | undefined {
   const strict = Boolean(options?.strict);
   if (raw === undefined || raw === null) return undefined;
   if (!Array.isArray(raw)) return strict ? null : undefined;
@@ -346,14 +347,14 @@ export function parseStoryCompanions(
   const seenIds = new Set<string>();
   /** Espelha o índice parcial SQL `WHERE status IN ('active', 'bonding')`: múltiplos mortos/dispensados são preservados no histórico. */
   const seenActiveOrBondingOwnerKind = new Set<string>();
-  const output: AnimalCompanionRecord[] = [];
+  const output: StoryCompanionRecord[] = [];
 
   for (const item of raw) {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
       if (strict) return null;
       continue;
     }
-    const rec = item as Partial<AnimalCompanionRecord>;
+    const rec = item as Partial<StoryCompanionRecord>;
     if (
       typeof rec.id !== "string" ||
       !VALID_TOKEN_RE.test(rec.id) ||
@@ -489,6 +490,7 @@ export function parseStoryCompanions(
     if (isLiveOrBonding) {
       seenActiveOrBondingOwnerKind.add(pairKey);
     }
+    const storyPoisonWard=parseStoryCompanionPoisonWard({...rec,status,vitals} as StoryCompanionRecord,allowedHeroes);
     output.push({
       id: rec.id,
       ownerContext: "character",
@@ -507,6 +509,7 @@ export function parseStoryCompanions(
       ...(parsedEquipment ? { equipment: parsedEquipment } : {}),
       ...(storyMechanicalLegacyAudit(rec.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(rec.legacyAudit) } : {}),
       vitals,
+      ...(storyPoisonWard?{storyPoisonWard}:{}),
       revision:
         typeof rec.revision === "number" && Number.isFinite(rec.revision) && rec.revision >= 1
           ? Math.floor(rec.revision)

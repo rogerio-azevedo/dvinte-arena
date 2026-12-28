@@ -20,6 +20,7 @@ import {
   recordFreshStoryCompanionDeaths,
 } from "./companion-return/evaluator";
 import { parseDynamicCampState } from "./dynamic-camp";
+import { sanitizeStoryCompanionWardTree } from "./companion-poison-ward";
 import { buildCampaignChapterCombat, isSavedAdaptivePlan } from "./encounter";
 import { parseExplorationState } from "./exploration/parse";
 import {
@@ -445,7 +446,7 @@ export function parseCampaignSave(
       : null;
 
   return {
-    save: {
+    save: sanitizeStoryCompanionWardTree({
       schemaVersion: CAMPAIGN_SAVE_VERSION,
       mode: "local-pilot",
       campaignId: "valdoria",
@@ -476,7 +477,7 @@ export function parseCampaignSave(
       ...(postCombat ? { postCombat } : {}),
       chapterAttempts,
       lastEncounterSummary,
-    },
+    }),
     source: warning ? "recovered" : "restored",
     warning,
   };

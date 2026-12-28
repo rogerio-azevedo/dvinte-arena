@@ -1,4 +1,4 @@
-import type { AnimalCompanionRecord } from "@/lib/rules/companions";
+import type { StoryCompanionRecord } from "./companion-poison-ward";
 import type { CharacterBuild, CombatState, CombatZone, HeroVitals, Position, TerrainLayout } from "@/lib/rules/types";
 import type { AmbientLightLevel, FogVisionMode, LightSource, SessionVisionState } from "@/lib/rules/vision";
 
@@ -261,7 +261,7 @@ export interface CampaignCheckpoint {
   /** PV e condições carregados antes do encontro para restaurar em caso de retry. */
   partyVitalsSnapshot?: Record<string, HeroVitals>;
   /** Snapshot dos companheiros antes do encontro para restaurar em caso de retry (sem ressuscitar mortos). */
-  companionsSnapshot?: AnimalCompanionRecord[];
+  companionsSnapshot?: StoryCompanionRecord[];
   /** Snapshot dos metadados de morte/retorno antes do encontro para retry consistente. */
   companionReturnStateSnapshot?: import("./companion-return").StoryCompanionReturnState;
   /** Relógio de jogo capturado antes do encontro para retry determinístico sem salto temporal. */
@@ -319,7 +319,7 @@ export interface CampaignSaveV1 {
   /** PV atual/total e condições carregadas entre cenas e encontros (inspirado em health/health_now). */
   partyVitals?: Record<string, HeroVitals>;
   /** Snapshots isolados de companheiros animais desta aventura (nunca alteram fichas globais). */
-  companions?: AnimalCompanionRecord[];
+  companions?: StoryCompanionRecord[];
   /** Metadados autoritativos de morte, validação legada (D4), penalidades (D5) e consentimentos Co-op. */
   companionReturnState?: import("./companion-return").StoryCompanionReturnState;
   /** Mapa de heróis já reconciliados com sua ficha global `character` (impede duplicação/ressuscitação). */

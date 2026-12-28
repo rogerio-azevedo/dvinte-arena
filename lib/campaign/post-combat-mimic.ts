@@ -71,7 +71,7 @@ export type PostCombatSecondaryEncounterStatus = "active" | "won" | "defeated";
 export interface PostCombatSecondaryRetrySnapshot {
   party: CharacterBuild[];
   partyVitals?: Record<string, HeroVitals>;
-  companions?: AnimalCompanionRecord[];
+  companions?: CampaignSaveV1["companions"];
   journeyClock?: JourneyClockState;
   journeyResources?: JourneyResourcesState;
   partyPositions: Record<string, { position: Position; facing: number }>;

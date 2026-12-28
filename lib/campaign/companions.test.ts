@@ -39,6 +39,7 @@ import {
   createStoryCompanionSnapshot,
   isPlayerControlledStoryCombatant,
   parseStoryCompanions,
+  sanitizeStoryCompanionProjection,
   reconcileStorySaveCompanions,
   restStoryCompanions,
   selectStoryCompanionsForParty,
@@ -46,6 +47,8 @@ import {
   syncStoryCompanionsFromCombat,
 } from "./companions";
 import { buildCampaignChapterCombat } from "./encounter";
+import { buildClockFromElapsed } from "./journey-resources";
+import {resolveStoryCompanionWardTiming,sanitizeStoryCompanionWardTree,type StoryCompanionPoisonWard} from "./companion-poison-ward";
 import {
   advanceJourneyEncounter,
   advanceJourneyScene,
@@ -1020,5 +1023,81 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
     ).toBeUndefined();
     expect(campaignHeroCopyId("char_s_valid")).toBe("valdoria-copy-char_s_valid");
     expect(hasCondition(buildCampaignChapterCombat({ chapter: ch1, party: [summit], attempt: 1 }).combat.combatants[0]!, "dead")).toBe(false);
+  });
+});
+
+describe("Story companion poison ward Phase A — dormant serialized receipt",()=>{
+  const setup=()=>{
+    const source=makeSyntheticSummit("phase-a-global","phase-a-owner");
+    const hero=cloneHeroForCoop(source,"phase-a-owner","phase-a-hero");
+    const global=makeSyntheticFleshrakerRecord("phase-a-dino",source.id,"phase-a-owner");
+    const record=createStoryCompanionSnapshot({sourceCompanion:global,ownerHero:hero,ownerUserId:hero.ownerId!,timestamp:NOW})!;
+    const ward:StoryCompanionPoisonWard={version:1,spellId:"neutralize-poison",effectId:"phase-a-ward",sourceHeroId:hero.id,targetCompanionId:record.id,
+      ownerHeroId:hero.id,casterLevel:8,anchorElapsedSeconds:6,expiresElapsedSeconds:4806};
+    const wounded={...record,vitals:{...record.vitals,currentHp:17,abilityDamage:{dex:2}},storyPoisonWard:ward};
+    const save={...initialSave(hero,{version:1,difficulty:"adventurer",startingLevel:4},NOW,{allowAnyLevel:true,companions:[record]}),companions:[wounded],
+      journeyClock:buildClockFromElapsed(12),phase:"chapter_intro" as const};
+    const members=[{userId:hero.ownerId!,classId:hero.classId,hero}];
+    return {source,hero,global,record,wounded,ward,save,members};
+  };
+
+  test("strict/solo parse only exact receipt, isolated target/source, valid elapsed; never materializes effect",()=>{
+    const {source,hero,global,record,wounded,ward,save,members}=setup();
+    expect(parseStoryCompanions([wounded],[hero],{strict:true,requireOwnerUserMatch:true})?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(resolveStoryCompanionWardTiming(wounded,[hero],save.journeyClock)).toEqual({ward,remainingSeconds:4794,remainingRounds:799});
+    expect(resolveStoryCompanionWardTiming(wounded,[hero],buildClockFromElapsed(5))).toBeUndefined();
+    expect(resolveStoryCompanionWardTiming(wounded,[hero],buildClockFromElapsed(4806))).toBeUndefined();
+    expect(resolveStoryCompanionWardTiming(wounded,[hero],undefined)).toBeUndefined();
+    for(const forged of [
+      {...ward,expiresElapsedSeconds:4807},{...ward,anchorElapsedSeconds:-1},{...ward,casterLevel:0},
+      {...ward,sourceHeroId:"not-in-roster"},{...ward,targetCompanionId:"different-dino"},{...ward,ownerHeroId:"other-hero"},
+      {...ward,spellId:"bears-endurance"},{...ward,conditions:["immune"]},{...ward,visibility:"gm-only"},
+    ]){
+      const parsed=parseStoryCompanions([{...wounded,storyPoisonWard:forged}],[hero],{strict:true});
+      expect(parsed?.[0]?.storyPoisonWard).toBeUndefined();expect(parsed?.[0]?.vitals.currentHp).toBe(17);
+    }
+    expect(parseStoryCompanions([{...wounded,status:"dead",vitals:{...wounded.vitals,currentHp:-10}}],[hero])?.[0]?.storyPoisonWard).toBeUndefined();
+    expect(parseStoryCompanions([{...wounded,id:global.id,storyPoisonWard:{...ward,targetCompanionId:global.id}}],[hero])?.[0]?.storyPoisonWard).toBeUndefined();
+    const sourceWithDormant={...global,storyPoisonWard:ward};
+    const imported=createStoryCompanionSnapshot({sourceCompanion:sourceWithDormant,ownerHero:hero,ownerUserId:hero.ownerId!,timestamp:NOW});
+    expect(imported).toEqual(record);expect(source.id).not.toBe(hero.id);expect(sourceWithDormant.storyPoisonWard).toEqual(ward);
+    const reloaded=parseCampaignSave(JSON.stringify(save)).save;
+    expect(reloaded.companions?.[0]?.storyPoisonWard).toEqual(ward);
+    const online=restore(JSON.parse(JSON.stringify(snapshot(save))),save.revision,members);
+    expect(online.companions?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(sanitizeStoryCompanionProjection(wounded)).not.toHaveProperty("storyPoisonWard");
+    expect(JSON.stringify(projectCoopStateForPlayer(online,hero.ownerId!))).not.toContain("phase-a-ward");
+    expect(online.companions?.[0]?.vitals).toEqual(wounded.vitals);
+    const combat=startChapterCombat(online,FIRST_CHAPTER_ID,NOW);
+    const unit=combat.activeCombat!.combatants.find(c=>c.companionMeta?.companionId===wounded.id)!;
+    expect(unit.hp).toBe(17);expect(unit.abilityDamage?.dex).toBe(2);
+    expect(unit.activeEffects?.some(e=>e.effectSpecId==="spell:neutralize-poison")??false).toBe(false);
+    expect(combat.checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(parseCampaignSave(JSON.stringify(combat)).save.checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(restore(JSON.parse(JSON.stringify(snapshot(combat))),combat.revision,members).checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
+  });
+
+  test("tree hydrates each chapter, journey, camping and mimic retry receipt against its own anchor, not current clock",()=>{
+    const {hero,wounded,ward,save}=setup();
+    const combat=startChapterCombat(save,FIRST_CHAPTER_ID,NOW);
+    const clock=buildClockFromElapsed(12),past=buildClockFromElapsed(4806);
+    // Real chapter checkpoint plus structural fixtures for independent night/mimic
+    // retry snapshot serialization. These are NOT actual combat sessions.
+    const tree={...combat,journeyClock:past,dynamicCamp:{nightCheckpoint:{partySnapshot:[hero],companionsSnapshot:[wounded],journeyClockSnapshot:clock}},
+      postCombat:{secondaryEncounter:{retrySnapshot:{party:[hero],companions:[wounded],journeyClock:clock}}}} as unknown as CampaignSaveV1;
+    const frozen=structuredClone(tree),sanitized=sanitizeStoryCompanionWardTree(tree);
+    expect(tree).toEqual(frozen);
+    expect(sanitized.companions?.[0]?.storyPoisonWard).toBeUndefined();
+    expect(sanitized.checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(sanitized.dynamicCamp?.nightCheckpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(sanitized.postCombat?.secondaryEncounter?.retrySnapshot?.companions?.[0]?.storyPoisonWard).toEqual(ward);
+    const forged=structuredClone(tree);
+    forged.dynamicCamp!.nightCheckpoint!.journeyClockSnapshot=past;
+    forged.postCombat!.secondaryEncounter!.retrySnapshot!.journeyClock=buildClockFromElapsed(1);
+    const rejected=sanitizeStoryCompanionWardTree(forged);
+    expect(rejected.dynamicCamp?.nightCheckpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toBeUndefined();
+    expect(rejected.postCombat?.secondaryEncounter?.retrySnapshot?.companions?.[0]?.storyPoisonWard).toBeUndefined();
+    expect(rejected.checkpoint?.companionsSnapshot?.[0]?.storyPoisonWard).toEqual(ward);
+    expect(sanitizeStoryCompanionWardTree(sanitized)).toEqual(sanitized);
   });
 });
