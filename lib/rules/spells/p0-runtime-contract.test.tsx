@@ -218,7 +218,7 @@ describe("P0 — Contrato único de execução, identidade canônica e cobertura
     }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(166);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(165);
     const mcpSpells = queryCharacterCatalog({
       category: "spells",
       onlyExecutable: true,

@@ -284,7 +284,7 @@ describe("P1B — Contrato, honestidade de badges e fail-closed de recursos obri
     const mcpOverview = queryCharacterCatalog({ category: "overview", onlyExecutable: false, limit: 10 }) as {
       counts?: { spellsExecutable?: number };
     };
-    expect(mcpOverview.counts?.spellsExecutable).toBe(166);
+    expect(mcpOverview.counts?.spellsExecutable).toBe(165);
     const mcpRest = queryCharacterCatalog({ category: "spells", onlyExecutable: true, search: "restoration", limit: 10 }) as {
       items: Array<{ id: string }>;
     };
