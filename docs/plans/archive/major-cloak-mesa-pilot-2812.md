@@ -1,5 +1,7 @@
 # Manto do Deslocamento Maior — piloto Mesa GM
 
+**Gate 28/12:** Fatia piloto encerrada no candidato integrado 94aba9af aprovado para publicação: Chrome individual 1280/390, PG integrado 1/1, 3819 full, TSC/lint/build. Flag OFF por padrão; sem nova migration, sem rollover diário. A continuidade do plano maior permanece em ../major-cloak-online-sandbox-2812.md; não é GO de cobertura plena.
+
 Checkpoint candidato após `03dca095` (Arena Coop Sandbox). **NO-GO para cobertura plena.** Sem deploy, migration, escrita em dados de jogadores ou habilitação automática.
 
 ## Contrato piloto

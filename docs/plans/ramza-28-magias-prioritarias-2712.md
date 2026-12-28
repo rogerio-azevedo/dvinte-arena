@@ -1,5 +1,7 @@
 # Ramza: 28 magias preparadas — auditoria e execução paralela prioritária
 
+**Gate 28/12:** Checkpoint integrado 94aba9af aprovado para publicação; Aumentar Pessoa D1/self Mesa homologado no escopo do piloto. Não significa os 28 IDs cobertos em todos os hosts. Continuam pendentes demais ingressos, QA integral e planos especializados. Nightstick +4 único sem stacking.
+
 Base publicada auditada 691adb4e. Inventário autorizado informado pelo Mestre: 47 ocorrências (40 normais + 7 domínio), 28 IDs únicos. Nenhuma ficha real consultada/alterada nesta frente. Não inferimos a quantidade individual das 40 ocorrências. Fixture QA com composição sintética CL13/C7, uma por ID (duas Vestimenta), sete domínios e quatro ocorrências Estender citadas.
 
 **Resultado por ID:** 18 têm rota genérica de combate (8 selos Automático, 8 Parcial, 2 Consulta com runtime); 3 utilizáveis em exploração Story R1; 2 rituais Anyspell; 1 piloto Mesa GM (Dictum); 4 sem ingresso de combate (Invocar Criaturas I, Ocultar-se de Mortos-vivos, Alinhar Arma, Aumentar Pessoa). Selos dos 28: 8 Automático, 8 Parcial, 12 Consulta. Não equivale a cobertura completa em todas superfícies. Contagem das 47 ocorrências executáveis depende distribuição individual autorizada e modo. Novo snapshot preserva preparo explícito; não atualizar luta ativa ou cruzar ficha global/GM. Sandbox copia fonte selecionada, Online relê fonte ao start e invalida pronto se houver drift.

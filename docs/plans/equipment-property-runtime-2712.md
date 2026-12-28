@@ -1,5 +1,7 @@
 # Equipment runtime – integração seletiva V2/V0
 
+**Gate 28/12:** Checkpoint integrado 94aba9af aprovado para publicação: Burst, Vorpal conservador, Speed, Sagrada/Profana/Axiomática/Anárquica nos portadores e alvos comprovados. 3819 testes full, PG foco, TSC/lint/build aprovados; Chrome individual Speed/Alinhamento 1280/390. Plano permanece aberto: Bane com designação estruturada, nível negativo persistente por instância incompatível, propriedades restantes e host/ranged não homologados. Nightstick +4 único; sem stacking.
+
 Base 6f40b6b5 (inclui 9121e578 de equipamentos em Metamorfose Cave/War Troll e magias). As frentes completas, inclusive auditoria das 75 propriedades e outros contratos, permanecem nas referências originais (dfa9f1c8, b0f714ed, 554bf37a, c856b5f1, c2d67dba). Este pacote não inclui Vorpal, fortificação, Manto, Alinhar Arma ou Aumentar Pessoa.
 
 ## V2-B

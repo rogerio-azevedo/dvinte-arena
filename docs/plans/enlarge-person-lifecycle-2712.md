@@ -1,5 +1,7 @@
 # Aumentar Pessoa (F3-B): ciclo físico estrito após settlement host
 
+**Gate 28/12:** Checkpoint integrado 94aba9af aprovado para publicação: piloto D1 Força/self Mesa com pedido proprietário/GM, PG integrado e Chrome individual em dois viewports. Plano permanece aberto: outros alvos/classes/hosts, terreno/verticalidade e conjuração defensiva. Consulta mantida fora do escopo comprovado.
+
 ## Inventário e origem
 
 F3-A copiado sem alteração do commit 98b67276104efa9c472f9e1a7425e1b6b6a8cb15

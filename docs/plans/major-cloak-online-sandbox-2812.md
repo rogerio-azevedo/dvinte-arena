@@ -1,5 +1,7 @@
 # Manto do Deslocamento Maior — Arena Coop Sandbox
 
+**Gate 28/12:** Checkpoint integrado 94aba9af aprovado para publicação: PG Arena Sandbox Coop 1/1 e Mesa 1/1, 3819 full, TS/lint/build. O piloto Mesa encerrado como fatia e registrado em archive/major-cloak-mesa-pilot-2812.md; flag OFF por padrão. Este plano permanece ativo: Chrome real do Sandbox Coop, ledger diário autoritativo da Mesa, Multiplayer persistente/PvP, Story e d100 P3. Nenhum selo geral promovido.
+
 Checkpoint: implementação candidata em branch isolada sobre `27d9726a`; não publicada. Anteriormente só Treino Tático/Arena Local isolada tinham o orçamento.
 
 ## Escopo entregue
