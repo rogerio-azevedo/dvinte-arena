@@ -267,6 +267,8 @@ export interface GmPendingCheckRequest {
   deadlineAtMs?: number | null;
   /** Origem opcional ("trap" para armadilhas de cena). */
   sourceKind?: "trap" | "gm-request";
+  /** Contexto de Procurar armadilhas confirmado pelo Mestre. Sem identidade de armadilha; servidor-only. */
+  trapSearch?: true;
 }
 
 export interface GmActiveHandout {
@@ -911,6 +913,7 @@ export type GmSessionCommand =
       mode: "save" | "skill";
       saveType?: SaveType;
       skillId?: string;
+      trapSearch?: true;
       dc: number;
       showDcToPlayers?: boolean;
       failDamage?: number;
