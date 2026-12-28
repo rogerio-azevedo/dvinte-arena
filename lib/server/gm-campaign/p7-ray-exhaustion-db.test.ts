@@ -186,10 +186,27 @@ describe.skipIf(!QA_DB)("P7 Raio — authoritative Mesa PostgreSQL",()=>{
   // commands and must remove this surviving fatigue claim/anchor.
   await fix("qa-ray-healer");
   const restActor=await unit("qa-ray-healer");
-  const restEntry=restActor.preparedEntries!.find(e=>e.spellId==="restoration-lesser"&&!e.spent)!;
-  const rest:CombatAction={type:"cast",actorId:restActor.id,targetId:f,spellId:"restoration-lesser",preparedEntryId:restEntry.entryId};
-  expect(getLegalActions(await combat(),restActor.id)).toContainEqual(rest);
-  await cmd(gm.id,{type:"combat_action",action:rest});
+  // The legacy ordinary-cast menu may elide an occurrence id for a single
+  // normal preparation. Prove uniqueness and consume exactly the offered
+  // action; the authoritative engine must still bind/debit that exact entry.
+  const restEntries=restActor.preparedEntries!.filter(e=>e.spellId==="restoration-lesser"&&e.executable&&!e.spent);
+  expect(restEntries).toHaveLength(1);
+  const restEntry=restEntries[0]!;
+  expect(restEntry.viaAnyspell).toBeFalsy();
+  expect(restEntry.domainRestricted).toBeFalsy();
+  expect(restEntry.preparedMetamagic).toBeFalsy();
+  const restActions=getLegalActions(await combat(),restActor.id).filter(a=>a.type==="cast"&&a.actorId===restActor.id&&a.spellId==="restoration-lesser"&&a.targetId===f&&!a.continueCast&&!a.defensive);
+  expect(restActions).toHaveLength(1);
+  const rest=restActions[0]!;
+  if(rest.preparedEntryId)expect(rest.preparedEntryId).toBe(restEntry.entryId);
+  assertExact(restActor,[]);
+  const restCommand=await envelope({type:"combat_action",action:rest});
+  const restReceipt=await send(gm.id,restCommand);
+  expect(await send(gm.id,restCommand)).toEqual(restReceipt);
+  const began=await unit(restActor.id);
+  assertExact(began,[restEntry.entryId]);
+  expect(began.pendingSpellCast).toMatchObject({spellId:"restoration-lesser",targetId:f,preparedEntryId:restEntry.entryId,roundsTotal:3,roundsCompleted:1});
+  expect((await unit(f)).conditions).toContain("fatigued");
   const advanceToHealer=async()=>{
     for(let i=0;i<30;i++){
       const s=await combat();
@@ -205,6 +222,9 @@ describe.skipIf(!QA_DB)("P7 Raio — authoritative Mesa PostgreSQL",()=>{
     await advanceToHealer();
     const cont=getLegalActions(await combat(),restActor.id).find(a=>a.type==="cast"&&a.continueCast)!;
     expect(cont).toBeTruthy();await cmd(gm.id,{type:"combat_action",action:cont});
+    const channel=await unit(restActor.id);
+    assertExact(channel,[restEntry.entryId]);
+    expect(channel.pendingSpellCast).toMatchObject({preparedEntryId:restEntry.entryId,roundsCompleted:round});
     expect((await unit(f)).conditions).toContain("fatigued");
   }
   await advanceToHealer();
