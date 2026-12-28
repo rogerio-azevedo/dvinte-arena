@@ -29,7 +29,8 @@ function observerFacts(unit: Combatant) {
 }
 function activeWardEffects(target: Combatant): ActiveEffect[] {
   return (target.activeEffects ?? []).filter(e => e.effectSpecId === HIDE_WARD_EFFECT &&
-    Boolean(e.hideWardPrivate) && (e.remainingSeconds === undefined || e.remainingSeconds > 0) && (e.remainingRounds === undefined || e.remainingRounds > 0));
+    Boolean(e.hideWardPrivate) && (e.remainingSeconds === undefined || (typeof e.remainingSeconds === "number" && Number.isFinite(e.remainingSeconds) && e.remainingSeconds > 0)) &&
+    (e.remainingRounds === undefined || (typeof e.remainingRounds === "number" && Number.isFinite(e.remainingRounds) && e.remainingRounds > 0)));
 }
 function elapsed(effect: ActiveEffect, ward: HideWard) {
   const remaining = effect.remainingSeconds ?? ((effect.remainingRounds ?? 0) * 6);

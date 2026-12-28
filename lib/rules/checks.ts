@@ -116,7 +116,7 @@ export function immunityReasonForSave(
     if (!ctx.poisonWardSuppressed && (target.activeEffects ?? []).some((effect) =>
       effect.effectSpecId === "spell:neutralize-poison" && effect.durationKind !== "permanent" && typeof effect.remainingRounds === "number" &&
       Number.isFinite(effect.remainingRounds) && effect.remainingRounds > 0 &&
-      (effect.remainingSeconds === undefined || (Number.isFinite(effect.remainingSeconds) && effect.remainingSeconds > 0)))) {
+      (effect.remainingSeconds === undefined || (typeof effect.remainingSeconds === "number" && Number.isFinite(effect.remainingSeconds) && effect.remainingSeconds > 0)))) {
       return "Neutralizar Veneno (imunidade temporária)";
     }
   }
