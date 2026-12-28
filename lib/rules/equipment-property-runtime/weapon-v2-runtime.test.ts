@@ -14,8 +14,9 @@ const base:CharacterBuild={id:"ramza-v2-synthetic",name:"Ramza sintético",raceI
   alignment:"NB",baseScores:{str:18,dex:10,con:14,int:10,wis:17,cha:14},levelScores:{wis:3},
   skillRanks:{concentration:16},feats:["toughness"],weaponId:"mace",armorId:"full-plate",shieldId:"heavy-steel",
   gear:{},spells:["polymorph"],xp:78000,goldCp:15000000};
-function fixtureBuild(){
-  const bought=applyEconomyCommand(base,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:propertyIds});
+function fixtureBuild(baseId="club",specialAbilityIds=propertyIds){
+  const buyer:CharacterBuild=baseId==="club"?base:{...base,classId:"fighter",spells:[]};
+  const bought=applyEconomyCommand(buyer,{action:"compose-buy",baseId,masterwork:true,enhancement:1,specialAbilityIds});
   if(!bought.ok||!bought.ledgerEntry?.instanceId)throw new Error(bought.ok?"missing fixture instance":bought.error);
   const equipped=equipItemByInstance(bought.build,{instanceId:bought.ledgerEntry.instanceId,slot:"weapon"});
   if(!equipped.ok)throw new Error(equipped.error);
@@ -128,5 +129,146 @@ describe("runtime V2 clava equipada de Ramza",()=>{
     const actor=r.combatants.find(c=>c.id===f.actor.id)!;
     expect(revertTransformationOnCombatant(r,actor).reverted).toBe(true);
     expect(validWeaponV2Certificate(actor,actor.attacks[0]!)).toBeTruthy();
+  });
+});
+
+
+describe("runtime V3 confirmação de propriedades em arma forjada",()=>{
+  it.each([
+    ["ability-weap-flaming-burst","flaming-burst"],
+    ["ability-weap-icy-burst","icy-burst"],
+    ["ability-weap-shocking-burst","shocking-burst"],
+  ])("%s: +1d6 normal, +2d10 confirmado com machado x3, inclusive contra imunidade a crítico",(id,tag)=>{
+    const {build}=fixtureBuild("greataxe",[id]);
+    const outcomes=new Set<string>();
+    for(let seed=1;seed<=160;seed++){
+      const f=fixture(seed,build,{critImmune:true,creatureType:"Humanoid",damageReduction:0});
+      const profile=f.actor.attacks[0]!;
+      expect(profile.critMultiplier).toBe(3);
+      expect(profile.equipmentWeaponV2?.version).toBe("equipped-melee-v3-confirmed-riders");
+      const r=attack(f.state,f.actor,f.enemy);
+      const hit=r.log.find(e=>e.type==="hit"&&e.actorId===f.actor.id);
+      if(!hit)continue;
+      const extra=packets(r).filter(e=>e.tag==="equipment-v2-"+tag);
+      expect(extra[0]?.dice?.map(d=>d.sides)).toEqual([6]);
+      if(hit.dice?.[0]?.value===20){
+        const confirmation=r.log.find(e=>e.tag==="crit-immune")!;
+        const confirmed=confirmation.dice?.[0]?.value!==1&&
+          ((confirmation.dice?.[0]?.value===20)||(confirmation.total??0)>=(confirmation.dc??100));
+        if(confirmed){
+          expect(extra[1]?.dice?.map(d=>d.sides)).toEqual([10,10]);
+          expect(r.log.find(e=>e.type==="damage"&&!e.tag)?.dice?.length).toBe(1);
+          outcomes.add("confirmed");
+        }else{
+          expect(extra).toHaveLength(1);
+          outcomes.add("failed");
+        }
+      }else{
+        expect(extra).toHaveLength(1);
+        outcomes.add("normal");
+      }
+      if(outcomes.size===3)break;
+    }
+    expect(outcomes.has("normal")).toBe(true);
+    expect(outcomes.has("confirmed")).toBe(true);
+  });
+  it("propriedade Vorpal não pode ser forjada em clava",()=>{
+    const r=applyEconomyCommand(base,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:["ability-weap-vorpal"]});
+    expect(r.ok).toBe(false);
+  });
+  it("Vorpal: 20 natural confirmado elimina alvo humanoide, sem exigir dano crítico",()=>{
+    const {build}=fixtureBuild("longsword",["ability-weap-vorpal"]);
+    let confirmed=0, otherCrit=0;
+    for(let seed=1;seed<=250;seed++){
+      const f=fixture(seed,build,{creatureType:"Humanoid",critImmune:false,damageReduction:0});
+      const r=attack(f.state,f.actor,f.enemy);
+      const hit=r.log.find(e=>e.type==="hit"&&e.actorId===f.actor.id);
+      const dead=r.combatants.find(c=>c.id===f.enemy.id)!.hp<=-10;
+      const natural=hit?.dice?.[0]?.value;
+      const critical=r.log.some(e=>e.type==="crit");
+      if(natural===20&&critical){expect(dead).toBe(true);confirmed++;}
+      else {expect(dead).toBe(false);if(critical)otherCrit++;}
+      if(confirmed&&otherCrit)break;
+    }
+    expect(confirmed).toBeGreaterThan(0);
+    expect(otherCrit).toBeGreaterThan(0);
+    let failed=false;
+    for(let seed=1;seed<=250;seed++){
+      const f=fixture(seed,build,{creatureType:"Humanoid",armorBonus:100,damageReduction:0});
+      const r=attack(f.state,f.actor,f.enemy);
+      if(r.log.find(e=>e.type==="hit")?.dice?.[0]?.value!==20||r.log.some(e=>e.type==="crit"))continue;
+      expect(r.combatants.find(c=>c.id===f.enemy.id)!.hp).toBeGreaterThan(0);
+      failed=true;break;
+    }
+    expect(failed).toBe(true);
+  });
+  it.each([true,"war-troll"] as const)("Burst preserva instância na forma %s e não duplica pacote legado",(form)=>{
+    const {build}=fixtureBuild("club",["ability-weap-flaming-burst","ability-weap-holy"]);
+    const f=fixture(7001,build,{},form);
+    const r=attack(f.state,f.actor,f.enemy);
+    expect(packets(r).filter(e=>e.tag==="equipment-v2-flaming-burst").filter(e=>e.dice?.[0]?.sides===6)).toHaveLength(1);
+    expect(packets(r).filter(e=>e.tag==="equipment-v2-holy")).toHaveLength(1);
+  });
+  it("Vorpal não elimina morto-vivo comum/constructo/limo e anatomia desconhecida fica em adjudicação",()=>{
+    const {build}=fixtureBuild("longsword",["ability-weap-vorpal"]);
+    for(const type of ["Undead","Construct","Ooze","Aberration"]){
+      let saw20=false;
+      for(let seed=1;seed<=250;seed++){
+        const f=fixture(seed,build,{creatureType:type,damageReduction:0});
+        const r=attack(f.state,f.actor,f.enemy);
+        if(r.log.find(e=>e.type==="hit")?.dice?.[0]?.value!==20)continue;
+        expect(r.combatants.find(c=>c.id===f.enemy.id)!.hp).toBeGreaterThan(0);
+        saw20=true;break;
+      }
+      expect(saw20).toBe(true);
+    }
+  });
+});
+
+
+describe("V3 conservação da confirmação e instância",()=>{
+  it("Vorpal confirmado conserva efeito contra fortificação sem multiplicador e alvo humanoide imune a crítico",()=>{
+    const {build}=fixtureBuild("longsword",["ability-weap-vorpal"]);
+    for(const overrides of [{fortificationPercent:100},{critImmune:true}]){
+      let proved=false;
+      for(let seed=1;seed<=250;seed++){
+        const f=fixture(seed,build,{creatureType:"Humanoid",damageReduction:0,...overrides});
+        const r=attack(f.state,f.actor,f.enemy);
+        if(r.log.find(e=>e.type==="hit")?.dice?.[0]?.value!==20)continue;
+        const check=r.log.find(e=>e.type==="crit-fail"&&e.dice?.[0]?.sides===20);
+        if(!check||check.dice?.[0]?.value===1)continue;
+        expect(r.log.some(e=>e.type==="crit")).toBe(false);
+        expect(r.log.find(e=>e.type==="damage"&&!e.tag)?.dice?.length).toBe(1);
+        expect(r.combatants.find(c=>c.id===f.enemy.id)!.hp).toBeLessThanOrEqual(-10);
+        proved=true;break;
+      }
+      expect(proved).toBe(true);
+    }
+  });
+  it("Campo Antimagia suprime extras e rider de morte sem remover arma da ficha",()=>{
+    const {build}=fixtureBuild("longsword",["ability-weap-flaming-burst","ability-weap-vorpal"]);
+    let proved=false;
+    for(let seed=1;seed<=250;seed++){
+      const f=fixture(seed,build,{creatureType:"Humanoid",damageReduction:0,activeEffects:[
+        {id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,conditions:[],antimagicFieldRadiusFeet:10},
+      ]});
+      const r=attack(f.state,f.actor,f.enemy);
+      if(r.log.find(e=>e.type==="hit")?.dice?.[0]?.value!==20)continue;
+      expect(packets(r)).toHaveLength(0);
+      expect(r.combatants.find(c=>c.id===f.enemy.id)!.hp).toBeGreaterThan(0);
+      expect(r.combatants.find(c=>c.id===f.actor.id)?.weaponItemId).toBe(f.actor.weaponItemId);
+      proved=true;break;
+    }
+    expect(proved).toBe(true);
+  });
+  it("certificado adulterado não produz Burst nem libera fallback de dano",()=>{
+    const {build}=fixtureBuild("club",["ability-weap-flaming-burst"]);
+    const f=fixture(7001,build);
+    const profile=f.actor.attacks[0]!;
+    profile.equipmentWeaponV2={...profile.equipmentWeaponV2!,instanceId:"inconsistente"};
+    expect(resolveWeaponV2Hit(f.actor,profile,f.enemy)).toBeNull();
+    const r=attack(f.state,f.actor,f.enemy);
+    expect(packets(r)).toHaveLength(0);
+    expect(r.log.filter(e=>e.type==="damage")).toHaveLength(1);
   });
 });

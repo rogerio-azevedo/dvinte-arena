@@ -14,7 +14,7 @@ import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition,makeCasterAnchoredConditionEffect} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
-import { resolveWeaponV2Hit } from "../equipment-property-runtime/weapon-v2-runtime";
+import { hasConfirmedWeaponRider, resolveWeaponV2Hit, vorpalOutcome } from "../equipment-property-runtime/weapon-v2-runtime";
 import { majorCloakCommandOptions,executeMajorCloakCommand,tickMajorCloakAtOwnerTurn,suspendMajorCloakIfIncompatible } from "../equipment-property-runtime/major-cloak-runtime";
 import {
   CLERIC_SPONTANEOUS_CURES,
@@ -4106,15 +4106,23 @@ function resolveAttack(
   }
 
   let multiplier = 1;
+  let weaponConfirmation: "confirmed"|"failed"|"not-confirmed" = "not-confirmed";
+  const suppressWeaponRiders = Boolean(attack.equipmentWeaponV2)&&(hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
+  const independentWeaponConfirmation = !suppressWeaponRiders&&hasConfirmedWeaponRider(attacker,attack,d20);
   if (threat) {
     const critImmunity = isImmuneToCriticalHits(target);
     if (critImmunity.immune) {
+      // A certified burst/Vorpal rider may depend on confirmation even when
+      // multiplied weapon damage is prohibited. Do not roll on legacy attacks.
+      const riderRoll=independentWeaponConfirmation?rollD20(rng):undefined;
+      if(riderRoll!==undefined)weaponConfirmation=riderRoll!==1&&(riderRoll===20||riderRoll+attackBonus>=ac)?"confirmed":"failed";
       log(state, {
         type: "crit-fail",
         actorId: attacker.id,
         targetId: target.id,
         tag: "crit-immune",
-        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}) — acerto normal.`,
+        ...(riderRoll!==undefined?{dice:[{sides:20,value:riderRoll}],bonus:attackBonus,total:riderRoll+attackBonus,dc:ac}:{}),
+        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}) — acerto normal.${riderRoll!==undefined?` Confirmação de propriedade: ${weaponConfirmation==="confirmed"?"sim":"não"}.`:""}`,
       });
     } else {
       const confirmRoll = rollD20(rng);
@@ -4122,6 +4130,7 @@ function resolveAttack(
       const confirmNatural: 1 | 20 | undefined =
         confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
       const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirm >= ac);
+      weaponConfirmation = confirmed?"confirmed":"failed";
       let negatedByFort = false;
       if (confirmed) {
         const fortPct = target.fortificationPercent ?? 0;
@@ -4338,7 +4347,8 @@ function resolveAttack(
     }
   }
 
-  const equipmentV2Hit = resolveWeaponV2Hit(attacker, attack, target);
+  const equipmentV2Hit = suppressWeaponRiders ? null : resolveWeaponV2Hit(attacker, attack, target, weaponConfirmation);
+  const vorpal = !suppressWeaponRiders&&!nonlethal ? vorpalOutcome(attacker,attack,target,d20,weaponConfirmation) : "none";
   const alignedTags = state.alignWeaponPilot ? alignedWeaponDrTags(attacker,attack,hasAntimagicSuppressionAt(state,attacker)) : [];
   const weaponAlignmentTags = [...new Set([...(equipmentV2Hit?.alignmentBypass ?? []),...alignedTags])];
   const attackDamageOpts: DamageOptions = {
@@ -4434,7 +4444,7 @@ function resolveAttack(
   // Separate energy packets use the canonical hurt/energy mitigation path.
   // Holy's extra damage is untyped and ignores RD, never multiplied on critical.
   if (equipmentV2Hit) {
-    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada"} as const;
+    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada", "flaming-burst":"Explosão Flamejante", "icy-burst":"Explosão Gélida", "shocking-burst":"Explosão Elétrica"} as const;
     for (const packet of equipmentV2Hit.extraDamage) {
       if (target.hp <= -10 || hasCondition(target, "dead")) break;
       if (!Object.prototype.hasOwnProperty.call(labels, packet.property)) continue;
@@ -4474,6 +4484,13 @@ function resolveAttack(
         hp: listedHp(target),
       }),
     });
+  }
+
+  if(vorpal==="sever"&&!hasCondition(target,"dead")){
+    killInstantDeath(state,target,attacker.id,"Vorpal (20 natural confirmado)");
+  }else if(vorpal==="unverified"&&!hasCondition(target,"dead")){
+    log(state,{type:"info",tag:"equipment-v3-vorpal-adjudication",actorId:attacker.id,targetId:target.id,
+      message:"Vorpal: 20 natural confirmado; anatomia da criatura requer adjudicação."});
   }
 
   // Escudo Infernal (Hellfire Warlock 3, ação imediata reativa a ataque corpo a corpo — somente com consentimento explícito)
