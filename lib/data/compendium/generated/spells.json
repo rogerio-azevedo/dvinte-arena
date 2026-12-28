@@ -16285,9 +16285,12 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Find Traps",
+    "namePt": "Encontrar Armadilhas",
     "nameEn": "Find Traps",
     "aliases": [
+      "encontrar armadilhas",
+      "procurar armadilhas",
+      "detectar armadilhas",
       "find traps"
     ],
     "tags": [
@@ -16304,11 +16307,11 @@
       "oglStatus": "open-game-content"
     },
     "translation": {
-      "status": "structured-pt",
+      "status": "reviewed-pt",
       "wave": 2
     },
-    "summaryPt": "Adivinhação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
-    "descriptionPt": "Find Traps (Adivinhação). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level. Teste de resistência: Nenhum. RM: Não.",
+    "summaryPt": "Bônus de intuição de metade do NC (máx. +10) em Procurar armadilhas, sem conceder desarme.",
+    "descriptionPt": "Permite localizar armadilhas com Procurar como um ladino, com bônus de intuição igual à metade do nível de conjurador (máximo +10) durante a magia. Não permite desarmar o mecanismo por si só. No DVinte, o bônus está ligado às buscas de armadilhas identificadas na exploração do Modo História; outros contextos requerem arbitragem.",
     "descriptionEn": "You gain intuitive insight into the workings of traps. You can use the Search skill to detect traps just as a rogue can. In addition, you gain an insight bonus equal to one-half your caster level (maximum +10) on Search checks made to find traps while the spell is in effect. Note that find traps grants no ability to disable the traps that you may find.",
     "support": "reference",
     "supportedModes": [
@@ -16345,7 +16348,7 @@
       "kind": "minutes",
       "perLevel": true,
       "dismissible": false,
-      "textPt": "1 min./level"
+      "textPt": "1 minuto/nível"
     },
     "savingThrow": {
       "save": "none",
@@ -35300,10 +35303,13 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Regenerate",
+    "namePt": "Regeneração",
     "nameEn": "Regenerate",
     "aliases": [
-      "regenerate"
+      "regenerar",
+      "regeneracao",
+      "regenerate",
+      "regeneração"
     ],
     "tags": [
       "magia",
@@ -35319,11 +35325,11 @@
       "oglStatus": "open-game-content"
     },
     "translation": {
-      "status": "structured-pt",
+      "status": "reviewed-pt",
       "wave": 2
     },
-    "summaryPt": "Conjuração · 3 full rounds · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
-    "descriptionPt": "Regenerate (Conjuração). Tempo: 3 full rounds. Alcance: Toque. Duração: Instantânea. Teste de resistência: Fortitude anula (inofensivo). RM: Sim (inofensivo).",
+    "summaryPt": "Cura 4d8 + NC (máx. +35), fadiga, exaustão e todo dano não letal; regenera membros e órgãos.",
+    "descriptionPt": "Restabelece partes do corpo, ossos e órgãos lesionados. A recuperação anatômica leva 1 rodada se a parte separada estiver em contato com o corpo, ou 2d10 rodadas caso contrário. Cura também 4d8 PV +1/nível de conjurador (máximo +35), remove fadiga e exaustão e elimina todo dano não letal. Não afeta criaturas não vivas. No DVinte, recuperação anatômica exige arbitragem do Mestre.",
     "descriptionEn": "The subject’s severed body members (fingers, toes, hands, feet, arms, legs, tails, or even heads of multiheaded creatures), broken bones, and ruined organs grow back. After the spell is cast, the physical regeneration is complete in 1 round if the severed members are present and touching the creature. It takes 2d10 rounds otherwise. Regenerate also cures 4d8 points of damage +1 point per caster level (maximum +35), rids the subject of exhaustion and/or fatigue, and eliminates all nonlethal damage the subject has taken. It has no effect on nonliving creatures (including undead).",
     "support": "reference",
     "supportedModes": [
@@ -35349,7 +35355,7 @@
       "divineFocus": true,
       "xpCost": false
     },
-    "castingTimePt": "3 full rounds",
+    "castingTimePt": "3 rodadas completas",
     "range": {
       "kind": "touch",
       "baseFeet": 5,
@@ -35357,7 +35363,7 @@
     },
     "targeting": {
       "kind": "target",
-      "textPt": "Living creature touched"
+      "textPt": "Uma criatura viva tocada"
     },
     "duration": {
       "kind": "instantaneous",

@@ -359,6 +359,20 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getCatalogItem("rope")?.price).toBe(1);
   });
 
+  test("Regeneração e Encontrar Armadilhas têm nome pesquisável PT/EN, origem SRD e selo Consulta",()=>{
+    for(const [id,name,alias] of [
+      ["regenerate","Regeneração","regenerar"],
+      ["find-traps","Encontrar Armadilhas","procurar armadilhas"],
+    ] as const){
+      const spell=resolveCompendiumEntry(id,"spell");
+      expect(spell).toMatchObject({id,namePt:name,support:"reference",source:{license:"OGL-1.0a"},translation:{status:"reviewed-pt"}});
+      for(const query of [id.replaceAll("-"," "),name,alias]){
+        expect(searchCompendium({query,kinds:["spell"]}).items.some(s=>s.id===id)).toBe(true);
+      }
+      expect(getSpell(id).name).toBe(name);
+    }
+  });
+
   test("616 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
     const spells = getSpellShard();
     expect(spells).toHaveLength(616);

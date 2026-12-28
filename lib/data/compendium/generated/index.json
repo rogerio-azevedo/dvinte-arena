@@ -26569,9 +26569,12 @@
     "id": "find-traps",
     "kind": "spell",
     "editionScope": "core",
-    "namePt": "Find Traps",
+    "namePt": "Encontrar Armadilhas",
     "nameEn": "Find Traps",
     "aliases": [
+      "encontrar armadilhas",
+      "procurar armadilhas",
+      "detectar armadilhas",
       "find traps"
     ],
     "tags": [
@@ -26579,7 +26582,7 @@
       "divination",
       "circulo-2"
     ],
-    "summaryPt": "Adivinhação · 1 ação padrão · Alcance: Pessoal · Resistência: Nenhum.",
+    "summaryPt": "Bônus de intuição de metade do NC (máx. +10) em Procurar armadilhas, sem conceder desarme.",
     "support": "reference",
     "supportedModes": [
       "compendium",
@@ -26591,7 +26594,7 @@
     "spellLevels": {
       "cleric": 2
     },
-    "translationStatus": "structured-pt",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -55391,17 +55394,20 @@
     "id": "regenerate",
     "kind": "spell",
     "editionScope": "core",
-    "namePt": "Regenerate",
+    "namePt": "Regeneração",
     "nameEn": "Regenerate",
     "aliases": [
-      "regenerate"
+      "regenerar",
+      "regeneracao",
+      "regenerate",
+      "regeneração"
     ],
     "tags": [
       "magia",
       "conjuration",
       "circulo-7"
     ],
-    "summaryPt": "Conjuração · 3 full rounds · Alcance: Toque · Resistência: Fortitude anula (inofensivo).",
+    "summaryPt": "Cura 4d8 + NC (máx. +35), fadiga, exaustão e todo dano não letal; regenera membros e órgãos.",
     "support": "reference",
     "supportedModes": [
       "compendium",
@@ -55415,7 +55421,7 @@
       "druid": 9,
       "domain:healing": 7
     },
-    "translationStatus": "structured-pt",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
