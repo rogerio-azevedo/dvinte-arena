@@ -1,8 +1,11 @@
 import {describe,expect,it} from "vitest";
 import {applyEconomyCommand} from "@/lib/server/economy";
 import {equipItemByInstance} from "@/lib/game/inventory";
+import {generateCharacter} from "@/lib/game/generate-character";
 import {combatantFromBuild} from "@/lib/game/build-character";
 import {startCombat,applyAction,getLegalActions} from "@/lib/rules/combat/engine";
+import {createInitialCampaignSave,startChapterCombat,parseCampaignSave} from "@/lib/campaign/storage";
+import {FIRST_CHAPTER_ID} from "@/lib/campaign/valdoria";
 import {makeCombatant} from "@/lib/rules/combat/factory";
 import {applyTransformationToCombatant} from "@/lib/rules/transformation";
 import {computeP2SpellConcealment} from "@/lib/rules/spells/p2-rules";
@@ -13,8 +16,8 @@ const base:CharacterBuild={id:"ramza-cloak-synthetic",name:"Ramza sintético",ra
   alignment:"NB",baseScores:{str:14,dex:10,con:14,int:10,wis:17,cha:16},levelScores:{wis:3},
   skillRanks:{concentration:16},feats:["toughness"],weaponId:"mace",armorId:"full-plate",shieldId:"heavy-steel",
   gear:{},spells:["polymorph"],xp:78000,goldCp:15000000};
-function buildFixture(){
-  const b=applyEconomyCommand(base,{action:"buy",itemId:"cloak-of-displacement-major",quantity:1});
+function buildFixture(source:CharacterBuild=base){
+  const b=applyEconomyCommand(source,{action:"buy",itemId:"cloak-of-displacement-major",quantity:1});
   if(!b.ok||!b.ledgerEntry?.instanceId)throw new Error(b.ok?"missing cloak":b.error);
   const e=equipItemByInstance(b.build,{instanceId:b.ledgerEntry.instanceId,slot:"shoulders"});
   if(!e.ok)throw new Error(e.error);
@@ -134,7 +137,7 @@ describe("Major Cloak runtime, host-gated synthetic daily ledger",()=>{
     s.roundItemContext!.dayId="day-other"; // no authorized daily boundary/ledger replacement
     expect(hasActiveMajorCloak(s,actorIn(s,f.wearerId))).toBe(false);
   });
-  it("Polymorph Cave Troll compatible retains active cloak; incompatible form suspends without refilling",()=>{
+  it.each([{sourceKind:"polymorph",formId:"cave-troll"},{sourceKind:"polymorph",formId:"war-troll"},{sourceKind:"draconic-polymorph",formId:"war-troll"}] as const)("Forma $sourceKind / $formId conserva manto compatível e não recarrega",({sourceKind,formId})=>{
     const initial=buildFixture();let build=initial.build;const instanceId=initial.instanceId;
     const b=applyEconomyCommand(build,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:[]});
     if(!b.ok||!b.ledgerEntry?.instanceId)throw new Error("club fixture");
@@ -143,12 +146,29 @@ describe("Major Cloak runtime, host-gated synthetic daily ledger",()=>{
     const f=fixture(7001,build,instanceId);
     const active=command(f.state,f.wearerId,instanceId,true);
     const wearer=actorIn(active,f.wearerId);actorIn(active,f.enemyId).position={x:5,y:2};
-    expect(applyTransformationToCombatant(active,wearer,{sourceKind:"polymorph",formId:"cave-troll",casterLevel:13,verifiedSpellSource:true}).ok).toBe(true);
+    expect(applyTransformationToCombatant(active,wearer,{sourceKind,formId,casterLevel:13,verifiedSpellSource:true}).ok).toBe(true);
     expect(hasActiveMajorCloak(active,wearer)).toBe(true);
     wearer.meldedEquipment=true; // adversarial incompatible mask; suspend via engine hook
     suspendMajorCloakIfIncompatible(active,wearer);
     expect(hasActiveMajorCloak(active,wearer)).toBe(false);
     expect(active.roundItemContext!.ledgers[instanceId]!.chargedRoundIds).toHaveLength(1);
     expect(active.roundItemContext!.ledgers[instanceId]!.active).toBe(false);
+  });
+  it("Story real: own equipped cloak remains unavailable without durable host ledger, including reload",()=>{
+    const {build}=buildFixture({...generateCharacter({level:13,classId:"fighter",seed:1301}),id:"story-cloak-fixture",ownerId:"story-owner-fixture",goldCp:15000000});
+    const at="2026-12-28T04:00:00.000Z";
+    const initial=createInitialCampaignSave([build],at);
+    const save=startChapterCombat(initial,FIRST_CHAPTER_ID,at);
+    const state=save.activeCombat!;
+    expect(state).toBeTruthy();
+    expect(state.roundItemContext).toBeUndefined();
+    const parsed=parseCampaignSave(JSON.stringify(save));
+    expect(parsed.source).toBe("restored");
+    const reloaded=parsed.save.activeCombat!;
+    expect(reloaded.roundItemContext).toBeUndefined();
+    const actor=reloaded.combatants.find(c=>c.id===build.id)!;
+    expect(actor).toBeTruthy();
+    expect(majorCloakCommandOptions(reloaded,actor)).toEqual([]);
+    expect(hasActiveMajorCloak(reloaded,actor)).toBe(false);
   });
 });
