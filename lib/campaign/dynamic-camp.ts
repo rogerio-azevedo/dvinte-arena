@@ -18,6 +18,7 @@ import {
   getActiveStoryCompanionsForParty,
   syncStoryCompanionsFromCombat,
 } from "./companions";
+import { recordFreshStoryCompanionDeaths } from "./companion-return/evaluator";
 import {
   CAMP_SAFETY_BANDS,
   getChapterCampContext,
@@ -1736,6 +1737,10 @@ export function updateDynamicCampCombat(
     combat,
     ts,
   );
+  const nextReturnState = recordFreshStoryCompanionDeaths(
+    save.companions, syncedCompanions, save.companionReturnState,
+    consolidated.journeyClock.elapsedSeconds,
+  );
 
   return {
     ...save,
@@ -1744,6 +1749,7 @@ export function updateDynamicCampCombat(
     journeyClock: consolidated.journeyClock,
     journeyResources: nextResources,
     ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
+    ...(nextReturnState !== undefined ? { companionReturnState: nextReturnState } : {}),
     dynamicCamp: {
       ...camp,
       phase: "post_event",
@@ -1815,6 +1821,10 @@ export function acceptDynamicCampDefeat(
     combat,
     ts,
   );
+  const nextReturnState = recordFreshStoryCompanionDeaths(
+    save.companions, syncedCompanions, save.companionReturnState,
+    consolidated.journeyClock.elapsedSeconds,
+  );
 
   return {
     ...save,
@@ -1823,6 +1833,7 @@ export function acceptDynamicCampDefeat(
     journeyClock: consolidated.journeyClock,
     journeyResources: consolidated.journeyResources,
     ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
+    ...(nextReturnState !== undefined ? { companionReturnState: nextReturnState } : {}),
     dynamicCamp: null,
     revision: save.revision + 1,
     updatedAt: ts,

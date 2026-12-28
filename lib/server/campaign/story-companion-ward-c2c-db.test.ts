@@ -11,13 +11,13 @@ import {getDynamicCampEventById} from "@/lib/campaign/dynamic-camp-catalog";
 
 const url=process.env.STORY_COMPANION_WARD_C2C_QA_DATABASE_URL?.trim();
 describe.skipIf(!url)("Story companion ward private C2c — real disposable PG transaction",()=>{
- test.each(["quiet","threat","live"] as const)("real camp %s: canonical clock, exact slot and protection lifecycle",async(mode)=>{
+ test.each(["quiet","threat","live","defeat"] as const)("real camp %s: canonical clock, exact slot and protection lifecycle",async(mode)=>{
   const parsed=new URL(url!);if(parsed.hostname!=="127.0.0.1"||parsed.pathname!=="/dvinte_story_ward_c2c_qa")throw Error("Only disposable dvinte_story_ward_c2c_qa");
   process.env.DATABASE_URL=url!;process.env.ANIMAL_COMPANIONS_ENABLED="true";process.env.BETTER_AUTH_SECRET="story-ward-c2c-local-disposable-synthetic";
   const {db}=await import("@/lib/db/client"),schema=await import("@/lib/db/schema"),store=await import("./store"),rules=await import("./rules"),companionStore=await import("../companions/store");
   const a=randomUUID(),b=randomUUID(),emailA=a+"@example.invalid";
   await db.insert(schema.user).values([{id:a,name:"Druida Ward C2c QA",email:emailA},{id:b,name:"Peer QA",email:b+"@example.invalid"}]);
-  const caster:CharacterBuild={...generateCharacter({classId:"druid",level:13,seed:1303}),id:randomUUID(),ownerId:a,name:"Druida Ward C2c QA",alignment:"NB",classes:mode==="live"?[{classId:"druid",level:13}]:[{classId:"druid",level:8},{classId:"warshaper",level:5}],feats:["natural-spell","toughness","iron-will","combat-casting","dodge"],grimoire:{revision:1,preparedSpells:{"druid:3":["neutralize-poison","neutralize-poison"]}}};
+  const caster:CharacterBuild={...generateCharacter({classId:"druid",level:13,seed:1303}),id:randomUUID(),ownerId:a,name:"Druida Ward C2c QA",alignment:"NB",classes:(mode==="live"||mode==="defeat")?[{classId:"druid",level:13}]:[{classId:"druid",level:8},{classId:"warshaper",level:5}],feats:["natural-spell","toughness","iron-will","combat-casting","dodge"],grimoire:{revision:1,preparedSpells:{"druid:3":["neutralize-poison","neutralize-poison"]}}};
   const ally:CharacterBuild={...generateCharacter({classId:"fighter",level:13,seed:1301}),id:randomUUID(),ownerId:b,name:"Observador QA"};
   await db.insert(schema.character).values([caster,ally].map(c=>({id:c.id,ownerId:c.ownerId!,name:c.name,raceId:c.raceId,classId:c.classId,level:c.level,xp:c.xp,build:c})));
   const source=await companionStore.createCompanionForOwner({actor:{userId:a,email:emailA,role:"player"},ownerContext:"character",ownerEntityId:caster.id,ownerUserId:a,ownerBuild:caster,name:"Dino Ward C2c QA",speciesId:"fleshraker",knownTricks:["attack","attack-all","defend","flank","heel","stay"],bonusTricks:["come","down"],feats:["improved-initiative"]});
@@ -39,7 +39,7 @@ describe.skipIf(!url)("Story companion ward private C2c — real disposable PG t
   const command={type:"prepare-action" as const,action:{kind:"cast" as const,actorId:owner.id,targetId,spellId:"neutralize-poison",preparedEntryId:entryId}};
   await exec(a,command);
   const issued=(await raw()).snapshot.progress.companions!.find(c=>c.id===record.id)!.storyPoisonWard!;
-  expect(issued.casterLevel).toBe(mode==="live"?13:8);expect(issued.expiresElapsedSeconds).toBe(mode==="live"?7806:4806);
+  expect(issued.casterLevel).toBe((mode==="live"||mode==="defeat")?13:8);expect(issued.expiresElapsedSeconds).toBe((mode==="live"||mode==="defeat")?7806:4806);
   // Select a deterministic test RNG input using the pure public camp rules.
   // Only the RNG source is mocked during the real open command; no SQL
   // updates, combat mutation, staged draws, clocks, or fabricated receipts.
@@ -53,7 +53,7 @@ describe.skipIf(!url)("Story companion ward private C2c — real disposable PG t
     const draw=confirmDynamicCampNight(planned,now);
     if(mode==="quiet"&&draw.dynamicCamp?.phase==="quiet_resolved"){chosenSeed=seed;break;}
     if(mode==="threat"&&draw.dynamicCamp?.phase==="event_cue"&&getDynamicCampEventById(draw.dynamicCamp.revealedEventId!)?.choices.some(c=>c.triggersCombat)){chosenSeed=seed;break;}
-    if(mode==="live"&&draw.dynamicCamp?.phase==="event_cue"&&draw.dynamicCamp.revealedEventId==="camp-wolf-ring"&&draw.dynamicCamp.interruptAfterMinutes!<110){chosenSeed=seed;break;}
+    if((mode==="live"||mode==="defeat")&&draw.dynamicCamp?.phase==="event_cue"&&draw.dynamicCamp.revealedEventId==="camp-wolf-ring"&&draw.dynamicCamp.interruptAfterMinutes!<110){chosenSeed=seed;break;}
   }
   expect(chosenSeed).toBeDefined();
   const actualRandom=globalThis.crypto.getRandomValues.bind(globalThis.crypto);
@@ -69,7 +69,7 @@ describe.skipIf(!url)("Story companion ward private C2c — real disposable PG t
   const receipt=await store.executeCampaign(a,confirm,pilot);
   expect(await store.executeCampaign(a,confirm,pilot)).toEqual(receipt);
   const settled=(await raw()).snapshot.progress;
-  if(mode==="live"){
+  if(mode==="live"||mode==="defeat"){
     expect(settled.journeyClock!.elapsedSeconds).toBeLessThan(issued.expiresElapsedSeconds);
     expect(settled.companions!.find(c=>c.id===record.id)?.storyPoisonWard?.expiresElapsedSeconds).toBe(issued.expiresElapsedSeconds);
   }else{
@@ -94,44 +94,102 @@ describe.skipIf(!url)("Story companion ward private C2c — real disposable PG t
     expect(combat.interactiveRolls?.phase).toBe("initiative");
     const dino=combat.combatants.find(c=>c.id===targetId)!;expect(dino).toBeDefined();
     expect(progress.partyVitals?.[owner.id]?.spentPreparedEntryIds).toContain(entryId);
-    if(mode!=="live"){
+    if(mode!=="live"&&mode!=="defeat"){
       expect(dino.activeEffects?.some(e=>e.effectSpecId==="spell:neutralize-poison")??false).toBe(false);
     }else{
       expect(dino.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")?.remainingSeconds).toBe(issued.expiresElapsedSeconds-progress.journeyClock!.elapsedSeconds);
       expect(immunityReasonForSave(dino,{source:"poison",descriptor:"poison"})).toContain("Neutralizar Veneno");
-      // Actually play the disposable fight with legal actions. No combat
-      // writes, outcome overrides, fabricated state, or mocked combat rolls.
-      for(let step=0;step<200;step++){
-        const current=(await raw()).snapshot.progress.dynamicCamp?.nightCombat;
-        if(!current||current.status!=="active")break;
-        const req=current.interactiveRolls?.pending[0];
-        if(req){
-          if(req.availableAtMs>Date.now())await new Promise(r=>setTimeout(r,Math.min(11000,req.availableAtMs-Date.now()+30)));
-          const unit=current.combatants.find(c=>c.id===req.actorId)!;
-          const uid=req.authorizedOwnerUserId??unit.ownerId;
-          expect([a,b]).toContain(uid);
-          await exec(uid!,{type:"dcamp-act",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
-          continue;
+      // Actually play legal turns. For the defeat fixture the party deliberately
+      // does not attack; no HP/outcome/roll writes are permitted. A real clock
+      // timeout is tested during initiative, not via a fabricated deadline.
+      async function play(outcome:"win"|"lose"){
+        for(let step=0;step<300;step++){
+          const current=(await raw()).snapshot.progress.dynamicCamp?.nightCombat;
+          if(!current||current.status!=="active")return;
+          const req=current.interactiveRolls?.pending[0];
+          if(req){
+            if(req.availableAtMs>Date.now())await new Promise(r=>setTimeout(r,Math.min(11000,req.availableAtMs-Date.now()+30)));
+            const unit=current.combatants.find(c=>c.id===req.actorId)!;
+            const uid=req.authorizedOwnerUserId??unit.ownerId;
+            expect([a,b]).toContain(uid);
+            await exec(uid!,{type:"dcamp-act",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+            continue;
+          }
+          const unit=current.pendingAoo?current.combatants.find(c=>c.id===current.pendingAoo!.reactorId)!:currentActor(current);
+          expect([a,b]).toContain(unit.ownerId);
+          const legal=getLegalActions(current,unit.id);
+          const enemies=current.combatants.filter(c=>c.team==="monsters"&&c.hp>0);
+          const nearest=enemies.sort((x,y)=>Math.hypot(x.position.x-unit.position.x,x.position.y-unit.position.y)-Math.hypot(y.position.x-unit.position.x,y.position.y-unit.position.y))[0];
+          const distance=(p:{x:number;y:number})=>nearest?Math.hypot(p.x-nearest.position.x,p.y-nearest.position.y):0;
+          const toward=legal.filter(x=>x.type==="move"&&x.destination&&distance(x.destination)<distance(unit.position)).sort((x,y)=>distance(x.destination!)-distance(y.destination!))[0];
+          const end=legal.find(x=>x.type==="end-turn");
+          const decline=legal.find(x=>x.type==="decline-aoo");
+          // Preserve the valuable ward-bearing animal during the winning case:
+          // let the two heroes attack rather than send the companion ahead.
+          const action=outcome==="lose" ? decline??toward??end : unit.companionMeta?decline??end:
+            legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??end;
+          expect(action).toBeDefined();
+          await exec(unit.ownerId!,{type:"dcamp-act",action:action!});
         }
-        const unit=current.pendingAoo?current.combatants.find(c=>c.id===current.pendingAoo!.reactorId)!:currentActor(current);
-        expect([a,b]).toContain(unit.ownerId);
-        const legal=getLegalActions(current,unit.id);
-        const enemies=current.combatants.filter(c=>c.team==="monsters"&&c.hp>0);
-        const nearest=enemies.sort((x,y)=>Math.hypot(x.position.x-unit.position.x,x.position.y-unit.position.y)-Math.hypot(y.position.x-unit.position.x,y.position.y-unit.position.y))[0];
-        const distance=(p:{x:number;y:number})=>nearest?Math.hypot(p.x-nearest.position.x,p.y-nearest.position.y):0;
-        const toward=legal.filter(x=>x.type==="move"&&x.destination&&distance(x.destination)<distance(unit.position)).sort((x,y)=>distance(x.destination!)-distance(y.destination!))[0];
-        const action=legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??legal.find(x=>x.type==="end-turn");
-        expect(action).toBeDefined();
-        await exec(unit.ownerId!,{type:"dcamp-act",action:action!});
+        throw Error("Real camp fight exceeded 300 legal turns");
       }
+      if(mode==="defeat"){
+        const pending=combat.interactiveRolls!.pending.find(r=>r.deadlineAtMs!==null)!;
+        expect(pending).toBeDefined();
+        await new Promise(resolve=>setTimeout(resolve,Math.max(0,pending.deadlineAtMs!-Date.now()+80)));
+        expect(await store.expireCoopCampaignRollsIfDue(a,cid,pilot)).toBe(true);
+        const afterTimeout=(await raw()).snapshot.progress;
+        expect(afterTimeout.dynamicCamp?.nightCombat?.combatants.find(c=>c.id===targetId)?.activeEffects?.some(e=>e.effectSpecId==="spell:neutralize-poison")).toBe(true);
+        await play("lose");
+        const lost=(await raw()).snapshot.progress;
+        expect(lost.dynamicCamp?.nightCombat?.status).toBe("party_lost");
+        expect(lost.companionReturnState?.deathMetadataByCompanionId[record.id]).toBeUndefined();
+        const retry=await env(a,{type:"dcamp-retry"});
+        const retried=await store.executeCampaign(a,retry,pilot);
+        expect(await store.executeCampaign(a,retry,pilot)).toEqual(retried);
+        const next=(await raw()).snapshot.progress;
+        expect(next.dynamicCamp?.nightCheckpoint?.attempt).toBe(2);
+        expect(next.dynamicCamp?.nightCombat?.status).toBe("active");
+        expect(next.companions?.find(c=>c.id===record.id)?.storyPoisonWard?.expiresElapsedSeconds).toBe(issued.expiresElapsedSeconds);
+        expect(next.dynamicCamp?.nightCombat?.combatants.find(c=>c.id===targetId)?.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")?.remainingSeconds).toBe(issued.expiresElapsedSeconds-next.journeyClock!.elapsedSeconds);
+        expect(next.partyVitals?.[owner.id]?.spentPreparedEntryIds).toContain(entryId);
+        await play("lose");
+        const beforeAcceptance=(await raw()).snapshot.progress;
+        expect(beforeAcceptance.dynamicCamp?.nightCombat?.status).toBe("party_lost");
+        const accept=await env(a,{type:"dcamp-accept-defeat"}),accepted=await store.executeCampaign(a,accept,pilot);
+        expect(await store.executeCampaign(a,accept,pilot)).toEqual(accepted);
+        const final=(await raw()).snapshot.progress;
+        expect(final.dynamicCamp).toBeNull();
+        expect(final.journeyClock!.elapsedSeconds).toBeGreaterThanOrEqual(beforeAcceptance.journeyClock!.elapsedSeconds);
+        expect(final.partyVitals?.[owner.id]?.spentPreparedEntryIds).toContain(entryId);
+        const settledDino=final.companions!.find(c=>c.id===record.id)!;
+        const dead=beforeAcceptance.dynamicCamp!.nightCombat!.combatants.find(c=>c.id===targetId)!;
+        if(dead.hp<=-10||dead.conditions.includes("dead")){
+          expect(settledDino.status).toBe("dead");
+          expect(settledDino.storyPoisonWard).toBeUndefined();
+          expect(final.companionReturnState?.deathMetadataByCompanionId[record.id]?.deathAtElapsedSeconds).toBe(final.journeyClock!.elapsedSeconds);
+        }else{
+          expect(settledDino.status).toBe("active");
+          if(settledDino.storyPoisonWard)expect(settledDino.storyPoisonWard.expiresElapsedSeconds).toBeLessThanOrEqual(issued.expiresElapsedSeconds);
+        }
+        expect(await global()).toEqual(original);
+        return;
+      }
+      await play("win");
       const victorious=(await raw()).snapshot.progress;
       expect(victorious.dynamicCamp?.phase).toBe("post_event");
       expect(victorious.dynamicCamp?.nightCombat).toBeNull();
       expect(victorious.journeyClock!.elapsedSeconds).toBeGreaterThan(progress.journeyClock!.elapsedSeconds);
       expect(victorious.partyVitals?.[owner.id]?.spentPreparedEntryIds).toContain(entryId);
       const survivor=victorious.companions!.find(c=>c.id===record.id)!;
-      expect(survivor.status).toBe("active");
-      expect(survivor.storyPoisonWard?.expiresElapsedSeconds).toBeLessThanOrEqual(issued.expiresElapsedSeconds);
+      if(survivor.status==="active"){
+        expect(survivor.storyPoisonWard?.expiresElapsedSeconds).toBeLessThanOrEqual(issued.expiresElapsedSeconds);
+        expect(survivor.storyPoisonWard).toBeDefined();
+      }else{
+        expect(survivor.status).toBe("dead");
+        expect(survivor.storyPoisonWard).toBeUndefined();
+        expect(victorious.companionReturnState?.deathMetadataByCompanionId[record.id]?.deathAtElapsedSeconds).toBe(victorious.journeyClock!.elapsedSeconds);
+      }
       await exec(a,{type:"dcamp-resume-rest"});
       const rested=(await raw()).snapshot.progress;
       expect(rested.dynamicCamp?.phase).toBe("completed_summary");

@@ -7,6 +7,7 @@ import type {CharacterBuild} from "@/lib/rules/types";
 import {equipItem} from "@/lib/game/inventory";
 import {listHeroOutOfCombatOptions} from "@/lib/campaign/out-of-combat";
 import {currentActor,getLegalActions} from "@/lib/rules/combat/engine";
+import {campaignActionTargetsVisible} from "@/lib/campaign/vision";
 import {immunityReasonForSave} from "@/lib/rules/checks";
 import {confirmDynamicCampNight,openDynamicCamp,updateDynamicCampPlan} from "@/lib/campaign/dynamic-camp";
 import {journeyStage} from "@/lib/campaign/journey";
@@ -67,7 +68,8 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
   // direct DB writes or staged victories. Bound each encounter separately.
   async function win(label:string){
     for(let step=0;step<300;step++){
-      const current=(await raw()).snapshot.progress.activeCombat;
+      const progress=(await raw()).snapshot.progress;
+      const current=progress.activeCombat;
       if(current?.status==="party_won")return;
       if(!current||current.status!=="active")throw Error(label+": combat ended "+current?.status);
       const req=current.interactiveRolls?.pending[0];
@@ -81,14 +83,16 @@ describe.skipIf(!url)("Story companion ward private Mímico — real disposable 
       }
       const unit=current.pendingAoo?current.combatants.find(c=>c.id===current.pendingAoo!.reactorId)!:currentActor(current);
       expect([a,b],label+": current owner").toContain(unit.ownerId);
-      const legal=getLegalActions(current,unit.id);
+      const legal=getLegalActions(current,unit.id).filter(action=>campaignActionTargetsVisible(current,action,progress.activeCombatVision,[unit.companionMeta?.ownerCombatantId??unit.id]));
       const enemies=current.combatants.filter(c=>c.team==="monsters"&&c.hp>0);
       const nearest=enemies.sort((x,y)=>Math.hypot(x.position.x-unit.position.x,x.position.y-unit.position.y)-Math.hypot(y.position.x-unit.position.x,y.position.y-unit.position.y))[0];
       const distance=(p:{x:number;y:number})=>nearest?Math.hypot(p.x-nearest.position.x,p.y-nearest.position.y):0;
       const toward=legal.filter(x=>x.type==="move"&&x.destination&&distance(x.destination)<distance(unit.position)).sort((x,y)=>distance(x.destination!)-distance(y.destination!))[0];
       const injured=current.combatants.filter(c=>c.team==="party"&&c.hp>0&&c.hp/c.maxHp<0.45).sort((x,y)=>x.hp/x.maxHp-y.hp/y.maxHp);
       const heal=legal.find(x=>(x.type==="cast"||x.type==="use-item")&&x.targetId&&injured.some(c=>c.id===x.targetId)&&(["heal","cure-critical-wounds","cure-serious-wounds","cure-moderate-wounds"].includes(x.spellId??"")||x.itemId==="potion-cure-serious"));
-      const action=heal??legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??legal.find(x=>x.type==="end-turn");
+      const action=heal??(unit.companionMeta
+        ? legal.find(x=>x.type==="decline-aoo")??legal.find(x=>x.type==="grapple-escape")??legal.find(x=>x.type==="end-turn")
+        : legal.find(x=>x.type==="aoo")??legal.find(x=>x.type==="decline-aoo")??legal.find(x=>x.type==="full-attack")??legal.find(x=>x.type==="attack"&&x.damageMode!=="nonlethal")??legal.find(x=>x.type==="charge")??legal.find(x=>x.type==="grapple-escape")??toward??legal.find(x=>x.type==="end-turn"));
       expect(action,label+": legal action").toBeDefined();
       await exec(unit.ownerId!,{type:"act",action:action!});
     }

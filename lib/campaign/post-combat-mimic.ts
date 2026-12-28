@@ -25,6 +25,7 @@ import {
   parseStoryCompanions,
   syncStoryCompanionsFromCombat,
 } from "./companions";
+import { recordFreshStoryCompanionDeaths } from "./companion-return/evaluator";
 import {
   appendLedgerEntry,
   assertPartyCanEnterEncounter,
@@ -965,6 +966,10 @@ export function updatePostCombatSecondaryCombat(
     combat,
     settledAt,
   );
+  const nextReturnState = recordFreshStoryCompanionDeaths(
+    save.companions, syncedCompanions, save.companionReturnState,
+    consolidated.journeyClock.elapsedSeconds,
+  );
 
   const treasureNarrative = `Entre os restos do Mímico que se passava pelo Cofre do Pedágio, ${recipient?.name ?? "o grupo"} recupera o verdadeiro tesouro da Casa de Pedágio: ${CH05_STRONGBOX_MIMIC_REWARD.goldPieces} po e uma Poção de Curar Ferimentos Leves.`;
 
@@ -1007,6 +1012,7 @@ export function updatePostCombatSecondaryCombat(
           journeyResources: finalResources ?? createInitialJourneyResources(),
         }),
     ...(syncedCompanions !== undefined ? { companions: syncedCompanions } : {}),
+    ...(nextReturnState !== undefined ? { companionReturnState: nextReturnState } : {}),
     activeCombat: settledCombat,
     ...(nextVision !== undefined ? { activeCombatVision: nextVision } : {}),
     postCombat: {

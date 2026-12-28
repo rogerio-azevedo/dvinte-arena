@@ -456,6 +456,28 @@ describe("Valdória Cap. 5 — O Cofre que Respira (Mímico surpresa)", () => {
     expect(afterSlam.holds?.some((h) => h.mode === "adhesive" && h.targetId === druidId)).toBe(true);
   });
 
+  test("Mímico true terminal casualty records canonical death and cannot duplicate the death or reward",()=>{
+    let save=createCaptainPostCombatSave({withCompanion:true});
+    const heroId=save.party[0]!.id,dinoId=save.companions![0]!.id;
+    save=moveHeroInPostCombat(save,heroId,{x:13,y:5},Date.parse(T1),T1);
+    const revealed=interactInPostCombat(save,heroId,CH05_STRONGBOX_INTERACTABLE_ID,T2);
+    const combat=structuredClone(revealed.activeCombat!);
+    combat.round=3;
+    combat.status="party_won";
+    for(const unit of combat.combatants){
+      if(unit.team==="monsters" || unit.companionMeta?.companionId===dinoId){unit.hp=-10;unit.conditions=["dead"];}
+    }
+    const won=updateActiveCombat(revealed,combat,T3);
+    expect(won.companions?.find(c=>c.id===dinoId)?.status).toBe("dead");
+    expect(won.companionReturnState?.deathMetadataByCompanionId[dinoId]).toMatchObject({
+      deathAtElapsedSeconds:won.journeyClock!.elapsedSeconds,deathCause:"hp-damage",bodyState:"whole",
+    });
+    expect(updateActiveCombat(won,won.activeCombat!,T4)).toBe(won);
+    const restored=parseCampaignSave(JSON.stringify(won),won.party).save;
+    expect(restored.companionReturnState?.deathMetadataByCompanionId[dinoId]).toEqual(won.companionReturnState?.deathMetadataByCompanionId[dinoId]);
+    expect(restored.journeyResources?.settledKeys.filter(k=>k===CH05_STRONGBOX_MIMIC_REWARD_KEY)).toHaveLength(1);
+  });
+
   test("victory grants 75 PO + 1 potion-cure-light-wounds exactly once, consolidates clock/Dino/resources, resumes exploration, and survives reload/duplicates", () => {
     let save = createCaptainPostCombatSave({ withCompanion: true, heroDamage: 5 });
     const heroId = save.party[0]!.id;

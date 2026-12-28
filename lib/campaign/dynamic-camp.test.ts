@@ -653,6 +653,47 @@ describe("Contratos evoluídos — guarda central, derrota real, dano canônico,
     expect(accepted.partyVitals?.[gunther.id]?.conditions).toContain("dead");
   });
 
+  test.each(["party_won", "party_lost"] as const)("night casualty %s records a fresh death only on settlement", async (status) => {
+    const {acceptDynamicCampDefeat} = await import("./dynamic-camp");
+    const {createStoryCompanionSnapshot} = await import("./companions");
+    const {gunther,ramza} = makeParty();
+    const druid = {...generateCharacter({level:13,classId:"druid",seed:1303}),id:"night-ward-owner",ownerId:"u3"};
+    const companion = createStoryCompanionSnapshot({
+      ownerHero:druid, ownerUserId:"u3", timestamp:T0,
+      sourceCompanion: {
+        id:"night-ward-source",ownerContext:"character",ownerEntityId:druid.id,ownerUserId:"u3",
+        kind:"animal-companion",name:"Dino QA",speciesId:"fleshraker",miniId:"fleshraker-dino",status:"active",
+        knownTricks:["attack","defend","heel"],bonusTricks:["come"],feats:[],skillRanks:{},
+        vitals:{currentHp:22,maxHp:26,nonlethalDamage:0,conditions:[],updatedAt:T0},revision:1,createdAt:T0,updatedAt:T0,
+      },
+    })!;
+    expect(companion).toBeTruthy();
+    let save:CampaignSaveV1={...createInitialCampaignSave([gunther,ramza,druid],T0),phase:"chapter_intro",companions:[companion],
+      journeyClock:buildClockFromElapsed(14*3600,8*60,1)};
+    save=confirmDynamicCampNight(openDynamicCamp(save,T0),T1,{forcedEventId:"camp-wolf-ring"});
+    const active=resolveDynamicCampChoice(save,{choiceId:"defend-camp",heroId:gunther.id},T1);
+    const combat=active.dynamicCamp!.nightCombat!;
+    expect(combat.combatants.find(c=>c.companionMeta?.companionId===companion.id)).toBeDefined();
+    // Reducer fixture only: terminal state delivered by the combat subsystem;
+    // the PG suites exercise actual legal turns, not this synthetic outcome.
+    const terminal=updateDynamicCampCombat(active,{...combat,round:3,status,combatants:combat.combatants.map(c=>
+      (c.companionMeta?.companionId===companion.id || (status==="party_lost" && c.team==="party") || (status==="party_won" && c.team==="monsters"))
+        ? {...c,hp:-10,conditions:["dead"]}:c)},T1);
+    if(status==="party_lost"){
+      expect(terminal.companionReturnState?.deathMetadataByCompanionId[companion.id]).toBeUndefined();
+      const retry=retryDynamicCampCombat(terminal,T1);
+      expect(retry.companions?.find(c=>c.id===companion.id)?.status).toBe("active");
+      expect(retry.companionReturnState?.deathMetadataByCompanionId[companion.id]).toBeUndefined();
+    }
+    const settled=status==="party_lost"?acceptDynamicCampDefeat(terminal,T1):terminal;
+    expect(settled.companions?.find(c=>c.id===companion.id)?.status).toBe("dead");
+    expect(settled.companionReturnState?.deathMetadataByCompanionId[companion.id]).toMatchObject({
+      deathAtElapsedSeconds:settled.journeyClock!.elapsedSeconds,deathCause:"hp-damage",bodyState:"whole",
+    });
+    const reloaded=parseCampaignSave(JSON.stringify(settled),settled.party).save;
+    expect(reloaded.companionReturnState?.deathMetadataByCompanionId[companion.id]).toEqual(settled.companionReturnState?.deathMetadataByCompanionId[companion.id]);
+  });
+
   test("dano canônico fora de combate mata herói -9 -> -11/dead sem truncar em -9, absorve PV temporários e não ressuscita cadáver", async () => {
     const { applyCanonicalOutOfCombatDamageToHeroVitals } = await import(
       "@/lib/campaign/journey-resources"

@@ -616,7 +616,12 @@ export function syncStoryCompanionsFromCombat(
 
     const extracted = extractCompanionVitals(unit, ts, prev.vitals);
     if (extracted.deathRecordedAt || unit.hp <= -10 || hasCondition(unit, "dead")) {
-      return observeStoryWardCombat(prev,recordAnimalCompanionDeath({ ...prev, vitals: extracted }, ts),unit,combat);
+      // A permanent casualty cannot carry a dormant protection into a
+      // resurrection or replacement. Preserve the real terminal observation
+      // for the private settlement verifier, not the old receipt.
+      const {storyPoisonWard: _expiredWard, ...withoutWard} = prev as StoryCompanionRecord;
+      void _expiredWard;
+      return observeStoryWardCombat(prev,recordAnimalCompanionDeath({ ...withoutWard, vitals: extracted }, ts),unit,combat);
     }
 
     // Remove condições meramente posicionais de combate e estabiliza quem terminou a luta sangrando.
