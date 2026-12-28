@@ -307,6 +307,7 @@ export function projectCombatForPlayer(
           (p) => !p.secret && (!p.requireIdentified || p.identified),
         );
       }
+      if(cloned.pendingSpellCast?.arcaneEnlargeSelf)delete cloned.pendingSpellCast.arcaneEnlargeSelf;
       if (cloned.pendingSpellCast && (
         (cloned.pendingSpellCast.targetId && hiddenUnitIds.has(cloned.pendingSpellCast.targetId)) ||
         cloned.pendingSpellCast.targetIds?.some(id => hiddenUnitIds.has(id)) ||
@@ -1071,6 +1072,11 @@ export function projectEncounterRunForGm(input: {
     });
   }
   const gmCombat = structuredClone(input.run.combat);
+  delete gmCombat.enlargeSelfStartedIds;delete gmCombat.enlargePersonSettlementReceipts;
+  for(const actor of gmCombat.combatants){
+    if(actor.pendingSpellCast?.arcaneEnlargeSelf)delete actor.pendingSpellCast.arcaneEnlargeSelf;
+    for(const effect of actor.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
+  }
   if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
     ...event,
@@ -1647,6 +1653,7 @@ export function projectSessionSnapshot(input: {
   viewerRole: GmMemberRole;
   r4PlayerPilot?:import("./types").R4PlayerPilotView;
   hideWardPilot?:import("./types").PlayerSessionSnapshot["hideWardPilot"];
+  enlargeSelfPilot?:import("./types").PlayerSessionSnapshot["enlargeSelfPilot"];
   r4GmPilot?:import("./types").R4GmPilotView;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
@@ -1862,6 +1869,7 @@ export function projectSessionSnapshot(input: {
     const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
     const includePrivate = includePref || Boolean(effectiveInspectHeroId && m.heroId === effectiveInspectHeroId);
     const clonedVitals = structuredClone(m.vitals);
+    if(clonedVitals)for(const effect of clonedVitals.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
     if (clonedVitals && effectiveRole !== "gm") {
       clonedVitals.activeEffects = sanitizeActiveEffectsForViewer(clonedVitals.activeEffects, {
         viewerRole: "player", isOwner: includePrivate, hiddenActorIds: hiddenUnitIdsForVitals,
@@ -1909,6 +1917,7 @@ export function projectSessionSnapshot(input: {
       ...(input.viewerRole==="player"&&input.r4PlayerPilot?{r4Pilot:input.r4PlayerPilot}:{}),
       ...(input.viewerRole==="player"&&input.phase==="combat"&&(purgeEntries.length||purgePending)?{purgePilot:{entries:purgeEntries,pending:Boolean(purgePending)}}:{}),
       ...(input.viewerRole==="player"&&input.hideWardPilot?{hideWardPilot:input.hideWardPilot}:{}),
+      ...(input.viewerRole==="player"&&input.enlargeSelfPilot?{enlargeSelfPilot:input.enlargeSelfPilot}:{}),
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,

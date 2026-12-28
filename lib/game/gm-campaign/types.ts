@@ -375,6 +375,9 @@ export interface GmEncounterRunData {
   /** Private owner request; only the authenticated GM may decide. */
   purgeRequest?: {requestId:string;actorId:string;ownerUserId:string;preparedEntryId:string;revision:number};
   r4CapturedOrigins?: readonly R4CapturedOrigin[];
+  /** Staged, server-only Enlarge pilot; never serialize these source receipts. */
+  enlargeSelfCapturedOrigins?: readonly import("@/lib/server/gm-campaign/enlarge-self-host-store").ArcaneEnlargeSelfCapturedOrigin[];
+  enlargeSelfPilotOptIn?: true;
 }
 
 export type GmEventVisibility = "public" | "actor-private" | "gm-secret";
@@ -563,6 +566,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   /** Owner-only attempt options; never lists observers or results. */
   hideWardPilot?: { entries: { actorId:string; preparedEntryId:string }[] };
   purgePilot?: {entries:{actorId:string;preparedEntryId:string}[];pending:boolean};
+  enlargeSelfPilot?: { entries: { actorId:string; preparedEntryId:string }[]; pending:boolean };
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
@@ -801,6 +805,11 @@ export type GmSessionCommand =
   | { type:"purge_request";actorId:string;preparedEntryId:string }
   | { type:"purge_decide";requestId:string;approve:boolean }
   | { type:"hide_from_undead_cast_self";actorId:string;preparedEntryId:string }
+  /** Staged internal commands. Intentionally absent from HTTP sessionCommandEnvelopeSchema. */
+  | { type:"gm_enlarge_self_opt_in";enabled:boolean }
+  | { type:"enlarge_self_cast_prepared";actorId:string;preparedEntryId:string;selfConsent:true }
+  | { type:"enlarge_self_cancel";actorId:string }
+  | { type:"enlarge_self_dismiss";actorId:string;effectId:string }
   | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:DivineWordSpellId }
   | { type:"r4_cancel_cast" }
   | { type:"gm_disable_r4_pilot" }

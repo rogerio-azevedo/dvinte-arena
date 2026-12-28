@@ -58,6 +58,7 @@ import {
   appendGmSessionEventTx,
   loadCampaignHeroCompanionsForHeroesTx,
   loadHeroesWithMembersTx,
+  loadVerifiedEnlargeCarryForHeroesTx,
 } from "./store";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -946,11 +947,13 @@ export async function mutateSessionParticipationAsGm(params: {
           [targetHero],
         );
 
+        const verifiedEnlargeCarry=await loadVerifiedEnlargeCarryForHeroesTx(tx,params.campaignId,[targetHero]);
         let reinforced;
         try {
           reinforced = reinforceHeroIntoCombat({
             run: activeRunRow.data,
             hero: targetHero,
+            verifiedEnlargeCarry:verifiedEnlargeCarry.get(targetHero.heroId),
             companions,
             position: input.position,
             artifactPowers: artifactPowersByHeroId.get(targetHero.heroId),

@@ -406,6 +406,7 @@ export function effectiveSpellRangeFeet(spell: SpellDef, casterLevel: number): n
 
 export function getSpell(id: string): SpellDef {
   const canonicalId = canonicalizeSpellId(id);
+  if(canonicalId==="enlarge-person")return {id:"enlarge-person",name:"Aumentar Pessoa",level:1,school:"transmutation",target:"ally",rangeFeet:25,rangeSpec:{kind:"close",baseFeet:25,perLevelFeet:5,stepLevels:2},support:"reference",description:"Aumenta humanoide uma categoria, +2 FOR e −2 DES por 1 min/NC.",classes:["wizard","sorcerer"],levelsByList:{wizard:1,sorcerer:1,"domain:strength":1},completesNextTurn:true,castingTimeRounds:1,save:"fort",components:{verbal:true,somatic:true,material:true}};
   // Internal gated prototype; do not list among production executable spells.
   if(canonicalId==="align-weapon")return {id:"align-weapon",name:"Alinhar Arma",level:2,school:"transmutation",target:"ally",rangeFeet:5,
     rangeSpec:{kind:"touch",baseFeet:5},support:"reference",description:"Alinha uma arma manufaturada tocada ao Bem, Mal, Ordem ou Caos por 1 min/NC, sem dano adicional.",

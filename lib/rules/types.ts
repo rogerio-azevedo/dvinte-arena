@@ -576,6 +576,11 @@ export interface ActiveEffect {
   /** Aflição mental (confusão, insanidade, enfraquecimento mental — removível por Restauração Maior / Cura Completa em Massa). */
   isMentalAffliction?: boolean;
   /** Snapshot reversível de crescimento mágico de tamanho (ex.: Força dos Justos). */
+  enlargePersonSuppressed?: boolean;
+  /** Private staged Mesa carry proof; omit in viewer projections. */
+  enlargeSelfCarryReceipt?: { sourceRunId:string; castId:string; entryId:string };
+  /** Unverified carry cannot reactivate itself at action boundaries. */
+  enlargePersonCarryBlocked?: boolean;
   sizeGrowthSnapshot?: {
     previousSize: Size;
     newSize: Size;
@@ -1674,6 +1679,8 @@ export interface PendingSpellCast {
   viaAnyspell?: AnyspellPreparationMeta;
   /** Danos sofridos durante a canalização pendentes de teste de Concentração (CD 10 + dano + círculo). */
   pendingDamageChecks?: number[];
+  /** Host-only one-round arcane self Enlarge Person. */
+  arcaneEnlargeSelf?: import("./spells/enlarge-person/arcane-self").ArcaneEnlargeSelfPending;
   /** Verdadeiro somente quando a conjuração foi autorizada sob arbitragem explícita de Mesa GM (nunca sequestra PC). */
   allowGmArbitrationOnPc?: boolean;
 }
@@ -1729,6 +1736,8 @@ export interface Combatant {
   equipmentAbilityBonuses?: Partial<AbilityScores>;
   /** Estado autoritativo da transformação ativa (Forma Selvagem, Metamorfose, etc.). */
   activeTransformation?: ActiveTransformation;
+  /** Imported invalid growth geometry; lock actions until GM repair, never teleport. */
+  sizeGrowthRepairRequired?: {previousSize:Size;previousReachFeet:number};
   /** Campos de companheiro animal / Elo / Compartilhar Magias. */
   knownTricks?: string[];
   hasCompanionLink?: boolean;
@@ -2149,6 +2158,9 @@ export interface CombatState {
   alignWeaponPilot?: true;
   alignWeaponLocalRunId?: string;
   alignWeaponLocalEligibleEntries?: Record<string,string[]>;
+  /** Settlement replay guard for host-only Enlarge Person lifecycle. */
+  enlargePersonSettlementReceipts?: string[];
+  enlargeSelfStartedIds?: string[];
 }
 
 export type GearKey =

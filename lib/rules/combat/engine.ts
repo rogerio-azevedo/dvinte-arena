@@ -7,6 +7,10 @@ import {canTargetInstantDeath,instantDeathImmunity,instantDeathSaveContext,resol
 import { actionTargetsHiddenWard, breakHideWardForActor, enqueueHideWardObserverSaves, HIDE_WARD_EFFECT, hideWardBlocksObserver } from "../spells/hide-from-undead/runtime";
 import { prepareHideWard, settleHideWard } from "../spells/hide-from-undead/contract";
 import { isCombatantSilenced } from "../spells/p2-rules";
+import {verifyArcaneEnlargeSelfSource,enqueueNextEnlargeSelfConcentration,completeArcaneEnlargeSelf,type ArcaneEnlargeSelfHostIntent,type ArcaneEnlargeSelfHostContext} from "../spells/enlarge-person/arcane-self";
+import { reconcileEnlargePersonSuppression,currentFootprintShrinkAnchor } from "../spells/enlarge-person/lifecycle";
+import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,requiresEnlargeCompoundArbitration } from "../spells/enlarge-person/carry";
+import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
@@ -1235,16 +1239,17 @@ function rollInitiative(state: CombatState, rng: Rng): void {
   state.initiative = state.combatants
     .map((c) => {
       const roll = rollD20(rng);
-      const total = roll + c.initiativeBonus;
+      const stats=enlargeCarryInitiativeStats(c);
+      const total = roll + stats.bonus;
       log(state, {
         type: "initiative",
         actorId: c.id,
         dice: [{ sides: 20, value: roll }],
-        bonus: c.initiativeBonus,
+        bonus: stats.bonus,
         total,
-        message: `${c.name} iniciativa ${total} (d20 ${roll} + ${c.initiativeBonus})`,
+        message: `${c.name} iniciativa ${total} (d20 ${roll} + ${stats.bonus})`,
       });
-      return { id: c.id, total, dex: c.abilities.dex };
+      return { id: c.id, total, dex: stats.dex };
     })
     .sort((a, b) => b.total - a.total || b.dex - a.dex);
 }
@@ -2115,6 +2120,11 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     resolvePendingSpellDamageChecks(state, rng);
+    if(hasBlockingPendingRolls(state)&&actor.pendingSpellCast?.arcaneEnlargeSelf?.pendingRollId){
+      actor.flatFooted=false;
+      log(state,{type:"turn",actorId:actor.id,message:`Vez de ${actor.name}; aguarda Concentração.`});
+      return;
+    }
     if (actor.pendingSpellCast && actor.pendingSpellCast.roundsCompleted >= actor.pendingSpellCast.roundsTotal) {
       completePendingMultiRoundSpell(state, actor, rng);
       checkEnd(state);
@@ -2284,14 +2294,14 @@ function effectiveThreatReachFeet(c: Combatant): number {
 }
 
 function canThreaten(c: Combatant, state?: CombatState): boolean {
-  if (isSwarmCreature(c)) return false;
+  if (c.sizeGrowthRepairRequired || isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || hasCondition(c, "rebuked") || isHelpless(c)) return false;
   return Boolean(meleeAttack(c, state) || c.eldritchGlaiveActive) && !isOutOfFight(c);
 }
 
 function canMakeAoo(c: Combatant, state?: CombatState): boolean {
-  if (isSwarmCreature(c)) return false;
+  if (c.sizeGrowthRepairRequired || isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
   if (!canAct(c) || c.aooRemaining <= 0 || (!meleeAttack(c, state) && !c.eldritchGlaiveActive)) {
@@ -6251,6 +6261,11 @@ function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
     } catch {
       // ignora ID desconhecido
     }
+    if(pending.arcaneEnlargeSelf){
+      if(hasAntimagicSuppressionAt(state,unit)){cancelPendingSpellCast(state,unit,"Campo Antimagia durante conjuração");continue;}
+      enqueueNextEnlargeSelfConcentration(state,unit,activeActionOptions?.nowMs??Date.now(),ev=>log(state,ev));
+      continue; // Never auto-roll this pilot's concentration.
+    }
     const checks = pending.pendingDamageChecks;
     if (!checks || checks.length === 0) continue;
     pending.pendingDamageChecks = undefined;
@@ -6288,6 +6303,12 @@ function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
 function completePendingMultiRoundSpell(state: CombatState, actor: Combatant, rng: Rng): void {
   const pending = actor.pendingSpellCast;
   if (!pending) return;
+  if(pending.arcaneEnlargeSelf){
+    if(pending.arcaneEnlargeSelf.pendingRollId||pending.pendingDamageChecks?.length)return;
+    actor.pendingSpellCast=undefined;
+    completeArcaneEnlargeSelf(state,actor,pending,ev=>log(state,ev));
+    return;
+  }
   actor.pendingSpellCast = undefined;
   let baseSpell;
   try {
@@ -7481,6 +7502,7 @@ function resolveSpell(
        (actor.preparedEntries??[]).filter(e=>e.executable&&!e.spent&&canonicalizeSpellId(e.spellId)===baseSpell.id).length!==1)
       throw Error("Selecione a preparação exata da magia.");
   }
+  if(baseSpell.id==="enlarge-person")throw new Error("Conjuração exclusiva do piloto de host autorizado.");
   if(baseSpell.id==="align-weapon"){
     if(!state.alignWeaponPilot || (state.alignWeaponLocalEligibleEntries && !state.alignWeaponLocalEligibleEntries[actor.id]?.includes(action.preparedEntryId??"")) || opts.skipSpend || action.continueCast || threatenedByEnemy(state,actor) || hasAntimagicSuppressionAt(state,actor)) throw new Error("Piloto Alinhar Arma indisponível.");
     const blocked=alignWeaponError(actor,action);if(blocked)throw new Error(blocked);
@@ -12481,6 +12503,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     ? state.combatants.find((c) => c.id === actorId)
     : currentActor(state);
   if (!actor || actor.id !== currentActor(state).id) return [];
+  if(actor.sizeGrowthRepairRequired)return [{type:"end-turn",actorId:actor.id}];
   if (!canAct(actor) && !hasCondition(actor, "disabled")) {
     return [{ type: "end-turn", actorId: actor.id }];
   }
@@ -13827,7 +13850,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   if(isFleshrakerMm3Actor(state,actor)){
-    return actions.flatMap(action=>{
+    return actions.filter(action=>!requiresEnlargeCompoundArbitration(state,actor,action)).flatMap(action=>{
       if(action.targetId&&action.attackId&&["attack","charge","full-attack"].includes(action.type)&&
         !canUseFleshrakerSecondary(state,actor,action.attackId,action.targetId))return [];
       if(action.type!=="full-attack"||!action.sequence?.length)return [action];
@@ -13839,7 +13862,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       return different?[first,{...action,attackId:"bite",sequence:alternate}]:[first];
     });
   }
-  return actions.filter(a=>!actionTargetsHiddenWard(state,a));
+  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a));
 }
 
 function chargeAction(
@@ -14115,7 +14138,7 @@ function executeMove(
     resume?: boolean;
     startIndex?: number;
   },
-): ProvokeResult {
+): ProvokeResult | "geometry-settled" {
   if (!context.resume) {
     if (hasTerrain(state.map) && !isValidWalkPath(state, actor, path)) {
       throw new Error("Caminho inválido no terreno");
@@ -14173,6 +14196,8 @@ function executeMove(
       });
     }
   }
+  const geometryStartedInConvertedStandard=Boolean(actor.standardSpentByMove)||
+    (!actor.usedStandard&&(actor.movedFeet??0)>=effectiveSpeedFeet(actor));
   const startIndex = context.startIndex ?? 1;
   const traversed: Position[] = path.slice(0, startIndex).map((p) => ({ ...p }));
   let skipLeaveCheck = Boolean(context.resume);
@@ -14180,6 +14205,12 @@ function executeMove(
     const from = path[i - 1];
     const to = path[i];
     const firstWithdrawSquare = opts.withdraw && i === 1;
+    const stagedGrowth=state.combatants.some(c=>c.activeEffects?.some(e=>e.enlargeSelfCarryReceipt));
+    if(stagedGrowth&&(actor.position.x!==from.x||actor.position.y!==from.y)){
+      logWalkedPath(state,actor,[{...actor.position}],opts);
+      spendGeometryInterruptedMove(state,actor,context.interrupted,[{...actor.position}],geometryStartedInConvertedStandard);
+      return "geometry-settled";
+    }
     if (!opts.step && !firstWithdrawSquare && !skipLeaveCheck) {
       const leavesThreat = state.combatants.some(
         (e) =>
@@ -14234,6 +14265,13 @@ function executeMove(
     actor.position = { ...to };
     syncRebukeSuppression(state);
     traversed.push({ ...to });
+    // Reconcile AMF at each actual grounded step; do not continue stale path.
+    if(stagedGrowth&&reconcileEnlargePersonSuppression(state,ev=>log(state,ev)).size>0){
+      logWalkedPath(state,actor,traversed,opts);
+      spendGeometryInterruptedMove(state,actor,context.interrupted,traversed,geometryStartedInConvertedStandard);
+      log(state,{type:"info",actorId:actor.id,message:"Movimento interrompido pela alteração de tamanho; recalcule o próximo deslocamento."});
+      return "geometry-settled";
+    }
     if (hasCondition(actor, "rebuked")) { logWalkedPath(state, actor, traversed, opts); return "stopped"; }
     if (hasCondition(actor, "prone")) {
       logWalkedPath(state, actor, traversed, opts);
@@ -14533,6 +14571,21 @@ function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
       canThreaten(enemy, state) &&
       isCombatantThreatenedBy(state, actor, enemy, effectiveThreatReachFeet(enemy)),
   );
+}
+
+/** Ground geometry invalidated a selected route. Debit the actual current
+ * move-action band (not both bands, and not raw base speed). In this engine
+ * usedMove indicates exhaustion of ALL movement, including a standard action
+ * converted to movement; the first band may be spent while it stays false. */
+function spendGeometryInterruptedMove(state:CombatState,actor:Combatant,action:CombatAction,traversed:Position[],startedInConvertedStandard:boolean):void{
+  spendInterruptedMove(state,actor,action,traversed);
+  if(action.type!=="move")return;
+  const speed=effectiveSpeedFeet(actor);
+  if(startedInConvertedStandard||actor.standardSpentByMove){
+    actor.usedStandard=true;actor.standardSpentByMove=true;
+    actor.movedFeet=Math.max(actor.movedFeet??0,speed*2);
+  }else actor.movedFeet=Math.max(actor.movedFeet??0,speed);
+  syncMoveFlag(actor);
 }
 
 function finishInterruptedAction(
@@ -14982,6 +15035,63 @@ export function beginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,
   return next;
 }
 
+/** Private Mesa host start, never available via generic cast actions. The
+ * surrounding trusted transaction must authorize owner, CAS and source build. */
+export function beginVerifiedArcaneEnlargeSelfCast(state:CombatState,intent:ArcaneEnlargeSelfHostIntent,ctx:ArcaneEnlargeSelfHostContext):CombatState{
+  const next=cloneState(state);
+  const source=verifyArcaneEnlargeSelfSource(next,intent,ctx),actor=source.actor;
+  const def=getSpell("enlarge-person");
+  if(!Number.isFinite(ctx.nowMs)||!canStartFullRoundCast(actor)||!canCastSpellInCurrentForm(actor).allowed||
+    threatenedByEnemy(next,actor)||isGloballyGrappled(next,actor.id)||isSpellBlockedBySilence(next,actor,def)||
+    hasCondition(actor,"deafened")||hasActiveBlink(actor,visionMagicSuppressedAt(next,actor)))
+    throw new Error("Conjuração indisponível neste piloto (ameaça, forma ou interrupção).");
+  if(source.entry){source.entry.spent=true;const mirror=actor.spells.find(s=>s.id==="enlarge-person"&&s.remaining>0);if(mirror)mirror.remaining--;}
+  else if(source.slot)source.slot.remaining--;
+  else throw new Error("Slot indisponível.");
+  next.enlargeSelfStartedIds=[...(next.enlargeSelfStartedIds??[]),intent.actionId];
+  actor.pendingSpellCast={spellId:"enlarge-person",targetId:actor.id,
+    ...(source.entry?{preparedEntryId:source.entry.entryId}:{}),
+    casterLevel:source.cl,spellAbility:source.prog.spellAbility,spellLevel:1,startedRound:next.round,lastChanneledRound:next.round,
+    roundsTotal:1,roundsCompleted:1,arcaneEnlargeSelf:{actionId:intent.actionId,ownerUserId:intent.ownerUserId,listId:source.listId,
+      ...(source.entry?{entryId:source.entry.entryId}:{slotRemainingAfter:source.slot!.remaining}),damageSeq:0,
+      ...(source.listId==="cleric"&&ctx.sourceRunId?{sourceRunId:ctx.sourceRunId}:{})}};
+  spendCastActionForSpell(actor,"enlarge-person");
+  clearAttackSequence(actor);
+  log(next,{type:"cast",actorId:actor.id,targetId:actor.id,message:`${actor.name} inicia Aumentar Pessoa (1 rodada inteira; espaço gasto).`});
+  return next;
+}
+
+/** Private trusted Mesa caller; cancel only the exact pending P3 check. */
+export function cancelVerifiedEnlargeSelfCast(state:CombatState,actorId:string,ownerUserId:string,nowMs:number):CombatState{
+  const next=cloneState(state),actor=next.combatants.find(c=>c.id===actorId&&c.ownerId===ownerUserId&&c.kind==="pc");
+  if(!actor||next.status!=="active"||next.endPolicy!=="manual-gm"||!Number.isFinite(nowMs)||!next.interactiveRolls?.enabled||next.interactiveRolls.phase!=="combat")throw Error("Conjuração indisponível.");
+  const pending=actor.pendingSpellCast,cast=pending?.arcaneEnlargeSelf,ir=next.interactiveRolls;
+  if(!cast||cast.ownerUserId!==ownerUserId||cast.listId!=="cleric"||cast.entryId!==ENLARGE_SELF_D1||!actor.preparedEntries?.some(e=>e.entryId===cast.entryId&&e.spent&&e.domainRestricted))throw Error("Conjuração indisponível.");
+  const roll=cast.pendingRollId?ir.pending.find(r=>r.id===cast.pendingRollId&&r.actorId===actor.id&&r.authorizedOwnerUserId===ownerUserId&&r.status==="pending"&&r.continuation.kind==="enlarge-self-concentration"&&r.continuation.castId===cast.actionId):undefined;
+  if(cast.pendingRollId&&!roll)throw Error("Conjuração indisponível.");
+  if(next.pendingAoo||next.pendingHellfireShield||ir.pendingR4Cast||Object.keys(ir.pendingSpellSrBatches??{}).length||ir.pending.some(r=>r.status==="pending"&&r.blocksTurnProgression&&r.id!==roll?.id))throw Error("Resolva a outra ação pendente.");
+  cancelPendingSpellCast(next,actor,"desistência do jogador; espaço permanece gasto");
+  if(roll)archiveResolvedRoll(ir,{...roll,status:"cancelled",cancelReason:"enlarge-self-owner-cancel",resolvedAtMs:nowMs,version:roll.version+1});
+  return next;
+}
+
+/** RAW dismissal (D): standard action, no attack of opportunity. Own proven
+ * finite domain effect only; suppressed/incompatible states fail closed. */
+export function dismissVerifiedEnlargeSelf(state:CombatState,actorId:string,ownerUserId:string,effectId:string):CombatState{
+  const next=cloneState(state),actor=next.combatants.find(c=>c.id===actorId&&c.ownerId===ownerUserId&&c.kind==="pc");
+  if(!actor||next.status!=="active"||next.endPolicy!=="manual-gm"||!next.interactiveRolls?.enabled||next.interactiveRolls.phase!=="combat"||
+     currentActor(next).id!==actor.id||!canAct(actor)||hasCondition(actor,"disabled")||!hasStandardAction(actor)||actor.pendingSpellCast||
+     hasBlockingPendingRolls(next)||hasPendingCombatResolution(next)||hasAntimagicSuppressionAt(next,actor)||isSpellBlockedBySilence(next,actor,getSpell("enlarge-person")))throw Error("Dissipação voluntária indisponível.");
+  const effect=actor.activeEffects?.find(e=>e.id===effectId&&validCarryStructure(e,actor.id)),snap=effect?.sizeGrowthSnapshot;
+  if(!effect||!snap||effect.enlargePersonCarryBlocked||actor.sizeGrowthRepairRequired||!actor.preparedEntries?.some(e=>e.entryId===ENLARGE_SELF_D1&&e.spent&&e.domainRestricted))throw Error("Dissipação voluntária indisponível.");
+  if(effect.enlargePersonSuppressed?actor.size!==snap.previousSize:actor.size!==snap.newSize||!currentFootprintShrinkAnchor(next,actor,snap.previousSize))throw Error("Dissipação voluntária indisponível.");
+  actor.activeEffects=actor.activeEffects?.filter(e=>e.id!==effect.id);
+  revertSizeGrowthEffectsOnCombatant(next,actor,[effect],ev=>log(next,ev));
+  syncLegacyCombatantBuffFields(actor);
+  spendStandardAction(actor);clearAttackSequence(actor);
+  return next;
+}
+
 export function applyAction(
   state: CombatState,
   action: CombatAction,
@@ -14990,7 +15100,9 @@ export function applyAction(
   const previousOptions = activeActionOptions;
   activeActionOptions = options;
   try {
-    return applyActionImpl(state, action, options);
+    const result=applyActionImpl(state, action, options);
+    reconcileEnlargePersonSuppression(result,ev=>log(result,ev));
+    return result;
   } finally {
     activeActionOptions = previousOptions;
   }
@@ -15010,6 +15122,7 @@ function applyActionImpl(
   if (action.actionId && next.actionLog.some((prev) => prev.actionId === action.actionId)) {
     throw new Error("Ação duplicada já aplicada (actionId).");
   }
+  reconcileEnlargePersonSuppression(next,ev=>log(next,ev));
   syncRebukeSuppression(next);
   const rng = restoreRng(next.rngState);
 
@@ -15547,6 +15660,7 @@ function applyActionImpl(
     checkEnd(next);
     return next;
   }
+  if(requiresEnlargeCompoundArbitration(next,actor,action))throw new Error("Movimento composto requer arbitragem do Mestre durante Aumentar Pessoa.");
   const validatedFly =
     action.type === "fly"
       ? validateFlightActionRequest(next, actor, action, flightHooks())
@@ -17474,6 +17588,14 @@ function interactiveHooks(): InteractiveCombatHooks {
       finishParalyzedTurn(state, actor, broken, rng);
     },
     reconcileAfterStateChange: (state, rng) => {
+      // Damage may have come from an interactive save or a reaction. Give
+      // the pilot's owner a P3 request before allowing continuation.
+      for(const unit of state.combatants){
+        if(unit.pendingSpellCast?.arcaneEnlargeSelf){
+          if(!canAct(unit)||hasAntimagicSuppressionAt(state,unit)||isSpellBlockedBySilence(state,unit,getSpell("enlarge-person")))cancelPendingSpellCast(state,unit,"interrompido durante conjuração");
+          else enqueueNextEnlargeSelfConcentration(state,unit,activeActionOptions?.nowMs??Date.now(),ev=>log(state,ev));
+        }
+      }
       reconcilePendingRollsOnState(state, activeActionOptions?.nowMs, {
         rng,
         hooks: interactiveHooks(),

@@ -4,6 +4,22 @@ Base publicada auditada 691adb4e. Inventário autorizado informado pelo Mestre: 
 
 **Resultado por ID:** 18 têm rota genérica de combate (8 selos Automático, 8 Parcial, 2 Consulta com runtime); 3 utilizáveis em exploração Story R1; 2 rituais Anyspell; 1 piloto Mesa GM (Dictum); 4 sem ingresso de combate (Invocar Criaturas I, Ocultar-se de Mortos-vivos, Alinhar Arma, Aumentar Pessoa). Selos dos 28: 8 Automático, 8 Parcial, 12 Consulta. Não equivale a cobertura completa em todas superfícies. Contagem das 47 ocorrências executáveis depende distribuição individual autorizada e modo. Novo snapshot preserva preparo explícito; não atualizar luta ativa ou cruzar ficha global/GM. Sandbox copia fonte selecionada, Online relê fonte ao start e invalida pronto se houver drift.
 
+## Checkpoint de retomada — 28/12, base publicada 27d9726a
+
+Não confundir o denominador de 28 IDs auditados com as 47 ocorrências de uma ficha real nem com disponibilidade em todos os hosts. A auditoria sintética de 28 IDs, quatro preparos Estender e sete domínios continua verde: Arena Local, construção do snapshot Online, História Solo e Co-op mantêm as ocorrências exatas; estas são provas do motor/construção, não novo teste browser com jogador real.
+
+| Grupo de uso atual | IDs | Evidência e próximo aceite |
+|---|---:|---|
+| Combate compartilhado | 18 | Teste `lib/game/ramza-spell-audit.test.ts`: os 18 são executáveis; ocorrência exata preservada, Luminosa Estendida C5 aplica −4 melee e 0 ranged. Revisar a homologação por host de cada magia, não promover Consulta/Parcial global. |
+| Exploração História R1 | 3 | Luz não entra nesta conta: Ler Magias, Detectar Magia, Purificar Alimentos e Bebidas. Mesa/exploração de objetos continua distinta. |
+| Rituais | 2 | Anyspell e Anyspell Maior têm rota dedicada, requerem fonte legal/relógio/slot de domínio. Dracônica é 29ª solicitada, nova magia separada; já existe rota transform via preparo Greater Anyspell, não uso direto do pergaminho em todas modalidades. |
+| Mesa piloto | 1 | Dictum e demais Palavras Divinas R4 publicados em `27d9726a`, escopo opt-in Mesa GM; não registrar como runtime genérico Arena/Story. |
+| Pilotos limitados adicionais | 2 | Alinhar Arma: Treino Tático/Arena Sandbox primeiro encontro, integração Mesa em frente própria; Ocultar-se de Mortos-vivos: piloto Mesa self com consentimento, sem multialvos; ambos preservam Consulta. |
+| Staged sem ingresso público | 1 | Aumentar Pessoa: integrar candidato `14479084` na branch separada `feat/ramza-spell-gaps-2812`; D1 Força, 1 rodada/Concentração, origem/carry/dispensa/cancelamento e reforço. Sem CTA/flag automática e sem promoção até resolver fronteiras geométricas e autenticar o caminho real. |
+| Sem ingresso público nesta auditoria | 1 | Invocar Criaturas I: trabalho P3B/Smite em branch própria; não duplicar aqui. |
+
+O próximo aceite de Diego precisa verificar **os 28 IDs via fontes e modos efetivamente usados**, com preparo exato, seleção, efeito/duração/débito e ausência de reset da ficha. O Nightstick não acumula; não abrir trabalho nessa regra. Arma encantada/Manto seguem frentes próprias.
+
 ## 1. Matriz 28/28
 
 C = rota genérica no motor de combate compartilhado (não implica QA browser de todos hosts); B = pré-buff autorizado em exploração; E = exploração R1; P = ritual/exige preparação antes da luta; H = piloto opt-in; — = sem rota. A/M = Arena Local/Online/PvP; S = Story Solo/Co-op; GM-C = Mesa combate, GM-E = exploração. Selos A/P/Ct = Automático/Parcial/Consulta. Círculo normal é nativo; Dn é domínio informado; Estender convencional +1 slot, CD nativa e duração dupla.
