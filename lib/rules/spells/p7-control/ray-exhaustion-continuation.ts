@@ -51,7 +51,7 @@ export function prepareRayExhaustionContinuation(state:CombatState, cast:RayExha
   if (!Number.isSafeInteger(durationSeconds)) return null;
   const build=(condition:"fatigued"|"exhausted"):ActiveEffect|null=>makeCasterAnchoredConditionEffect(state,target.id,{
     id:`ray-exhaustion:${cast.castActionId}:${condition}`,effectSpecId:"spell:ray-of-exhaustion",
-    sourceActorId:cast.casterId,appliedRound:state.round,casterLevel:cast.cl,school:"necromancy",dc:cast.dc,
+    sourceActorId:cast.casterId,appliedRound:state.round,casterLevel:cast.cl,spellLevel:3,...(cast.extended?{metamagic:{featId:"extend-spell" as const,paidWithDmm:false}}:{}),school:"necromancy",dc:cast.dc,
     label:"Raio da Exaustão",sourceLabel:"Magia",conditions:[condition],durationKind:"minutes",
     durationRounds,remainingRounds:durationRounds,durationSeconds,remainingSeconds:durationSeconds,dispellable:true,
   },cast.castActionId);

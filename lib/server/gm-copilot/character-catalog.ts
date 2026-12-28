@@ -145,7 +145,8 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
   const manifest = getCompendiumManifest();
   const searchFolded = filter.search ? foldSearchText(filter.search) : "";
   const allSpells = getSpellShard();
-  const executableSpellsCount = allSpells.filter((s) => isSpellRuntimeExecutable(s.id)).length;
+  // Scoped Mesa-only pilot is not a generally executable MCP spell.
+  const executableSpellsCount = allSpells.filter((s) => s.id !== "ray-of-exhaustion" && isSpellRuntimeExecutable(s.id)).length;
   const canonicalShopItems = getCanonicalShopCatalog().filter((item) => item.purchasable);
 
   const header = {
@@ -481,8 +482,9 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
     const classListId = filter.classId?.trim() || undefined;
     const filtered = allSpells
       .map((s) => {
-        const executable = isSpellRuntimeExecutable(s.id);
-        const inArenaList = ARENA_SPELL_IDS.has(s.id);
+        const scopedRayPilot = s.id === "ray-of-exhaustion";
+        const executable = !scopedRayPilot && isSpellRuntimeExecutable(s.id);
+        const inArenaList = !scopedRayPilot && ARENA_SPELL_IDS.has(s.id);
         const levelForClass = classListId ? s.levelsByList[classListId] : undefined;
         return {
           id: s.id,
@@ -494,6 +496,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
           ...(levelForClass !== undefined ? { circleForClass: levelForClass } : {}),
           supportStatus: (executable ? "executable" : "sheet-only") as EngineSupportTier,
           inCombatList: inArenaList,
+          ...(scopedRayPilot ? { executionScopePt: "Somente piloto Mesa GM: preparo de Mago C3 ou Estender C4, P3 habilitado; ainda em homologação." } : {}),
           compendiumSupport: s.support,
           castingTimePt: s.castingTimePt,
           rangeTextPt: s.range.textPt,

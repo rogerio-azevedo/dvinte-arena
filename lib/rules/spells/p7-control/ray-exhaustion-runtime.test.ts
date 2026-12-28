@@ -1,0 +1,143 @@
+import {describe,expect,it} from "vitest";
+import { generateCharacter } from "@/lib/game/generate-character";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { makeCombatant } from "../../combat/factory";
+import { applyAction,getLegalActions,startCombat } from "../../combat/engine";
+import { createInteractiveRollsState } from "../../interactive-rolls/core";
+import { projectInteractiveRollsForViewer } from "../../interactive-rolls/projection";
+import { restoreRng,rollD20 } from "../../dice";
+import type { Combatant } from "../../types";
+import { extractHeroVitals,advanceHeroVitalsGameTime } from "@/lib/game/gm-campaign/engine";
+import { addCondition } from "../../conditions";
+import { sanitizeActiveEffectsForViewer } from "../../effective-sheet";
+import { queryCharacterCatalog } from "@/lib/server/gm-copilot/character-catalog";
+import { getHonestCatalogSupportForSpell } from "../runtime-contract";
+
+function fixture(sr:number,fort:number,extend=false,mesa=true) {
+  const id="ray-of-exhaustion";
+  const caster=combatantFromBuild({...generateCharacter({classId:"wizard",level:9,seed:701}),id:"caster-qa",ownerId:"caster-user",name:"Mago QA",spells:[],baseScores:{str:10,dex:18,con:12,int:24,wis:10,cha:8},feats:["extend-spell"],grimoire:{preparedSpells:{"wizard:3":[id,id,"dispel-magic"],...(extend?{"wizard:4":[id]}:{})},...(extend?{preparedMetamagic:{"wizard:4":[{spellId:id,featId:"extend-spell" as const,nativeCircle:3}]}}:{}),revision:1}}, {x:2,y:2});
+  const target=makeCombatant({id:"target-qa",name:"Alvo QA",team:"monsters",kind:"pc",position:{x:5,y:2},hp:100,armorBonus:20,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},bab:1,attacks:[],speed:30,creatureType:"Humanoid"});
+  Object.assign(target,{ownerId:"target-user",spellResistance:sr,saves:{fort,ref:0,will:0}} satisfies Partial<Combatant>);
+  const state=startCombat({seed:701,party:[caster],monsters:[target],map:{width:12,height:10,walls:[]},rulesVersion:"checks-v3",endPolicy:mesa?"manual-gm":"auto"});
+  state.turnIndex=state.initiative.findIndex(x=>x.id===caster.id);state.interactiveRolls=createInteractiveRollsState({enabled:true,defaultTimeoutMs:10_000,nowMs:1000},"combat");
+  // Exactly known high attack roll then non-natural SR/Fort, without mutating a real session.
+  for(let seed=1;seed<10000;seed++){const r=restoreRng(seed);if(rollD20(r)>=15&&rollD20(r)>1&&rollD20(r)<20){state.rngState=seed;break;}}
+  const entries=state.combatants.find(c=>c.id===caster.id)!.preparedEntries!.filter(e=>e.spellId===id);
+  const entry=entries.find(e=>e.circle===(extend?4:3))!;
+  return {state,entry,action:{type:"cast" as const,actorId:caster.id,targetId:target.id,spellId:id,preparedEntryId:entry.entryId}};
+}
+const target=(s:ReturnType<typeof fixture>["state"])=>s.combatants.find(c=>c.id==="target-qa")!;
+const opts={nowMs:1000};
+describe("P7 piloto Mesa GM — Raio da Exaustão",()=>{
+  it("MCP de catálogo não promove piloto de Mesa a magia global executável",()=>{
+    const response=queryCharacterCatalog({category:"spells",search:"ray of exhaustion",limit:20,onlyExecutable:false}) as {items:Array<{id:string;supportStatus:string;inCombatList:boolean;compendiumSupport:string;executionScopePt?:string}>};
+    const ray=response.items.find(item=>item.id==="ray-of-exhaustion");
+    expect(ray).toMatchObject({supportStatus:"sheet-only",inCombatList:false,compendiumSupport:"reference"});
+    expect(ray?.executionScopePt).toContain("Mesa GM");
+    const playable=queryCharacterCatalog({category:"spells",search:"ray of exhaustion",limit:20,onlyExecutable:true}) as {items:Array<{id:string}>};
+    expect(playable.items.some(item=>item.id==="ray-of-exhaustion")).toBe(false);
+  });
+  it("ocorrência C3 exata, toque sem dano, RM do conjurador e Fortitude da vítima; replay/JSON/projeção",()=>{
+    const {state,entry,action}=fixture(5,100);const before=structuredClone(state);
+    expect(getHonestCatalogSupportForSpell(action.spellId)).toBe("reference");
+    expect(getLegalActions(state,action.actorId)).toContainEqual(action);
+    const pending=applyAction(state,action,opts);
+    expect(state).toEqual(before);expect(target(pending).hp).toBe(100);
+    const sr=pending.interactiveRolls!.pending.find(r=>r.kind==="spell-resistance")!;
+    expect(sr.actorId).toBe(action.actorId);expect(sr.result).toBeUndefined();
+    const attackOnly=restoreRng(state.rngState);rollD20(attackOnly);expect(pending.rngState).toBe(attackOnly.state());
+    expect(pending.interactiveRolls!.pending.some(r=>r.kind==="save")).toBe(false);
+    expect(pending.combatants.find(c=>c.id===action.actorId)!.preparedEntries!.filter(e=>e.spellId===action.spellId&&e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
+    const view=projectInteractiveRollsForViewer(pending.interactiveRolls,{viewerRole:"player",viewerUserId:"caster-user",viewerControlledActorIds:new Set([action.actorId])})!;
+    expect(JSON.stringify(view)).not.toContain(entry.entryId);expect(JSON.stringify(view)).not.toContain("failureEffect");
+    const loaded=JSON.parse(JSON.stringify(pending));
+    const fort=applyAction(loaded,{type:"resolve-roll",actorId:action.actorId,rollRequestId:sr.id},{nowMs:2000});
+    const req=fort.interactiveRolls!.pending.find(r=>r.kind==="save")!;
+    expect(req.actorId).toBe(action.targetId);expect(req.dc).toBe(21);expect(req.result).toBeUndefined();
+    const settled=applyAction(fort,{type:"resolve-roll",actorId:action.targetId,rollRequestId:req.id},{nowMs:3000});
+    expect(target(settled).conditions).toContain("fatigued");expect(target(settled).hp).toBe(100);
+    expect(target(settled).activeEffects?.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")?.durationRounds).toBe(90);
+    const retry=applyAction(settled,{type:"resolve-roll",actorId:action.targetId,rollRequestId:req.id},{nowMs:3100});
+    expect(retry.rngState).toBe(settled.rngState);expect(target(retry).activeEffects).toEqual(target(settled).activeEffects);
+  });
+  it("RM falha sem Fortitude nem dano; fora da Mesa falha sem gasto",()=>{
+    const {state,action}=fixture(100,0);const pending=applyAction(state,action,opts);
+    const sr=pending.interactiveRolls!.pending.find(r=>r.kind==="spell-resistance")!;
+    const result=applyAction(pending,{type:"resolve-roll",actorId:action.actorId,rollRequestId:sr.id},{nowMs:2000});
+    expect(result.interactiveRolls!.pending.some(r=>r.kind==="save")).toBe(false);expect(target(result).conditions).not.toContain("exhausted");expect(target(result).hp).toBe(100);
+    const other=fixture(0,0,false,false);expect(getLegalActions(other.state,other.action.actorId).some(a=>a.spellId===other.action.spellId)).toBe(false);
+    expect(()=>applyAction(other.state,other.action,opts)).toThrow();expect(other.state.combatants[0]!.preparedEntries?.find(e=>e.entryId===other.entry.entryId)?.spent).toBe(false);
+  });
+  it("alvo oculto e ocorrência ausente forjados não consomem recursos; ação pendente bloqueia nova conjuração",()=>{
+    const {state,action}=fixture(5,0);const frozen=structuredClone(state);
+    expect(()=>applyAction(state,action,{...opts,isTargetDetectable:()=>false})).toThrow();
+    expect(()=>applyAction(state,{...action,preparedEntryId:undefined},opts)).toThrow();
+    expect(state).toEqual(frozen);
+    const pending=applyAction(state,action,opts);
+    expect(()=>applyAction(pending,action,{nowMs:1500})).toThrow();
+    const sr=pending.interactiveRolls!.pending.find(r=>r.kind==="spell-resistance")!;
+    const other=projectInteractiveRollsForViewer(pending.interactiveRolls,{viewerRole:"player",viewerUserId:"other-user",hiddenCombatantIds:new Set([action.targetId])})!;
+    expect(other.pending).toHaveLength(0);
+    expect(()=>applyAction(pending,{type:"resolve-roll",actorId:action.targetId,rollRequestId:sr.id},{nowMs:2000})).toThrow();
+  });
+  it("origem oculta para alvo não é revelada pelo pedido P3 nem pelo efeito",()=>{
+    const {state,action}=fixture(0,100);
+    const pending=applyAction(state,action,{...opts,isTargetDetectable:(actor)=>actor.id===action.actorId});
+    const req=pending.interactiveRolls!.pending.find(r=>r.kind==="save")!;
+    expect(req.sourceHiddenFromPlayers).toBe(true);
+    const view=projectInteractiveRollsForViewer(pending.interactiveRolls,{viewerRole:"player",viewerUserId:"target-user",viewerControlledActorIds:new Set([action.targetId]),hiddenCombatantIds:new Set([action.actorId])})!;
+    expect(view.pending).toHaveLength(1);expect(JSON.stringify(view.pending)).not.toContain(action.actorId);
+    const result=applyAction(pending,{type:"resolve-roll",actorId:action.targetId,rollRequestId:req.id},{nowMs:2000});
+    const visible=sanitizeActiveEffectsForViewer(target(result).activeEffects,{viewerRole:"player",isOwner:true,hiddenActorIds:new Set([action.actorId])});
+    expect(JSON.stringify(visible)).not.toContain(action.actorId);
+    expect(visible.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")?.sourceHiddenFromPlayers).toBe(true);
+  });
+  it("persistência de Mesa, expiração no relógio de jogo e dissipação canônica preservam outra fonte",()=>{
+    const {state,action}=fixture(0,100);
+    const pending=applyAction(state,action,opts);
+    const req=pending.interactiveRolls!.pending.find(r=>r.kind==="save")!;
+    const settled=applyAction(pending,{type:"resolve-roll",actorId:action.targetId,rollRequestId:req.id},{nowMs:2000});
+    expect(target(settled).conditions).toContain("fatigued");
+    addCondition(target(settled),"fatigued"); // novo efeito independente (por exemplo, Fúria)
+    const vitals=extractHeroVitals(target(settled),"2026-12-27T00:00:00Z");
+    expect(vitals.activeEffects?.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")?.conditionClock?.mode).toBe("game-time");
+    const expired=advanceHeroVitalsGameTime(vitals,540,"2026-12-27T00:09:00Z");
+    expect(expired.conditions).toContain("fatigued");expect(expired.activeEffects?.some(e=>e.effectSpecId==="spell:ray-of-exhaustion")).toBe(false);
+    const rested=advanceHeroVitalsGameTime(expired,8*3600,"2026-12-27T08:09:00Z",{isLongRest:true});
+    expect(rested.conditions).not.toContain("fatigued");
+    let next=settled;
+    for(let i=0;i<4;i++){
+      const active=next.initiative[next.turnIndex]!.id;
+      next=applyAction(next,{type:"end-turn",actorId:active},{nowMs:3000+i*100});
+      if(next.initiative[next.turnIndex]!.id===action.actorId)break;
+    }
+    const dispel=next.combatants.find(c=>c.id===action.actorId)!.preparedEntries!.find(e=>e.spellId==="dispel-magic")!;
+    const effect=target(next).activeEffects!.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")!;
+    // Ordinary dispel currently rolls even on a self-origin effect; fix the synthetic roll, not the preexisting resolver.
+    for(let seed=1;seed<1000;seed++)if(rollD20(restoreRng(seed))>=15){next.rngState=seed;break;}
+    const dissipated=applyAction(next,{type:"cast",actorId:action.actorId,targetId:action.targetId,spellId:"dispel-magic",preparedEntryId:dispel.entryId,dispelMode:"targeted",dispelEffectId:effect.id},{nowMs:5000});
+    expect(target(dissipated).activeEffects?.some(e=>e.id===effect.id)).toBe(false);
+    expect(target(dissipated).conditions).toContain("fatigued");
+  });
+  it("reconcilia pedido obsoleto sem nova rolagem se alvo ou ocorrência deixar de ser válida",()=>{
+    const {state,action}=fixture(5,0);const pending=applyAction(state,action,opts);
+    const sr=pending.interactiveRolls!.pending.find(r=>r.kind==="spell-resistance")!;
+    target(pending).conditions.push("exhausted");
+    const result=applyAction(pending,{type:"resolve-roll",actorId:action.actorId,rollRequestId:sr.id},{nowMs:2000});
+    expect(result.rngState).toBe(pending.rngState);expect(result.interactiveRolls!.pending.length).toBe(0);
+    expect(result.interactiveRolls!.recentResolved.find(r=>r.id===sr.id)?.status).toBe("cancelled");
+    expect(target(result).activeEffects?.some(e=>e.effectSpecId==="spell:ray-of-exhaustion")).toBeFalsy();
+  });
+  it("Estender C4 preserva C3, DC nativa e fadiga anterior; timeout sem duplo resultado",()=>{
+    const {state,entry,action}=fixture(0,100,true);target(state).conditions=["fatigued"];
+    const pending=applyAction(state,action,opts);
+    const req=pending.interactiveRolls!.pending.find(r=>r.kind==="save")!;
+    expect(req.dc).toBe(21);
+    const result=applyAction(pending,{type:"resolve-roll",actorId:action.targetId,rollRequestId:req.id},{nowMs:12000});
+    expect(result.interactiveRolls!.recentResolved.find(r=>r.id===req.id)?.status).toBe("expired");
+    expect(target(result).conditions).toContain("exhausted");expect(target(result).conditions).toContain("fatigued");
+    expect(target(result).activeEffects?.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")?.durationRounds).toBe(180);
+    expect(target(result).activeEffects?.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")?.metamagic?.featId).toBe("extend-spell");
+    expect(result.combatants.find(c=>c.id===action.actorId)!.preparedEntries!.filter(e=>e.spellId===action.spellId&&e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
+  });
+});

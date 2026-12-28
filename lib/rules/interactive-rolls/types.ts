@@ -158,6 +158,8 @@ export interface PendingSpellSrBatch extends SpellSrCastMetadata {
 
 export type RollContinuation =
   | import("../spells/instant-death").InstantDeathSaveContinuation
+export type RollContinuation =
+  | import("../spells/p7-control/ray-exhaustion-host").RayHostContinuation
   | {kind:"r4-host-phase";actionId:string;phaseId:string}
   | {
       kind: "initiative-entry";

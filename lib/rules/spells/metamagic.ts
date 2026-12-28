@@ -35,12 +35,12 @@ export function validateDurationMetamagic(feats: readonly string[], spellId: str
   const effect = getSpellEffect(spellId);
   const extendableControl = effect?.kind === "control" && (effect.p6ControlMechanic === "crushing-despair" || spellId === "hold-animal" || spellId === "hideous-laughter");
   if (
-    !extendableControl &&
+    !(spellId === "ray-of-exhaustion" && featId === "extend-spell") && !extendableControl &&
     (effect?.kind !== "buff" || (!effect.fixedRounds && !effect.roundsPerCl && !effect.baseRoundsPlusPerCl))
   ) {
     return "A duração dessa magia não está homologada";
   }
-  if (effect.kind === "buff" && (effect.featherFall || effect.p2Mechanic === "obscuring-mist")) {
+  if (effect?.kind === "buff" && (effect.featherFall || effect.p2Mechanic === "obscuring-mist")) {
     return "A duração ou natureza dessa magia não está homologada para metamagia";
   }
   if (featId === "persistent-spell" && !PERSISTENT_RANGES.has(spellId)) return "Magia Persistente exige alcance pessoal ou fixo";

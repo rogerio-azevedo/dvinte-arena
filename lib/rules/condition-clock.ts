@@ -17,7 +17,7 @@ function validClock(clock:ActiveEffectConditionClock|undefined):clock is ActiveE
  return clock.mode==="game-time"||clock.mode==="manual";
 }
 function validSeconds(effect:ActiveEffect):boolean{
- return Object.keys(effect).every(k=>CONDITION_ONLY_KEYS.has(k))&&whole(effect.remainingSeconds)&&effect.remainingSeconds>0&&whole(effect.remainingRounds)&&
+ return (effect.effectSpecId!=="spell:ray-of-exhaustion"||((effect.spellLevel===undefined||effect.spellLevel===3)&&(!effect.metamagic||(effect.metamagic.featId==="extend-spell"&&!effect.metamagic.paidWithDmm&&!effect.metamagic.turnUndeadSpent))))&&Object.keys(effect).every(k=>CONDITION_ONLY_KEYS.has(k)||(effect.effectSpecId==="spell:ray-of-exhaustion"&&(k==="spellLevel"||k==="metamagic")))&&whole(effect.remainingSeconds)&&effect.remainingSeconds>0&&whole(effect.remainingRounds)&&
   effect.remainingRounds===Math.ceil(effect.remainingSeconds/6)&&whole(effect.durationSeconds)&&whole(effect.durationRounds)&&
   effect.durationSeconds===effect.durationRounds*6&&effect.remainingSeconds<=effect.durationSeconds&&
   (effect.durationKind==="rounds"||effect.durationKind==="minutes")&&effect.conditions.length===1&&effect.conditions.every(c=>supported.has(c)||

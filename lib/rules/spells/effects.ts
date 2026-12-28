@@ -222,6 +222,7 @@ export type SpellEffectFamily =
       spreadFeet: number;
     }
   | {kind:"instant-death";mechanic:"finger-of-death"|"power-word-kill"}
+  | {kind:"p7-ray-exhaustion"}
   | { kind: "p7-waves"; effectId: string; label: string }
   | {
       kind: "control";
@@ -1216,6 +1217,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
   },
   regenerate: { kind: "p8-regenerate" },
   "find-traps": {kind:"buff",effectId:"spell:find-traps",label:"Encontrar Armadilhas",roundsPerCl:10},
+  "ray-of-exhaustion": {kind:"p7-ray-exhaustion"},
   "waves-of-fatigue": {
     kind: "p7-waves", effectId: "spell:waves-of-fatigue", label: "Ondas de Fadiga",
   },

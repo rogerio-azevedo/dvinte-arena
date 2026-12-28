@@ -179,6 +179,8 @@ import {
   isSpellRuntimeExecutable,
 } from "../spells/runtime-contract";
 import { isP7WavesSpellId } from "../spells/p7-control/runtime-ids";
+import { prepareRayExhaustionContinuation,advanceRayExhaustionContinuation } from "../spells/p7-control/ray-exhaustion-continuation";
+import { enqueueOrResolveRayHost } from "../spells/p7-control/ray-exhaustion-host";
 import { applyP7WavesCondition, collectP7WavesVictims, p7WavesDirection, p7WavesImmunity } from "../spells/p7-control/waves-host";
 import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
@@ -7462,6 +7464,8 @@ function resolveSpell(
         ? resolveClericInflictConversion(actor, baseSpell.id, action.preparedEntryId)
         : resolvePreparedEntryForCast(actor, baseSpell.id, action.preparedEntryId)
     : undefined;
+  if(baseSpell.id==="ray-of-exhaustion" && (state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||!chosenEntry||opts.skipSpend||!action.preparedEntryId||chosenEntry.viaAnyspell||chosenEntry.domainRestricted||action.metamagic||
+    (actor.arcaneSpellFailurePercent??0)>0||chosenEntry.progressionId!=="wizard"||chosenEntry.circle!==(chosenEntry.preparedMetamagic?.featId==="extend-spell"?4:3)))throw new Error("Raio da Exaustão: piloto Mesa GM com P3, preparo exato de Mago C3/Estender C4 sem falha arcana por armadura.");
   if (cureConversion && (!chosenEntry || opts.skipSpend || action.metamagic ||
       !action.targetId || !state.combatants.some(c=>c.id===action.targetId && c.team===actor.team && isLivingCureTarget(c)))) {
     throw new Error("Conversão de cura inválida ou indisponível.");
@@ -7535,6 +7539,8 @@ function resolveSpell(
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
   if(isInstantDeathSpellId(spell.id)&&(!spellTarget||!canTargetInstantDeathSpell(state,actor,spellTarget)||
     !hasCombatantLineOfEffect(state,actor,spellTarget)||!hasCombatantLineOfSight(state,actor,spellTarget)))throw new Error("Alvo indisponível para a magia.");
+  if(spell.id==="ray-of-exhaustion"&&(!spellTarget||spellTarget.team===actor.team||!isTargetableEnemy(spellTarget)||
+    (activeActionOptions?.isTargetDetectable&&!activeActionOptions.isTargetDetectable(actor,spellTarget,state))))throw new Error("Alvo indisponível para a magia.");
   if (isP7WavesSpellId(spell.id) && !p7WavesDirection(state, actor, action)) throw new Error("Escolha uma direção válida para o cone.");
   const rawEffectiveCl = viaAnyspell?.casterLevel ?? divineProgression?.casterLevel ?? opts.casterLevelOverride ?? actor.casterLevel;
   const effectiveCl = Math.max(1, rawEffectiveCl - activeNegativeLevels(actor));
@@ -7639,7 +7645,7 @@ function resolveSpell(
   }
 
   // SRD 3.5 Blink: 20% de chance de magias próprias ativarem no Plano Etéreo (sem efeito no Material; espaço gasto)
-  if (hasActiveBlink(actor, visionMagicSuppressedAt(state, actor)) && spell.id !== "blink") {
+  if (hasActiveBlink(actor, visionMagicSuppressedAt(state, actor)) && spell.id !== "blink" && spell.id!=="ray-of-exhaustion") {
     const blinkSpellPct = rollDie(rng, 100);
     if (blinkSpellPct <= 20) {
       log(state, {
@@ -7784,7 +7790,7 @@ function resolveSpell(
     state.interactiveRolls?.enabled &&
     !activeActionOptions?.bypassInteractivePrompt &&
     !activeActionOptions?.aiAuto &&
-    !activeActionOptions?.srPreResolvedOutcomes
+    !activeActionOptions?.srPreResolvedOutcomes && spell.id!=="ray-of-exhaustion"
   ) {
     const enqueuedSr = tryEnqueueInteractiveSpellSr({
       state,
@@ -9654,6 +9660,22 @@ function resolveSpellEffect(
     return;
   }
 
+  if(effect.kind==="p7-ray-exhaustion") {
+    const target=state.combatants.find(c=>c.id===action.targetId);
+    const entry=actor.preparedEntries?.find(e=>e.entryId===castMetadata?.preparedEntryId);
+    if(state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||!target||!entry?.spent||entry.spellId!==spell.id||entry.progressionId!=="wizard"||entry.viaAnyspell||entry.domainRestricted)throw new Error("Raio da Exaustão indisponível neste contexto.");
+    const hit=resolveNonDamagingSpellRay(state,actor.id,target.id,spell,effectiveSpellRangeFeet(spell,cl),rng);
+    if(!hit)return;
+    if(hasSpellImmunityAgainst(target,spell.id)||hasAntimagicSuppressionAt(state,target))return;
+    const sr=effectiveSpellResistance(target,{inAntimagic:false});
+    const continuation=prepareRayExhaustionContinuation(state,{casterId:actor.id,targetId:target.id,castActionId:`ray:${state.interactiveRolls.nextSeq}:${state.round}:${state.rngState}:${state.log.length}`,occurrenceId:entry.entryId,cl,
+      dc:spellDc(castActor,3,spell.school),effectiveSpellLevel:3,slotCircle:entry.circle===4?4:3,extended:entry.circle===4,needsSr:sr>0});
+    if(!continuation)return;
+    const step=advanceRayExhaustionContinuation(continuation,{kind:"touch",passed:true});
+    if(step&&step.continuation.stage!=="settled")enqueueOrResolveRayHost(state,{kind:"p7-ray-exhaustion",ray:step.continuation,sr,srBonus:cl+penetrationBonus(castActor),castRound:state.round,
+      sourceHiddenFromTarget:Boolean(activeActionOptions?.isTargetDetectable&&!activeActionOptions.isTargetDetectable(target,actor,state))},rng,ev=>log(state,ev),activeActionOptions?.nowMs);
+    return;
+  }
   if (effect.kind === "p7-waves" && isP7WavesSpellId(spell.id)) {
       const victims = collectP7WavesVictims(state, actor, spell, action, activeActionOptions?.srBatchSnapshotTargetIds);
       for (const victim of victims) {
@@ -12775,6 +12797,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       const entry = preparedEntryId
         ? actor.preparedEntries?.find((e) => e.entryId === preparedEntryId)
         : resolvePreparedEntryForCast(actor, spellId);
+      if(spellId==="ray-of-exhaustion"&&(state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||!preparedEntryId||!entry||(actor.arcaneSpellFailurePercent??0)>0||entry.progressionId!=="wizard"||entry.viaAnyspell||entry.domainRestricted||entry.circle!==(entry.preparedMetamagic?.featId==="extend-spell"?4:3)))return;
       const cl = effectiveCasterLevelForSpell(actor, entry);
       const rangeFeet = effectiveSpellRangeFeet(def, cl);
       const effect = getSpellEffect(def.id);
@@ -12889,6 +12912,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           if (!entry.executable || entry.spent || entry.viaAnyspell || entry.preparedMetamagic) continue;
           const spellId = canonicalizeSpellId(entry.spellId);
           if(isInstantDeathSpellId(spellId)){pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
+          if(spellId==="ray-of-exhaustion") {pushCastActionsForSpell(spellId,defensive,entry.entryId);continue;}
           if (seenNormal.has(spellId) || !isSpellCastActionExecutable(spellId)) continue;
           seenNormal.add(spellId);
           pushCastActionsForSpell(spellId, defensive);
@@ -15258,6 +15282,7 @@ function applyActionImpl(
     if(matching.length!==1)throw new Error("Escolha o espaço de magia preparada exato.");
     normalizedAction.preparedEntryId=matching[0].entryId;
   }
+  if(normalizedAction.type==="cast"&&normalizedAction.spellId==="ray-of-exhaustion"&&!normalizedAction.preparedEntryId)throw new Error("Raio da Exaustão exige a ocorrência preparada exata.");
   const legal = customFlightAction || customMove ? [] : getLegalActions(next, actor.id);
   if (normalizedAction.metamagic) {
     if (normalizedAction.type !== "cast" || !normalizedAction.preparedEntryId || !normalizedAction.spellId) throw new Error("Metamagia exige preparo explícito");
