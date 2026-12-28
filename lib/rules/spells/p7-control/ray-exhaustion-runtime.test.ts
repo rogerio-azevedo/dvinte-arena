@@ -9,6 +9,8 @@ import { restoreRng,rollD20 } from "../../dice";
 import type { Combatant } from "../../types";
 import { extractHeroVitals,advanceHeroVitalsGameTime } from "@/lib/game/gm-campaign/engine";
 import { addCondition } from "../../conditions";
+import { syncRayExhaustionSuppression } from "./ray-exhaustion-host";
+import { advanceConditionClocks } from "../../condition-clock";
 import { sanitizeActiveEffectsForViewer } from "../../effective-sheet";
 import { queryCharacterCatalog } from "@/lib/server/gm-copilot/character-catalog";
 import { getHonestCatalogSupportForSpell } from "../runtime-contract";
@@ -118,6 +120,49 @@ describe("P7 piloto Mesa GM — Raio da Exaustão",()=>{
     const dissipated=applyAction(next,{type:"cast",actorId:action.actorId,targetId:action.targetId,spellId:"dispel-magic",preparedEntryId:dispel.entryId,dispelMode:"targeted",dispelEffectId:effect.id},{nowMs:5000});
     expect(target(dissipated).activeEffects?.some(e=>e.id===effect.id)).toBe(false);
     expect(target(dissipated).conditions).toContain("fatigued");
+  });
+  it("AMF suprime apenas o Raio durante movimento e restaura a condição ao sair, sem renovar o relógio",()=>{
+    const {state,action}=fixture(0,100);
+    const pending=applyAction(state,action,opts);
+    const req=pending.interactiveRolls!.pending.find(r=>r.kind==="save")!;
+    const settled=applyAction(pending,{type:"resolve-roll",actorId:action.targetId,rollRequestId:req.id},{nowMs:2000});
+    const victim=target(settled);
+    const ray=victim.activeEffects!.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")!;
+    expect(victim.conditions).toContain("fatigued");
+    const field=makeCombatant({id:"amf-fixture",name:"Campo QA",team:"party",kind:"pc",position:{x:8,y:2},hp:100,bab:1,attacks:[],abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10}});
+    field.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:settled.round,conditions:[],antimagicFieldRadiusFeet:10,durationRounds:90,remainingRounds:90}];
+    settled.combatants.push(field);settled.turnIndex=settled.initiative.findIndex(x=>x.id===victim.id);
+    syncRayExhaustionSuppression(settled);expect(victim.conditions).toContain("fatigued");
+    const move=getLegalActions(settled,victim.id).find(a=>a.type==="move"&&a.destination?.x===6&&a.destination.y===2)!;
+    expect(move).toBeTruthy();
+    const inside=applyAction(settled,move,{nowMs:2100});
+    expect(target(inside).conditions).not.toContain("fatigued");
+    expect(target(inside).activeEffects!.find(e=>e.id===ray.id)).toEqual(ray);
+    // An ordinary subsequent standard-as-move can leave the emanation.
+    const leave=getLegalActions(inside,victim.id).find(a=>a.type==="move"&&a.destination?.x===5&&a.destination.y===2)!;
+    expect(leave).toBeTruthy();
+    const outside=applyAction(inside,leave,{nowMs:2200});
+    expect(target(outside).conditions).toContain("fatigued");
+    expect(target(outside).activeEffects!.find(e=>e.id===ray.id)).toEqual(ray);
+  });
+  it("fadiga adquirida durante supressão é uma fonte independente; expiração não a apaga nem ressuscita o Raio",()=>{
+    const {state,action}=fixture(0,100);
+    const pending=applyAction(state,action,opts);
+    const req=pending.interactiveRolls!.pending.find(r=>r.kind==="save")!;
+    const settled=applyAction(pending,{type:"resolve-roll",actorId:action.targetId,rollRequestId:req.id},{nowMs:2000});
+    const victim=target(settled);
+    const caster=settled.combatants.find(c=>c.id===action.actorId)!;
+    caster.position={x:6,y:2};
+    caster.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:settled.round,conditions:[],antimagicFieldRadiusFeet:10,durationRounds:90,remainingRounds:90}];
+    syncRayExhaustionSuppression(settled);expect(victim.conditions).not.toContain("fatigued");
+    addCondition(victim,"fatigued");
+    expect(victim.activeEffects!.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")?.untrackedConditionClaims).toContain("fatigued");
+    syncRayExhaustionSuppression(settled);expect(victim.conditions).toContain("fatigued");
+    settled.round+=91;advanceConditionClocks(settled);syncRayExhaustionSuppression(settled);
+    expect(victim.activeEffects!.some(e=>e.effectSpecId==="spell:ray-of-exhaustion")).toBe(false);
+    expect(victim.conditions).toContain("fatigued");
+    caster.activeEffects=[];syncRayExhaustionSuppression(settled);
+    expect(victim.conditions).toContain("fatigued");
   });
   it("reconcilia pedido obsoleto sem nova rolagem se alvo ou ocorrência deixar de ser válida",()=>{
     const {state,action}=fixture(5,0);const pending=applyAction(state,action,opts);

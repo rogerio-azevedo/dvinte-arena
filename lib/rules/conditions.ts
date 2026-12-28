@@ -21,7 +21,12 @@ export function addCondition(c: Combatant, condition: Condition, fromTimedEffect
   ) {
     return;
   }
-  if(c.conditions.includes(condition)&&!fromTimedEffect)noteUntrackedConditionOverlap(c,condition);
+  // A timed Ray can be suppressed in an Antimagic Field, so the visible
+  // condition may be absent while its anchor still exists. Preserve any new
+  // independent claim even during suppression.
+  const suppressedRayClaim=(condition==="fatigued"||condition==="exhausted")&&
+    (c.activeEffects??[]).some(e=>e.effectSpecId==="spell:ray-of-exhaustion"&&e.conditionClock&&e.conditions.includes(condition));
+  if(!fromTimedEffect&&(c.conditions.includes(condition)||suppressedRayClaim))noteUntrackedConditionOverlap(c,condition);
   if (!c.conditions.includes(condition)) c.conditions.push(condition);
 }
 

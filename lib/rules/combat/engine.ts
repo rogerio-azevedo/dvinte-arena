@@ -180,7 +180,7 @@ import {
 } from "../spells/runtime-contract";
 import { isP7WavesSpellId } from "../spells/p7-control/runtime-ids";
 import { prepareRayExhaustionContinuation,advanceRayExhaustionContinuation } from "../spells/p7-control/ray-exhaustion-continuation";
-import { enqueueOrResolveRayHost } from "../spells/p7-control/ray-exhaustion-host";
+import { enqueueOrResolveRayHost ,syncRayExhaustionSuppression } from "../spells/p7-control/ray-exhaustion-host";
 import { applyP7WavesCondition, collectP7WavesVictims, p7WavesDirection, p7WavesImmunity } from "../spells/p7-control/waves-host";
 import { allocateSleepTargets, awakenMagicalSleep, hasMagicalSleep, srdSleepImmunity, usesSrdSleepAllocation, usesSrdSleepWake } from "../sleep-allocation";
 import { metamagicCost, metamagicDuration, metamagicSlotAdjustment, validateDivineMetamagic, validateDurationMetamagic, validateSceneBuffEntry } from "../spells/metamagic";
@@ -1118,6 +1118,7 @@ function isCombatantActiveInFight(c: Combatant): boolean {
 /** Su: AMF suppresses the condition, but not the elapsed duration.
  * Other/manual conditions are untouched. */
 function syncRebukeSuppression(state: CombatState): void {
+  syncRayExhaustionSuppression(state);
   for (const unit of state.combatants) {
     const active = (unit.activeEffects ?? []).some(e => e.effectSpecId === "divine:rebuke-undead" && (e.remainingRounds ?? 0) > 0);
     if (active) {

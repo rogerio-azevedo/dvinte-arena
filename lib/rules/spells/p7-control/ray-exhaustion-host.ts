@@ -1,5 +1,5 @@
 import { effectiveSaveBreakdown, immunityReasonForSave, type SaveContext } from "../../checks";
-import { applyActiveEffect,hasCondition } from "../../conditions";
+import { addCondition,applyActiveEffect,hasCondition } from "../../conditions";
 import { rollD20,type Rng } from "../../dice";
 import { enqueuePendingRoll,shouldPromptInteractiveRollForCombatant } from "../../interactive-rolls/core";
 import type { CanonicalRollResult } from "../../interactive-rolls/types";
@@ -19,6 +19,29 @@ export interface RayHostContinuation {
   castRound:number;
 }
 type Log=(event:CombatEvent)=>void;
+/** Only the timed Ray claim is suppressed in an Antimagic Field. The existing
+ * character condition is retained when a mundane/independent claim also
+ * sustains it. Keep the anchor and clock intact; entering/leaving AMF is not a
+ * dispel or a new cast and may never create another raw condition receipt. */
+export function syncRayExhaustionSuppression(state:CombatState):void {
+  for (const unit of state.combatants) {
+    if (hasCondition(unit,"dead")) continue;
+    const all=unit.activeEffects??[];
+    const rays=all.filter(e=>e.effectSpecId==="spell:ray-of-exhaustion"&&e.conditionClock&&(e.remainingRounds??0)>0);
+    if (!rays.length) continue;
+    const suppressed=hasAntimagicSuppressionAt(state,unit);
+    for(const condition of ["fatigued","exhausted"] as const) {
+      if(!rays.some(e=>e.conditions.includes(condition)))continue;
+      const independent=all.some(e=>e.untrackedConditionClaims?.includes(condition)||
+        (!rays.includes(e)&&e.conditions.includes(condition)));
+      if(suppressed&&!independent) {
+        // removeCondition clears provenance; suppression must never do that.
+        unit.conditions=unit.conditions.filter(c=>c!==condition);
+      } else if(!hasCondition(unit,condition)) addCondition(unit,condition,true);
+    }
+  }
+}
+
 /** Existing canonical combat rolls own this checkpoint. Re-check mutable state
  * before any random draw; a GM interruption cannot apply a stale condition. */
 export function liveRayHost(state:CombatState,host:RayHostContinuation):boolean {
