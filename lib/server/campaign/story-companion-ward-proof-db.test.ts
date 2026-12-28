@@ -72,7 +72,8 @@ describe.skipIf(!url)("Story Co-op ward proof C1a — disposable PostgreSQL",()=
   expect(await store.executeCampaign(a,request)).toEqual(receipt);
   const event=(await db.select().from(schema.campaignEvent).where(eq(schema.campaignEvent.campaignId,cid))).find(e=>e.requestKey===request.key)!;
   expect(event.actorId).toBe(a);
-  const after=await restore(),effect=after.activeCombat!.combatants.find(c=>c.id===dino.id)!.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison")!;
+  const after=await restore(),effect=after.activeCombat!.combatants.find(c=>c.id===dino.id)!.activeEffects?.find(e=>e.effectSpecId==="spell:neutralize-poison");
+  if(!effect)throw Error("Expected the canonical cast to produce the companion ward");
   expect(effect).toMatchObject({casterLevel:8,remainingSeconds:4800});expect(after.activeCombat!.combatants.find(c=>c.id===dino.id)!.hp).toBe(priorHp);
   // C1a fixture simulates the future host settlement ledger using the actual
   // committed cast's output. This is NOT a claim that capture/settlement is wired.
