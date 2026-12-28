@@ -2,6 +2,9 @@
  * The actual session store must persist captured origins at encounter start and
  * invoke only after authenticated owner, revision, active-lease/delegation checks. */
 import {createHash} from "node:crypto";
+import {z} from "zod";
+import {canAct} from "@/lib/rules/conditions";
+import {hasBlockingPendingRolls,hasPendingCombatResolution} from "@/lib/rules/interactive-rolls/core";
 import type {GmEncounterRunData,GmHeroMemberView} from "@/lib/game/gm-campaign/types";
 import {beginVerifiedArcaneEnlargeSelfCast} from "@/lib/rules/combat/engine";
 import {effectiveDomains} from "@/lib/game/multiclass";
@@ -48,4 +51,27 @@ export function startArcaneEnlargeSelfFromRun(input:ArcaneEnlargePilotRunInput){
       ownerUserId:input.requesterUserId,sessionId:context.sessionId,expectedRevision:context.currentRevision,
       sourceBuild:build,selfConsent:true,preparedEntryId:input.preparedEntryId,slotCircle:input.slotCircle},context);
   }catch{return null;}
+}
+
+
+/** Only private direct-store callers in staged QA. HTTP schema does not accept
+ * these command types. Parsing stays strict even for direct untyped callers. */
+export const stagedEnlargeCommandSchema=z.discriminatedUnion("type",[
+  z.object({type:z.literal("gm_enlarge_self_opt_in"),enabled:z.boolean()}).strict(),
+  z.object({type:z.literal("enlarge_self_cast_prepared"),actorId:z.string().min(1).max(180),preparedEntryId:z.literal("prep:cleric:1:dom:enlarge-person"),selfConsent:z.literal(true)}).strict(),
+]);
+/** Offer is a private owner-only attempt, NOT a geometry/threat oracle. */
+export function offerEnlargeSelfDomainAttempt(input:Omit<ArcaneEnlargePilotRunInput,"actionId"|"selfConsent"|"preparedEntryId"|"slotCircle">){
+ const {run,hero,context}=input;
+ if(!run.enlargeSelfPilotOptIn||!input.hostOptIn||!input.hostOwnerAuthorizationVerified||hero.userId!==input.requesterUserId||hero.heroId!==input.actorId)return null;
+ const actor=run.combat.combatants.find(c=>c.id===input.actorId&&c.ownerId===input.requesterUserId&&c.kind==="pc");
+ if(!actor)return null;
+ const captured=input.captured.find(o=>o.actorId===actor.id&&o.ownerUserId===input.requesterUserId);
+ if(!captured||captured.campaignId!==input.campaignId||captured.sessionId!==context.sessionId||captured.runId!==input.runId||
+   captured.encounterId!==run.encounterId||captured.revisionId!==run.revisionId||captured.revision>context.currentRevision||captured.buildHash!==digest(buildCopy(hero)))return null;
+ const pending=Boolean(actor.pendingSpellCast?.arcaneEnlargeSelf);
+ const entries=!pending&&run.combat.status==="active"&&run.combat.initiative[run.combat.turnIndex]?.id===actor.id&&canAct(actor)&&
+   !actor.usedStandard&&!actor.usedMove&&!actor.usedFullRound&&!hasBlockingPendingRolls(run.combat)&&!hasPendingCombatResolution(run.combat)&&
+   effectiveDomains(hero.build).includes("domain:strength")?(actor.preparedEntries??[]).filter(e=>e.entryId==="prep:cleric:1:dom:enlarge-person"&&!e.spent&&e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic).map(e=>({actorId:actor.id,preparedEntryId:e.entryId})):[];
+ return {entries,pending};
 }

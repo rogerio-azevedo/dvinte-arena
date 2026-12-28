@@ -180,3 +180,39 @@ O suporte permanece **Consulta**, sem nova rota ou flag e sem mutar ficha real.
   estado de conjuração, resolver Concentração, observar FOR/DEX/CA/dano/alcance
   e footprint da Ficha Viva e tabuleiro, reload e expiração. O checkpoint
   atual não oferece rota UI/PG: não simular esta homologação por API de teste.
+
+### C2-A — store staged (sem HTTP/MCP)
+
+A implementação privada faz a captura inicial em `start_encounter` e usa a
+transação oficial de `executeGmSessionCommand` (lock, CAS, payload/recibo), por
+um wrapper servidor separado e autoridade simbólica privada. Os dois comandos
+privados não pertencem ao schema HTTP e o store genérico recusa ambos mesmo
+se um caller contornar o parser. Opt-in per-run pelo Mestre exige cena pública,
+origem capturada e nenhuma resolução pendente; desativado por padrão no run.
+Apenas o jogador ativo, dono, ocorrência D1 exata e consentimento próprio; sem
+leases PC/peer, delegação Copilot, participação ausente ou revisão obsoleta.
+O status owner-only oferece tentativa sem consultar ameaça/geometria invisível,
+não retorna digest/origem/recibos; projeção limpa continuação privada também do
+snapshot GM. P3 Concentração manual de dono apenas (sem delegação), timeout
+canônico continua. Persistência atualiza vitais pelo host (D1 gasto). Nenhum CTA,
+rota HTTP/MCP, flag de produção, migração ou alteração do selo Consulta.
+
+QA: teste focal schema recusa ambos comandos privados e todos payloads fora
+do contrato; runtime focais 18 PASS (PG excluído, sem acesso a banco). A suíte
+`lib/server/gm-campaign/enlarge-self-staged-db.test.ts` prepara homologação do
+store privado com `ENLARGE_SELF_QA_DATABASE_URL=postgresql://...@127.0.0.1/...`
+cujo nome deve ser exatamente `dvinte_enlarge_self_qa`, schema já aplicado no
+banco descartável. Exige origem capturada e testa opt-in, owner/GM/outro,
+CAS/idempotência, dados privados ausentes do snapshot, apenas slot D1 gasto,
+rodada completa, crescimento, vitais e ficha global intacta. Não foi executada
+no Mac; Cloud fará TS, PG e regressão. Browser ainda indisponível por desenho.
+
+**Bloqueio adicional C2-B:** `applyHeroVitals` em `lib/game/gm-campaign/engine.ts`
+restaura `activeEffects` diretamente, sem reaplicar o footprint de Enlarge.
+Antes de qualquer rota pública, hidratar a geometria a partir do efeito e
+espaço atuais do novo mapa (sem usar posição antiga), preservar clock e gasto,
+suprimir/solicitar arbitragem quando espaço/AMF incompatível, tratar expiração
+fora do combate e dismiss/cancelamento no host. Testar troca de encontro e
+descanso/reload sem tamanho divergente; o cenário staged atual comprova apenas
+um encontro e não deve ser publicado como feature. Hosts Arena/Story e alvo
+terceiro continuam fora deste recorte.

@@ -372,6 +372,9 @@ export interface GmEncounterRunData {
   /** Private, host-only R4 metadata; NEVER serialize through viewer projections. */
   r4HostFacts?: R4PersistedHostFacts;
   r4CapturedOrigins?: readonly R4CapturedOrigin[];
+  /** Staged, server-only Enlarge pilot; never serialize these source receipts. */
+  enlargeSelfCapturedOrigins?: readonly import("@/lib/server/gm-campaign/enlarge-self-host-store").ArcaneEnlargeSelfCapturedOrigin[];
+  enlargeSelfPilotOptIn?: true;
 }
 
 export type GmEventVisibility = "public" | "actor-private" | "gm-secret";
@@ -557,6 +560,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   r4Pilot?:R4PlayerPilotView;
   /** Owner-only attempt options; never lists observers or results. */
   hideWardPilot?: { entries: { actorId:string; preparedEntryId:string }[] };
+  enlargeSelfPilot?: { entries: { actorId:string; preparedEntryId:string }[]; pending:boolean };
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
@@ -792,6 +796,9 @@ export type GmSessionCommand =
   | { type: "gm_intervene"; intervention: GmIntervention }
   | { type: "gm_set_r4_scene_facts"; facts:R4GmFactsInput }
   | { type:"hide_from_undead_cast_self";actorId:string;preparedEntryId:string }
+  /** Staged internal commands. Intentionally absent from HTTP sessionCommandEnvelopeSchema. */
+  | { type:"gm_enlarge_self_opt_in";enabled:boolean }
+  | { type:"enlarge_self_cast_prepared";actorId:string;preparedEntryId:string;selfConsent:true }
   | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:"dictum" }
   | { type:"r4_cancel_cast" }
   | { type:"gm_disable_r4_pilot" }

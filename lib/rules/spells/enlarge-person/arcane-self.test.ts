@@ -110,6 +110,7 @@ describe("private host arcane self Enlarge Person",()=>{
     state=JSON.parse(JSON.stringify(state));
     const action={type:"resolve-roll" as const,actorId:"caster",rollRequestId:req.id};
     expect(()=>applyAction(state,action,{nowMs:1011,rollResolutionSource:"manual",rollResolvedByUserId:"other"})).toThrow(/concentração pertence/i);
+    expect(()=>applyAction(state,action,{nowMs:1011,rollResolutionSource:"delegated",rollResolvedByUserId:"owner"})).toThrow(/concentração pertence/i);
     state=applyAction(state,action,{nowMs:1011,rollResolutionSource:"manual",rollResolvedByUserId:"owner"});
     expect(self(state).pendingSpellCast?.pendingDamageChecks).toHaveLength(0);
     state=applyAction(state,action,{nowMs:1012,rollResolutionSource:"manual",rollResolvedByUserId:"owner"});

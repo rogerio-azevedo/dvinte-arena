@@ -3668,8 +3668,8 @@ export function resolveInteractiveRollAction(
       req.deadlineAtMs !== null &&
       nowMs >= req.deadlineAtMs;
     const effectiveSource: RollResolutionSource = isPastDeadline ? "timeout" : source;
-    if(req.continuation.kind==="enlarge-self-concentration"&&effectiveSource==="manual"&&
-       req.authorizedController==="player"&&req.authorizedOwnerUserId!==options.resolvedByUserId)
+    if(req.continuation.kind==="enlarge-self-concentration"&&effectiveSource!=="timeout"&&
+       (effectiveSource!=="manual"||req.authorizedController!=="player"||req.authorizedOwnerUserId!==options.resolvedByUserId))
       throw new Error("A concentração pertence ao jogador autorizado.");
 
     resolveSinglePendingRoll(
