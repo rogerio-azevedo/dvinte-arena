@@ -54,11 +54,22 @@ describe.skipIf(!QA_DB)("P7 Raio — authoritative Mesa PostgreSQL",()=>{
   const cmd=async(uid:string,c:Command)=>send(uid,await envelope(c));
   const combat=async()=>(await snap()).encounter!.combat;
   const unit=async(id:string)=>(await combat()).combatants.find(c=>c.id===id)!;
+  // Authority belongs to the live campaign membership, not to the projected
+  // roll's optional owner field or global character id. Only these known fixture
+  // NPCs may be controlled by the GM; an unexpected actor fails the fixture.
+  const actorOwners=new Map([[w,p.id],[f,q.id]]);
+  const manualNpcIds=new Set(["qa-orc-1","qa-orc-2","qa-ray-npc","qa-ray-hidden","qa-ray-healer"]);
+  const authorizedActorUser=(actorId:string):string=>{
+    const owner=actorOwners.get(actorId);
+    if(owner)return owner;
+    if(manualNpcIds.has(actorId))return gm.id;
+    throw new Error(`Unmapped synthetic actor: ${actorId}`);
+  };
   await cmd(gm.id,{type:"scene_set_map",mapRef:{kind:"blank",mode:"grid",width:16,height:12}});
   await cmd(gm.id,{type:"scene_move_hero",heroId:w,position:{x:3,y:4}});
   await cmd(gm.id,{type:"scene_move_hero",heroId:f,position:{x:3,y:5}});
   await cmd(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:701});
-  for(const r of (await combat()).interactiveRolls?.pending??[])await cmd(r.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});
+  for(const r of (await combat()).interactiveRolls?.pending??[])await cmd(authorizedActorUser(r.actorId),{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});
   // Deterministic fixtures created solely in local PG; a known seed ensures an
   // ordinary successful touch without changing any runtime roll/result. Restore
   // the turn and set explicit test saves/SR so enemy random initiative cannot
@@ -133,10 +144,14 @@ describe.skipIf(!QA_DB)("P7 Raio — authoritative Mesa PostgreSQL",()=>{
   const npcCast=await buildAction("qa-ray-npc",f,3);
   await cmd(gm.id,{type:"combat_action",action:npcCast.action});
   const fort=(await combat()).interactiveRolls!.pending.find(r=>r.kind==="save"&&r.actorId===f)!;
-  expect(fort.authorizedOwnerUserId).toBe(q.id);
+  const ownFort=(await snap(q.id)).encounter!.combat.interactiveRolls!.pending.find(r=>r.id===fort.id);
+  expect(ownFort?.actorId).toBe(f);
+  // The owner must see their own request; optional owner metadata may be
+  // absent in the projection. The authoritative ACL is proved below.
   expect((await unit(f)).conditions).not.toContain("fatigued");
   const fCommand=await envelope({type:"combat_action",action:{type:"resolve-roll",actorId:f,rollRequestId:fort.id}});
   await expect(send(p.id,fCommand)).rejects.toThrow();
+  await expect(send(gm.id,fCommand)).rejects.toThrow();
   const fReceipt=await send(q.id,fCommand);expect(await send(q.id,fCommand)).toEqual(fReceipt);
   expect((await unit(f)).conditions).toContain("fatigued");
   expect((await snap(q.id)).encounter!.combat.combatants.find(c=>c.id===f)?.conditions).toContain("fatigued");
@@ -175,10 +190,10 @@ describe.skipIf(!QA_DB)("P7 Raio — authoritative Mesa PostgreSQL",()=>{
     for(let i=0;i<30;i++){
       const s=await combat();
       const req=s.interactiveRolls?.pending[0];
-      if(req){await cmd(req.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});continue;}
+      if(req){await cmd(authorizedActorUser(req.actorId),{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});continue;}
       const current=s.combatants.find(c=>c.id===s.initiative[s.turnIndex]?.id)!;
       if(i>0&&current.id===restActor.id)return;
-      await cmd(current.ownerId??gm.id,{type:"combat_action",action:{type:"end-turn",actorId:current.id}});
+      await cmd(authorizedActorUser(current.id),{type:"combat_action",action:{type:"end-turn",actorId:current.id}});
     }
     throw new Error("Turno do curador não alcançado");
   };
