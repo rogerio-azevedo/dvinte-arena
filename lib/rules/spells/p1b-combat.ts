@@ -29,6 +29,7 @@ import { isLivingCureTarget } from "./cleric-cure-conversion";
 import type { SpellEffectFamily } from "./effects";
 import { metamagicDuration } from "./metamagic";
 import { dispelP2ZonesInArea } from "./p2-combat";
+import { downgradeRayExhaustionForLesserRestoration } from "./p7-control/ray-exhaustion-recovery";
 import {
   ABILITY_LABEL_PT,
   ALL_ABILITY_KEYS,
@@ -440,11 +441,13 @@ export function resolveP1bRestorationEffect(input: {
 
     // SRD 3.5: também elimina fadiga e reduz exaustão para fadiga.
     if (hasCondition(target, "exhausted")) {
-      removeCondition(target, "exhausted");
-      target.activeEffects = (target.activeEffects ?? []).filter(
-        (e) => !e.conditions.includes("exhausted"),
-      );
-      addCondition(target, "fatigued");
+      if(!downgradeRayExhaustionForLesserRestoration(target)) {
+        removeCondition(target, "exhausted");
+        target.activeEffects = (target.activeEffects ?? []).filter(
+          (e) => !e.conditions.includes("exhausted"),
+        );
+        addCondition(target, "fatigued");
+      }
       summaryParts.push("melhora exaustão para fadiga");
     } else if (hasCondition(target, "fatigued")) {
       removeCondition(target, "fatigued");

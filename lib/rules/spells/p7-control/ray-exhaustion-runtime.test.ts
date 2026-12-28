@@ -11,6 +11,8 @@ import { extractHeroVitals,advanceHeroVitalsGameTime } from "@/lib/game/gm-campa
 import { addCondition } from "../../conditions";
 import { syncRayExhaustionSuppression } from "./ray-exhaustion-host";
 import { advanceConditionClocks } from "../../condition-clock";
+import { getSpell } from "../catalog";
+import { resolveP1bRestorationEffect } from "../p1b-combat";
 import { sanitizeActiveEffectsForViewer } from "../../effective-sheet";
 import { queryCharacterCatalog } from "@/lib/server/gm-copilot/character-catalog";
 import { getHonestCatalogSupportForSpell } from "../runtime-contract";
@@ -163,6 +165,36 @@ describe("P7 piloto Mesa GM — Raio da Exaustão",()=>{
     expect(victim.conditions).toContain("fatigued");
     caster.activeEffects=[];syncRayExhaustionSuppression(settled);
     expect(victim.conditions).toContain("fatigued");
+  });
+  it("Restauração Menor rebaixa o Raio para fadiga pelo tempo restante; segunda restauração remove a âncora",()=>{
+    for (const independent of [false,true]) {
+      const {state,action}=fixture(0,0);
+      const pending=applyAction(state,action,opts);
+      const req=pending.interactiveRolls!.pending.find(r=>r.kind==="save")!;
+      const settled=applyAction(pending,{type:"resolve-roll",actorId:action.targetId,rollRequestId:req.id},{nowMs:2000});
+      const victim=target(settled);
+      expect(victim.conditions).toContain("exhausted");
+      if(independent)addCondition(victim,"exhausted");
+      const old=victim.activeEffects!.find(e=>e.effectSpecId==="spell:ray-of-exhaustion")!;
+      const healer=makeCombatant({id:"healer-qa",name:"Curador QA",team:victim.team,kind:"pc",position:{x:4,y:2},hp:100,bab:1,attacks:[],abilities:{str:10,dex:10,con:10,int:10,wis:18,cha:10}});
+      const cure=()=>resolveP1bRestorationEffect({state:settled,actor:healer,target:victim,spell:getSpell("restoration-lesser"),
+        action:{type:"cast",actorId:healer.id,targetId:victim.id,spellId:"restoration-lesser"},cl:9,rng:restoreRng(101),logFn:()=>{}});
+      // Canonical settlement reducer: the separate P1B suite verifies all three
+      // full-round casting steps, slot debit, and interruption before this point.
+      cure();
+      expect(victim.conditions).not.toContain("exhausted");expect(victim.conditions).toContain("fatigued");
+      const downgraded=victim.activeEffects!.find(e=>e.id===old.id)!;
+      expect(downgraded).toMatchObject({conditions:["fatigued"],remainingSeconds:old.remainingSeconds,conditionClock:old.conditionClock});
+      expect(downgraded.untrackedConditionClaims?.includes("fatigued")??false).toBe(independent);
+      const vitals=extractHeroVitals(victim,"2026-12-27T00:00:00Z");
+      const expired=advanceHeroVitalsGameTime(vitals,540,"2026-12-27T00:09:00Z");
+      expect(expired.conditions.includes("fatigued")).toBe(independent);
+      expect(expired.activeEffects?.some(e=>e.effectSpecId==="spell:ray-of-exhaustion")).toBe(false);
+      cure();
+      expect(victim.conditions).not.toContain("fatigued");
+      expect(victim.activeEffects?.some(e=>e.effectSpecId==="spell:ray-of-exhaustion")).toBe(false);
+      syncRayExhaustionSuppression(settled);expect(victim.conditions).not.toContain("fatigued");
+    }
   });
   it("reconcilia pedido obsoleto sem nova rolagem se alvo ou ocorrência deixar de ser válida",()=>{
     const {state,action}=fixture(5,0);const pending=applyAction(state,action,opts);
