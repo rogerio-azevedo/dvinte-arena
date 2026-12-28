@@ -534,6 +534,8 @@ export function applyEconomyCommand(
 
   // --- COMPRA PADRÃO ---
   if (command.action === "buy") {
+    if(parseLegacyComposedId(command.itemId)?.specialAbilityIds.some(id=>id==="ability-weap-vicious"||id==="ability-weap-disruption"))
+      return {ok:false,error:"Encomende armas Vicious/Disruption pela forja.",status:400};
     const resolved = resolveCommercialItem(command.itemId);
     if (!resolved.ok) return { ok: false, error: resolved.error, status: 400 };
     if(parseLegacyComposedId(command.itemId)?.specialAbilityIds.includes(BANE_PROPERTY_ID))

@@ -20,6 +20,7 @@ export async function GET() {
       nameEn: w.nameEn,
       priceCp: w.price.kind === "priced" ? w.price.amountCp : 0,
       attackKind: w.attackKind,
+      damageTypes: w.damageTypes,
       proficiency: w.proficiency,
     }));
   const armors = getArmorShard()

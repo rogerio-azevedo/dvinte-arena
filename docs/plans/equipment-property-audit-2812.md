@@ -55,7 +55,7 @@ Escopo: shard SRD 3.5 versionado (75 entradas de tabela, 30 armas e 45 proteçõ
 | `ability-weap-brilliant-energy` (Brilliant energy) | Arma | reference | Consulta | Resolver CA de armadura/escudo, alvo morto-vivo/constructo/objeto e emissão luminosa. |
 | `ability-weap-dancing` (Dancing) | Arma | reference | Consulta | Entidade/relógio independente, mãos e retorno da arma. |
 | `ability-weap-defending` (Defensora) | Arma | reference | Consulta | Alocar melhoria da arma entre ataque e CA por turno; não acumular incorretamente. |
-| `ability-weap-disruption` (Disruption) | Arma | reference | Consulta | Arma contundente, morto-vivo, Vontade CD14 e destruição confirmada; manual/P3. |
+| `ability-weap-disruption` (Disruption) | Arma | reference | Parcial | V8 candidato: arma primária manufaturada contundente, tipo atual morto-vivo, Vontade CD14 P3 dono+GM, destruição sem dano de PV; offhand/artefatos e demais modos não homologados. |
 | `ability-weap-distance` (Distance) | Arma | reference | Consulta | Dobrar incremento de alcance, não a economia de munição. |
 | `ability-weap-flaming` (Flamejante) | Arma | reference | Parcial | V2–V4 melee, 1d6 fogo; versão anterior ranged único pacote. Comando padrão, supressão AMF e carry por instância no candidato melee; ranged não homologado. |
 | `ability-weap-flaming-burst` (Explosão Flamejante) | Arma | reference | Parcial | V3 melee: base 1d6 e d10 extra por multiplicador confirmado; comando melee integrado (burst crítico ainda ativo com base desligada); ranged não homologado. |
@@ -76,7 +76,7 @@ Escopo: shard SRD 3.5 versionado (75 entradas de tabela, 30 armas e 45 proteçõ
 | `ability-weap-throwing` (Throwing) | Arma | reference | Consulta | Arremesso legal da arma corpo a corpo, alcance, posse e recuperação. |
 | `ability-weap-thundering` (Thundering) | Arma | reference | Consulta | Dano sônico adicional em crítico confirmado e Fortitude CD14 contra surdez. |
 | `ability-weap-unholy` (Profana) | Arma | reference | Parcial | V4 +2d6 contra Bem, RD/Mal; fonte de empunhadura melee integrada no candidato; perda de slot mais alto e ranged ainda pendentes. |
-| `ability-weap-vicious` (Vicious) | Arma | reference | Consulta | Pacotes no alvo e no empunhador, autolesão e resolução após acerto. |
+| `ability-weap-vicious` (Vicious) | Arma | reference | Parcial | V8 candidato: arma primária melee manufaturada; 2d6 e 1d6 retorno não multiplicados, energia sem tipo, interrupção por autolesão e supressão AMF. |
 | `ability-weap-vorpal` (Vorpal) | Arma | reference | Parcial | V3 20 natural + confirmação, arma cortante e anatomia confirmada; anatomias exóticas, múltiplas cabeças, vampiros e outros casos não automatizados. |
 | `ability-weap-wounding` (Sanguinária) | Arma | reference | Consulta | Dano de CON por golpe, imunidade a crítico e recuperação apropriada. |
 

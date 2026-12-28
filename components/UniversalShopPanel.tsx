@@ -474,7 +474,7 @@ export function UniversalShopPanel({
           : composeOptions.weapons.find((w) => w.id === forgeBaseId)?.attackKind === "ranged"
             ? "ranged-weapon"
             : "melee-weapon";
-    return composeOptions.abilities.filter((ab) => ab.appliesTo.includes(targetTag));
+    return composeOptions.abilities.filter((ab) => ab.appliesTo.includes(targetTag) && (ab.id !== "ability-weap-disruption" || (targetTag === "melee-weapon" && (composeOptions.weapons.find(w => w.id === forgeBaseId)?.damageTypes?.includes("bludgeoning") ?? false))));
   }, [composeOptions, forgeCategory, forgeBaseId]);
 
   return (

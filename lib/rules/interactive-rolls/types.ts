@@ -157,6 +157,7 @@ export interface PendingSpellSrBatch extends SpellSrCastMetadata {
 }
 
 export type RollContinuation =
+  | import("../equipment-property-runtime/weapon-v8-riders").DisruptionContinuation
   | import("../spells/instant-death").InstantDeathSaveContinuation
   | import("../spells/p7-control/ray-exhaustion-host").RayHostContinuation
   | import("../spells/p7-control/touch-idiocy-host").IdiocyHostContinuation

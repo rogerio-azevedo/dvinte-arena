@@ -104,6 +104,7 @@ export interface ComposeCatalogOptions {
     nameEn?: string; // additive; cached options from the previous release remain valid
     priceCp: number;
     attackKind: "melee" | "ranged";
+    damageTypes?: string[]; // additive for cached pre-release options
     proficiency: "simple" | "martial" | "exotic";
   }[];
   armors: {

@@ -1,3 +1,4 @@
+import {canResolveDisruption,resolveDisruption} from "../equipment-property-runtime/weapon-v8-riders";
 import {weaponAlignmentNegativeLevels} from "../negative-levels";
 import {enlargeCarryInitiativeStats} from "../spells/enlarge-person/carry";
 import { applySingleConditionSpell } from "../spells/single-condition-spells";
@@ -456,6 +457,7 @@ export function reconcilePendingRollsOnState(
       continue;
     }
 
+    if(req.continuation.kind==="weapon-disruption-save"&&!canResolveDisruption(state,req.continuation)){toCancel.push({req,reason:"weapon-target-no-longer-valid"});continue;}
     if(req.continuation.kind==="spell-instant-death-save"&&!canResolveInstantDeathSave(state,req.continuation)){toCancel.push({req,reason:"spell-target-no-longer-valid"});continue;}
     if(req.continuation.kind==="combat-action-check"&&req.continuation.checkType==="defensive-cast"){
       const cont=req.continuation,entry=actor.preparedEntries?.find(e=>e.entryId===(cont.preparedEntryId??cont.action.preparedEntryId));
@@ -1143,6 +1145,12 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "weapon-disruption-save": {
+      result=resolveDisruption(state,cont,rng,{log:ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}),
+        kill:target=>hooks.killInstantDeath(state,target,cont.attackerId,"Disruption")});
+      if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;
+      break;
+    }
     case "spell-instant-death-save": {
       result=resolveInstantDeathSave(state,cont,rng,{log:ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}),
         hurt:(target,damage)=>hooks.hurt(state,target,damage,{damageType:"magic",ignoreDr:true}),
