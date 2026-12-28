@@ -75163,6 +75163,38 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "vigor-lesser",
+    "kind": "spell",
+    "editionScope": "dvinte-variant",
+    "namePt": "Vigor Menor",
+    "nameEn": "Lesser Vigor",
+    "aliases": [
+      "lesser vigor",
+      "vigor menor"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-1",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Cura Acelerada 1 por 10 + NC rodadas (máx. 15), em uma criatura viva tocada.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "spellLevels": {
+      "cleric": 1,
+      "druid": 1
+    },
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "vigor-mass-lesser",
     "kind": "spell",
     "editionScope": "dvinte-variant",

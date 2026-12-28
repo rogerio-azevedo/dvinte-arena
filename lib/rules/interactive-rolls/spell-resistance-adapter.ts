@@ -1,3 +1,4 @@
+import { charmAnimalTargetError } from "../spells/p2-rules";
 import {instantDeathImmunity} from "../spells/instant-death";
 import type {
   Ability,
@@ -169,7 +170,7 @@ export function collectInteractiveSpellSrPlan(
   if (!effect) return { eligible: out, snapshotTargetIds, hiddenTargetIds };
   // P2 possui seleção, imunidades e ordem de resolução próprias. Preserva o contrato
   // publicado até que cada família tenha adapter RM + save específico homologado.
-  if ((effect.kind === "control" || effect.kind === "buff") && effect.p2Mechanic) {
+  if ((effect.kind === "control" || effect.kind === "buff") && effect.p2Mechanic && spell.id!=="charm-animal") {
     return { eligible: out, snapshotTargetIds, hiddenTargetIds };
   }
 
@@ -231,10 +232,15 @@ export function collectInteractiveSpellSrPlan(
       break;
     }
     case "buff": {
-      if(spell.id==="vigorous-circle"){
+      if(spell.id==="vigorous-circle"||spell.id==="vigor-mass-lesser"){
         const checked=resolveAndValidateP1bTargets(state,actor,spell,action,effectiveCl);
         if(checked.ok) for(const target of checked.targets)
           if(!hasAntimagicSuppressionAt(state,target)) recordTarget(target,true);
+        break;
+      }
+      if(spell.id==="vigor-lesser"){
+        const target=focusFromAction??actor;
+        if(target.team===actor.team&&!target.hasNoConScore&&ctx.isLivingCureTarget(target)&&!hasAntimagicSuppressionAt(state,target))recordTarget(target,true);
         break;
       }
       const primaryTarget = focusFromAction ?? actor;
@@ -367,6 +373,10 @@ export function collectInteractiveSpellSrPlan(
         break;
       }
       if (!focus) break;
+      if(spell.id==="charm-animal"){
+        if(!charmAnimalTargetError(focus)&&!isImmuneToMindAffecting(focus)&&!hasAntimagicSuppressionAt(state,focus))recordTarget(focus,false);
+        break;
+      }
       if (effect.hdBudget) {
         const victims = ctx.collectSleepVictims(
           state,

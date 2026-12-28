@@ -4,6 +4,7 @@ import { effectiveSaveBreakdown, immunityReasonForSave, type SaveContext } from 
 import { applyActiveEffect, hasCondition } from "../../conditions";
 import { type Rng } from "../../dice";
 import { hasAntimagicSuppressionAt } from "../../flight";
+import { isInstantaneousOrExpiredEffect } from "../../effect-duration";
 import {
   enqueuePendingRoll,
   shouldPromptInteractiveRollForCombatant,
@@ -510,6 +511,30 @@ export function resolveP6MassBuffEffect(input: {
     const noCon = ability === "con" && combatantHasNoConScore(target);
     const prevConMod =
       ability === "con" && !noCon ? effectiveAbilityBreakdown(target, "con").modifier : 0;
+
+    // A repeated same-source CON buff must not remove its own real HP
+    // receipt or shorten a still-valid longer (e.g. Extended) duration.
+    // The cast is already paid; equal enhancement does not stack. Cross-
+    // source receipt ownership/expiry remains a separate ledger problem.
+    const ownConReceipt = ability === "con" && !noCon
+      ? (target.activeEffects ?? []).find(e=>e.effectSpecId===`spell:${mechanic}` && e.sourceActorId===actor.id && (e.conBonusHpGranted??0)>0 && !isInstantaneousOrExpiredEffect(e))
+      : undefined;
+    if (ownConReceipt) {
+      const oldSeconds=ownConReceipt.remainingSeconds ?? (ownConReceipt.remainingRounds===null?Infinity:(ownConReceipt.remainingRounds??0)*6);
+      const newSeconds=durMeta.remainingRounds===null?Infinity:(durMeta.remainingRounds??0)*6;
+      if(oldSeconds>=newSeconds){
+        hooks.logFn({type:"buff",actorId:actor.id,targetId:target.id,message:`${target.name} mantém ${labelPt} de duração maior ou igual; melhoria não acumula.`});
+        continue;
+      }
+      const replacementId=`eff-${mechanic}-${target.id}-${state.round}-${state.log.length}`;
+      // Same canonical source, greater remaining duration. Transfer the
+      // existing receipt to the refreshed occurrence, without changing HP.
+      target.activeEffects=(target.activeEffects??[]).map(e=>e.id===ownConReceipt.id
+        ? {...ownConReceipt,id:replacementId,rulesVersion,appliedRound:state.round,durationSeconds:undefined,remainingSeconds:undefined,...durMeta,metamagic:durMeta.metamagic,isPersistentSpell:durMeta.isPersistentSpell,casterLevel:cl}
+        : e);
+      hooks.logFn({type:"buff",actorId:actor.id,targetId:target.id,message:`${target.name} renova ${labelPt} (+4 melhoria em CON, sem novos PV).`});
+      continue;
+    }
 
     // Remove instância anterior desta mesma magia para atualizar duração limpa sem duplicar PV de CON
     const prevSame = (target.activeEffects ?? []).find((e) => e.effectSpecId === `spell:${mechanic}`);

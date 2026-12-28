@@ -140,6 +140,7 @@ export function isP1bMultiTargetSpell(spellId: string): boolean {
     id === "foxs-cunning-mass" ||
     id === "owls-wisdom-mass" ||
     id === "vigorous-circle" ||
+    id === "vigor-mass-lesser" ||
     id === "good-hope"
   );
 }
@@ -166,6 +167,7 @@ export function getP1bMaxTargets(spellId: string, casterLevel: number): number |
     case "good-hope":
       return cl;
     case "vigorous-circle":
+    case "vigor-mass-lesser":
       return Math.floor(cl/2);
     case "remove-paralysis":
       return 4;

@@ -78,6 +78,13 @@ Executados na worktree `dvinte-fleshraker-mm3-2712` com `--maxWorkers=1` (sem `n
 
 ---
 
+### Retomada do QA — 28/12
+
+- Build de produção e 23 testes focais de regras, integração e ActionBar passaram na worktree `qa/r4-divine-words-integrated-2812`.
+- Mesa com PostgreSQL descartável e Chrome 1280/390: personagem sintético transformou pela ActionBar, consumiu uma carga, recebeu o mesmo recibo no replay e manteve forma e carga após recarregar. O GLB respondeu e a decolagem persistiu a 5 pés. Com névoa individual, o NPC ocultado pelo Mestre permaneceu ausente do snapshot do jogador, inclusive após recarregar em voo.
+- A suíte MCP de economia passou 11/11 em PostgreSQL descartável. Uma segunda execução substituiu a corrida genérica por duas cotações simultâneas da armadura vermelha na mesma revisão do mesmo dono: uma compra, uma instância, um débito de 2.316.500 PC e `REVISION_CONFLICT` na outra execução.
+- A corrida específica entre duas contas MCP distintas e as adjudicações da Mesa registradas acima continuam pendentes. A variante vermelha foi usada apenas na ficha sintética. O selo segue `partial`.
+
 ## 4. Plano de Rollback Seguro (Sem Migração SQL)
 
 1. **Kill-switch rápido**: rebaixar `ARMOR_DRAGONSHAPE_INTEGRATED_SUPPORT` para `"reference"` e omitir `dragonshapePersistence` nos hosts (ativações ficam bloqueadas fail-closed; qualquer forma ativa pode retornar via `revertTransformationOnCombatant` sem drift de PV).

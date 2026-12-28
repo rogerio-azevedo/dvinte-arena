@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { R4GmFactsInputSchema } from "@/lib/rules/spells/r4-scene-facts";
+import { R4GmFactsInputSchema, R4DivineWordIdSchema } from "@/lib/rules/spells/r4-scene-facts";
 import {
   DEFAULT_BLANK_GRID_MAP_REF,
   MAX_BLANK_MAP_DIMENSION,
@@ -403,9 +403,17 @@ const lightSourceSchema = z.object({
 });
 
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
+  z.object({type:z.literal("enlarge_self_request"),actorId:z.string().min(1).max(180),operation:z.discriminatedUnion("kind",[
+    z.object({kind:z.literal("cast"),preparedEntryId:z.literal("prep:cleric:1:dom:enlarge-person")}).strict(),
+    z.object({kind:z.literal("cancel")}).strict(),
+    z.object({kind:z.literal("dismiss"),effectId:z.string().min(1).max(300)}).strict(),
+  ])}).strict(),
+  z.object({type:z.literal("enlarge_self_decide"),requestId:z.string().min(1).max(180),approve:z.boolean()}).strict(),
+  z.object({type:z.literal("purge_request"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180)}).strict(),
+  z.object({type:z.literal("purge_decide"),requestId:z.string().min(1).max(180),approve:z.boolean()}).strict(),
   z.object({type:z.literal("gm_set_r4_scene_facts"),facts:R4GmFactsInputSchema}).strict(),
   z.object({type:z.literal("hide_from_undead_cast_self"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180)}).strict(),
-  z.object({type:z.literal("r4_cast_prepared"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180),spellId:z.literal("dictum")}).strict(),
+  z.object({type:z.literal("r4_cast_prepared"),actorId:z.string().min(1).max(180),preparedEntryId:z.string().min(1).max(180),spellId:R4DivineWordIdSchema}).strict(),
   z.object({type:z.literal("r4_cancel_cast")}).strict(),
   z.object({type:z.literal("gm_disable_r4_pilot")}).strict(),
   z.object({
@@ -483,6 +491,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("start_encounter"),
+    majorCloakPilot: z.boolean().optional(),
     revisionId: z.string().min(1).max(100),
     fromCurrentScene: z.boolean().optional(),
     seed: z.number().int().min(1).max(2147483647).optional(),

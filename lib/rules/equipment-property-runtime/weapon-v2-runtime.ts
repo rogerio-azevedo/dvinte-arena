@@ -1,18 +1,35 @@
 /** Narrow runtime adapter: exact equipped melee instance, three base energy
- * properties and Holy. Legacy always-on elemental behavior is intentionally
- * explicit; per-instance command actions, burst and opposed-wielder penalty
+ * properties, their confirmed burst riders, Holy and scoped Vorpal. Legacy always-on elemental behavior is intentionally
+ * explicit; per-instance command actions and opposed-wielder penalty
  * remain separate work. No inference from item display name.
  */
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Alignment,AttackProfile,CharacterBuild,Combatant } from "../types";
 import { getCombatantEquipmentProfile,getWildShapeEquipmentState } from "../wild-shape-equipment";
-import { evaluateWeaponAttack,type AlignmentTag,type WeaponProperty } from "./weapon-v2";
+import { evaluateSpeedAttack,evaluateWeaponAttack,type AlignmentTag,type WeaponProperty } from "./weapon-v2";
 
-const IDS=["ability-weap-flaming","ability-weap-frost","ability-weap-shock","ability-weap-holy"] as const;
+const LEGACY_IDS=["ability-weap-flaming","ability-weap-frost","ability-weap-shock","ability-weap-holy"] as const;
+const BURSTS=["ability-weap-flaming-burst","ability-weap-icy-burst","ability-weap-shocking-burst"] as const;
+const V3_IDS=[...LEGACY_IDS,...BURSTS,"ability-weap-vorpal","ability-weap-speed"] as const;
+const ALIGNMENT_RUNTIME={
+  "ability-weap-holy":{id:"holy",opposed:"evil"},
+  "ability-weap-unholy":{id:"unholy",opposed:"good"},
+  "ability-weap-axiomatic":{id:"axiomatic",opposed:"chaotic"},
+  "ability-weap-anarchic":{id:"anarchic",opposed:"lawful"},
+} as const;
+const V4_ADDITIONS=["ability-weap-unholy","ability-weap-axiomatic","ability-weap-anarchic"] as const;
+const IDS=[...V3_IDS,...V4_ADDITIONS] as const;
 type RuntimePropertyId=typeof IDS[number];
-const BURSTS=["ability-weap-flaming-burst","ability-weap-icy-burst","ability-weap-shocking-burst"];
+type CertificateVersion="equipped-melee-v2-legacy-on"|"equipped-melee-v3-confirmed-riders"|"equipped-melee-v4-alignment-riders";
+const supportsVersion=(version:CertificateVersion,id:string):boolean=>(
+  version==="equipped-melee-v2-legacy-on"?LEGACY_IDS:
+  version==="equipped-melee-v3-confirmed-riders"?V3_IDS:IDS
+).some(value=>value===id);
+const hasNewRiders=(version:CertificateVersion)=>version!=="equipped-melee-v2-legacy-on";
+const isLegacyId=(id:string)=>LEGACY_IDS.some(value=>value===id);
+const isBurst=(id:string)=>BURSTS.some(value=>value===id);
 export type EquipmentWeaponV2Certificate={
-  version:"equipped-melee-v2-legacy-on";
+  version:CertificateVersion;
   instanceId:string; attackProfileId:string; enhancement:number;
   propertyIds:readonly RuntimePropertyId[];
 };
@@ -31,13 +48,12 @@ export function buildWeaponV2Certificate(build:Pick<CharacterBuild,"weaponId"|"i
   const inst=exactPrimaryWeaponInstance(build,itemId);
   const enhancement=inst?.composition?.enhancement;
   const ids=inst?.composition?.specialAbilityIds??[];
-  if(!inst||typeof enhancement!=="number"||!Number.isInteger(enhancement)||enhancement<1||enhancement>5||
-    ids.some(id=>BURSTS.includes(id)))return undefined;
+  if(!inst||typeof enhancement!=="number"||!Number.isInteger(enhancement)||enhancement<1||enhancement>5)return undefined;
   const propertyIds=ids.filter((id):id is RuntimePropertyId=>IDS.includes(id as RuntimePropertyId));
   if(!propertyIds.length)return undefined;
   // Keep duplicate IDs as invalid evidence; the pure evaluator suppresses those
   // rather than granting multiple packets or silently choosing one copy.
-  return {version:"equipped-melee-v2-legacy-on",instanceId:inst.instanceId,attackProfileId:itemId,enhancement,propertyIds};
+  return {version:propertyIds.some(id=>V4_ADDITIONS.some(next=>next===id))?"equipped-melee-v4-alignment-riders":propertyIds.some(id=>!isLegacyId(id))?"equipped-melee-v3-confirmed-riders":"equipped-melee-v2-legacy-on",instanceId:inst.instanceId,attackProfileId:itemId,enhancement,propertyIds};
 }
 const codes:Readonly<Record<Alignment,readonly AlignmentTag[]>>={
   LB:["lawful","good"],NB:["good"],CB:["chaotic","good"],LN:["lawful"],N:[],CN:["chaotic"],
@@ -54,17 +70,17 @@ function alignmentTags(actor:Pick<Combatant,"alignment"|"creatureType">):readonl
 }
 export function validWeaponV2Certificate(actor:Combatant,attack:AttackProfile):EquipmentWeaponV2Certificate|undefined{
   const cert=attack.equipmentWeaponV2;
-  if(!cert||cert.version!=="equipped-melee-v2-legacy-on"||actor.weaponItemId!==attack.id||
+  if(!cert||(cert.version!=="equipped-melee-v2-legacy-on"&&cert.version!=="equipped-melee-v3-confirmed-riders"&&cert.version!=="equipped-melee-v4-alignment-riders")||actor.weaponItemId!==attack.id||
       cert.attackProfileId!==attack.id||attack.kind!=="melee"||attack.unarmed||actor.meldedEquipment||
       typeof cert.enhancement!=="number"||!Number.isInteger(cert.enhancement)||cert.enhancement<1||cert.enhancement>5||
       !Array.isArray(cert.propertyIds)||
-      !cert.propertyIds.every(id=>IDS.includes(id)))return undefined;
+      !cert.propertyIds.every(id=>supportsVersion(cert.version,id)))return undefined;
   const equipped=getCombatantEquipmentProfile(actor)?.items.filter(i=>i.slot==="weapon"&&i.itemId===actor.weaponItemId);
   if(equipped?.length!==1||equipped[0]?.instanceId!==cert.instanceId)return undefined;
   const proof=equipped[0].weaponV2Evidence;
   if(!proof||proof.enhancement!==cert.enhancement||!Array.isArray(proof.propertyIds)||
-      proof.propertyIds.some(id=>BURSTS.includes(id)))return undefined;
-  const expected=proof.propertyIds.filter(id=>IDS.includes(id as RuntimePropertyId));
+      (cert.version==="equipped-melee-v2-legacy-on"&&proof.propertyIds.some(isBurst)))return undefined;
+  const expected=proof.propertyIds.filter(id=>supportsVersion(cert.version,id));
   if(expected.length!==cert.propertyIds.length||expected.some((id,i)=>id!==cert.propertyIds[i]))return undefined;
   const mask=getWildShapeEquipmentState(actor);
   if(mask){
@@ -74,21 +90,74 @@ export function validWeaponV2Certificate(actor:Combatant,attack:AttackProfile):E
   }
   return cert;
 }
-export function resolveWeaponV2Hit(actor:Combatant,attack:AttackProfile,target:Combatant){
+/** Canonical sequence creation/continuation owns the full-attack receipt. Never
+ * add this as a free strike in resolveAttack (standard, AoO, charge, cleave,
+ * whirlwind or each iterative strike). */
+export function hasCertifiedWeaponSpeed(actor:Combatant,attack:AttackProfile,equivalent:boolean,receiptId:string):boolean{
+  const cert=validWeaponV2Certificate(actor,attack);
+  if(!cert||!hasNewRiders(cert.version))return false;
+  return evaluateSpeedAttack({
+    weapon:{instanceId:cert.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,
+      properties:cert.propertyIds.filter(id=>id==="ability-weap-speed").map(()=>({id:"speed"}))},
+    chosenAttackInstanceId:cert.instanceId,fullAttack:true,fullAttackReceiptId:receiptId,
+    equivalentExtraAttackAlreadyGranted:equivalent,
+  }).kind==="extra";
+}
+type CriticalEvidence = "confirmed"|"failed"|"not-confirmed";
+export function hasConfirmedWeaponRider(actor:Combatant,attack:AttackProfile,natural:number):boolean{
+  const cert=validWeaponV2Certificate(actor,attack);
+  return !!cert&&hasNewRiders(cert.version)&&(
+    cert.propertyIds.some(id=>isBurst(id)&&cert.propertyIds.filter(value=>value===id).length===1)||
+    (natural===20&&attack.damageType==="slashing"&&cert.propertyIds.filter(id=>id==="ability-weap-vorpal").length===1));
+}
+
+/** Only verified single-head anatomy in this slice. Never infer from the unit's display name.
+ * Other creature types (including undead/vampire, multiple-head forms) need an anatomy
+ * contract rather than treating critical immunity as the answer. */
+export function vorpalOutcome(actor:Combatant,attack:AttackProfile,target:Combatant,natural:number,critical:CriticalEvidence):"sever"|"unverified"|"none"{
+  const cert=validWeaponV2Certificate(actor,attack);
+  if(!cert||!hasNewRiders(cert.version)||natural!==20||critical!=="confirmed"||
+    attack.damageType!=="slashing"||cert.propertyIds.filter(id=>id==="ability-weap-vorpal").length!==1)return "none";
+  const type=target.creatureType??"";
+  if(target.activeTransformation&&(target.warshaperLevel??0)>0)return "unverified";
+  if(target.undead&&target.templateId==="vampire-spawn")return "unverified";
+  if(target.undead||target.construct||target.swarm||target.incorporeal||target.amorphous||
+    /\b(undead|construct|swarm|incorporeal|ooze)\b/i.test(type))return "none";
+  // Metamorphosis changes anatomy. Original templateId must never be used while transformed.
+  const id=target.activeTransformation?.formId??target.templateId;
+  if(/^humanoid(?:\s*\(|$)/i.test(type)||
+    (/^giant(?:\s*\(|$)/i.test(type)&&["cave-troll","war-troll","troll","ogre"].includes(id??"")))return "sever";
+  return "unverified";
+}
+export function resolveWeaponV2Hit(actor:Combatant,attack:AttackProfile,target:Combatant,critical:CriticalEvidence="not-confirmed"){
   const certificate=validWeaponV2Certificate(actor,attack);
   if(!certificate)return null;
   const wearerAlignment=actor.alignment && Object.prototype.hasOwnProperty.call(codes,actor.alignment) ? alignmentTags(actor) : null;
-  // Opposed Holy wielding owes negative-level lifecycle. That effect is not
-  // implemented in this wave; suppress Holy only when wearer is unknown/opposed.
+  // Aligned weapons owe a source-bound negative level while an opposed
+  // creature wields them. That ledger is not implemented here: suppress only
+  // the affected alignment property (not the other properties of the item) and
+  // retain explicit adjudication instead of inventing or permanently draining
+  // a level. The verified compatible wielder path follows the canonical rules.
+  const wearerAdjudication:string[]=[];
   const properties:WeaponProperty[]=certificate.propertyIds.flatMap((id):WeaponProperty[]=>{
-    if(id==="ability-weap-holy")return wearerAlignment&&!wearerAlignment.includes("evil")?[{id:"holy"}]:[];
+    if(Object.prototype.hasOwnProperty.call(ALIGNMENT_RUNTIME,id)){
+      const rule=ALIGNMENT_RUNTIME[id as keyof typeof ALIGNMENT_RUNTIME];
+      if(!wearerAlignment||wearerAlignment.includes(rule.opposed)){
+        wearerAdjudication.push(!wearerAlignment?"unknown-wielder-alignment:"+rule.id:"opposed-wielder-level-pending:"+rule.id);
+        return [];
+      }
+      return [{id:rule.id}];
+    }
     if(id==="ability-weap-flaming")return [{id:"flaming",command:"on"}];
     if(id==="ability-weap-frost")return [{id:"frost",command:"on"}];
     if(id==="ability-weap-shock")return [{id:"shock",command:"on"}];
+    if(id==="ability-weap-flaming-burst")return [{id:"flaming-burst",command:"on"}];
+    if(id==="ability-weap-icy-burst")return [{id:"icy-burst",command:"on"}];
+    if(id==="ability-weap-shocking-burst")return [{id:"shocking-burst",command:"on"}];
     return [];
   });
-  return evaluateWeaponAttack({weapon:{instanceId:certificate.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,properties},
+  const effect=evaluateWeaponAttack({weapon:{instanceId:certificate.instanceId,activeEquipped:true,wielded:true,manufacturedMelee:true,properties},
     attackInstanceId:certificate.instanceId,effectiveEnhancement:certificate.enhancement,hit:true,
-    // only base energy and Holy in this wave; neither multiplies nor depends on critical.
-    critical:"not-confirmed",multiplier:2,target:{alignment:alignmentTags(target),creature:null}});
+    critical:hasNewRiders(certificate.version)?critical:"not-confirmed",multiplier:(hasNewRiders(certificate.version)?attack.critMultiplier:2) as 2|3|4,target:{alignment:alignmentTags(target),creature:null}});
+  return {...effect,adjudication:[...effect.adjudication,...wearerAdjudication]};
 }

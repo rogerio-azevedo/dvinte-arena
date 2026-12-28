@@ -249,9 +249,9 @@ describe("spellCapability — regra das oito categorias e contrato honesto (R0)"
     expect(staleLight.staleSnapshotDetected).toBe(true);
   });
 
-  test("auditoria integral sobre os 617 verbetes de magias: zero promoção indevida e zero falsa conjuração", () => {
+  test("auditoria integral sobre os 618 verbetes de magias: zero promoção indevida e zero falsa conjuração", () => {
     const shard = getSpellShard();
-    expect(shard).toHaveLength(617);
+    expect(shard).toHaveLength(618);
 
     for (const entry of shard) {
       const info = resolveSpellCapability({

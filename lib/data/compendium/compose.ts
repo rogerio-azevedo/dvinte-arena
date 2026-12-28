@@ -188,6 +188,9 @@ export function composeWeapon(
         `A propriedade ${rawSpec.namePt} não se aplica a armas ${base.attackKind === "ranged" ? "à distância" : "corpo a corpo"}.`,
       );
     }
+    if (abilityId === "ability-weap-vorpal" && !base.damageTypes.includes("slashing")) {
+      throw new Error("Vorpal exige arma corpo a corpo cortante.");
+    }
     const spec = abilityPricingFromEntry(rawSpec);
     abilityEquivalent += spec.bonusEquivalent;
     abilityFlatCp += spec.flatCp;

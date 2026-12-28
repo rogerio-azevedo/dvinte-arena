@@ -14,6 +14,7 @@ import {
   computeHiddenEnemyIdsForArenaViewer,
 } from "@/lib/server/arena-payload";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
+import { validSandboxMajorCloakEncounter } from "@/lib/server/arena-sandbox/major-cloak";
 import { getSessionUser } from "@/lib/server/session";
 
 const VALID_FLIGHT_INTENTS = new Set(["takeoff", "fly", "land", "hover"]);
@@ -150,6 +151,10 @@ export async function POST(
       { error: access.ok ? "Arena não encontrada" : access.error },
       { status: access.ok ? 404 : access.status },
     );
+  }
+  if (!validSandboxMajorCloakEncounter({ action, combat: found.combat, arenaId: found.id, stage: found.stage,
+    sandbox: found.progressionPolicy === "sandbox", multiplayer: found.mode === "multiplayer" })) {
+    return Response.json({ error: "Comando do manto não corresponde a esta etapa do treino." }, { status: 409 });
   }
   if (action.actionId) {
     const recordedByActionId = found.combat.actionLog.find(

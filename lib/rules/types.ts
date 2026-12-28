@@ -576,6 +576,11 @@ export interface ActiveEffect {
   /** Aflição mental (confusão, insanidade, enfraquecimento mental — removível por Restauração Maior / Cura Completa em Massa). */
   isMentalAffliction?: boolean;
   /** Snapshot reversível de crescimento mágico de tamanho (ex.: Força dos Justos). */
+  enlargePersonSuppressed?: boolean;
+  /** Private staged Mesa carry proof; omit in viewer projections. */
+  enlargeSelfCarryReceipt?: { sourceRunId:string; castId:string; entryId:string };
+  /** Unverified carry cannot reactivate itself at action boundaries. */
+  enlargePersonCarryBlocked?: boolean;
   sizeGrowthSnapshot?: {
     previousSize: Size;
     newSize: Size;
@@ -1004,7 +1009,7 @@ export interface AttackSequenceSlot {
   /** Penalidade iterativa canônica do slot (0, -5, -10, -15). */
   penalty: number;
   /** Origem do golpe extra no motor SRD 3.5. */
-  origin: "bab" | "haste" | "rapid-shot" | "natural";
+  origin: "bab" | "haste" | "weapon-speed" | "rapid-shot" | "natural";
   /** ID do perfil de ataque associado ao slot. */
   attackId: string;
   /** Membro natural canônico quando `source === "natural-multiattack"`. */
@@ -1049,7 +1054,7 @@ export interface CombatAttackSequence {
 export interface AttackSequenceSlotPreview {
   index: number;
   penalty: number;
-  origin: "bab" | "haste" | "rapid-shot" | "natural";
+  origin: "bab" | "haste" | "weapon-speed" | "rapid-shot" | "natural";
   attackId: string;
   attackName: string;
   totalBonus: number;
@@ -1383,6 +1388,8 @@ export interface CombatAction {
   hellfire?: boolean;
   /** Arma/desarma consentimento explícito para Escudo Infernal reativo (ação imediata, custa 1 dano CON). */
   armed?: boolean;
+  /** Revisão de encontro do comando de item por rodadas, enviada pelo cliente online. */
+  roundItemEncounterId?: string;
   /** Efeito metamágico escolhido na Infusão Infernal (Hellfire Warlock 2). */
   infusionMetamagic?: "empower" | "enlarge" | "widen" | "energy-substitution";
   /** Vestígio escolhido no ritual de Pacto de Alma (Pactuante). */
@@ -1674,6 +1681,8 @@ export interface PendingSpellCast {
   viaAnyspell?: AnyspellPreparationMeta;
   /** Danos sofridos durante a canalização pendentes de teste de Concentração (CD 10 + dano + círculo). */
   pendingDamageChecks?: number[];
+  /** Host-only one-round arcane self Enlarge Person. */
+  arcaneEnlargeSelf?: import("./spells/enlarge-person/arcane-self").ArcaneEnlargeSelfPending;
   /** Verdadeiro somente quando a conjuração foi autorizada sob arbitragem explícita de Mesa GM (nunca sequestra PC). */
   allowGmArbitrationOnPc?: boolean;
 }
@@ -1729,6 +1738,8 @@ export interface Combatant {
   equipmentAbilityBonuses?: Partial<AbilityScores>;
   /** Estado autoritativo da transformação ativa (Forma Selvagem, Metamorfose, etc.). */
   activeTransformation?: ActiveTransformation;
+  /** Imported invalid growth geometry; lock actions until GM repair, never teleport. */
+  sizeGrowthRepairRequired?: {previousSize:Size;previousReachFeet:number};
   /** Campos de companheiro animal / Elo / Compartilhar Magias. */
   knownTricks?: string[];
   hasCompanionLink?: boolean;
@@ -2149,6 +2160,9 @@ export interface CombatState {
   alignWeaponPilot?: true;
   alignWeaponLocalRunId?: string;
   alignWeaponLocalEligibleEntries?: Record<string,string[]>;
+  /** Settlement replay guard for host-only Enlarge Person lifecycle. */
+  enlargePersonSettlementReceipts?: string[];
+  enlargeSelfStartedIds?: string[];
 }
 
 export type GearKey =

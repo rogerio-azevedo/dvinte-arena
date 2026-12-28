@@ -21,7 +21,7 @@ import {
   amuletOfMightyFistsBonus,
   getWildShapeSupplementCatalogItem,
 } from "@/lib/rules/wild-shape-equipment";
-import { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
+import { ARMORS, SHIELDS, WEAPONS, EXPLICIT_WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
 import { MAGIC_ITEMS, MASTERWORK_ITEMS } from "./magic-items";
 
 export type ItemSlot =
@@ -83,7 +83,7 @@ export interface CatalogItem {
 }
 
 const MUNDANE_ITEMS: CatalogItem[] = [
-  ...WEAPONS.map((weapon) => ({
+  ...[...WEAPONS, ...EXPLICIT_WEAPONS].map((weapon) => ({
     id: weapon.id,
     name: weapon.name,
     slot: "weapon" as const,

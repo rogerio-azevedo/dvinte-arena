@@ -74,6 +74,22 @@ import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-co
 import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, CombatState, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
+/** Each DMM preparation owns its own explicit multi-target selection. No cast
+ * is dispatched by a target chip: the confirmation carries the exact slot,
+ * chosen targetIds and DMM cost in one canonical action. */
+function DivineMetamagicMassTargets({combat,actor,casts,entryId,spellId,meta,phone,disabled,defensive,onAction}: {
+  combat:CombatState|null; actor:Combatant; casts:CombatAction[]; entryId:string;
+  spellId:string; meta:DurationMetamagic; phone:boolean; disabled:boolean;
+  defensive:boolean; onAction:(action:CombatAction)=>void;
+}) {
+  const {selection}=useMassCastSelection({combat,actor,legal:casts,
+    visibleTargets:(combat?.combatants??[]).filter(c=>casts.some(a=>a.targetId===c.id)),
+    enabled:!disabled,spellId,preparedEntryId:entryId,defensive});
+  if(!selection)return <p className="text-[#b9a48a]">Seleção múltipla indisponível neste contexto.</p>;
+  return <MassCastPicker selection={selection} phone={phone} disabled={disabled}
+    onAction={action=>onAction({...action,preparedEntryId:entryId,metamagic:meta})}/>;
+}
+
 export interface SpellCastOptions {
   energyType?: EnergyProtectionType;
   targetWeaponId?: string;
@@ -2446,7 +2462,12 @@ export function ActionBar({
                 {" · "}{metamagicCost(meta.featId)} expulsões</p>
               {reason ? <p className="text-[#b9a48a]">{reason}</p> : casts.length === 0
                 ? <p className="text-[#b9a48a]">Sem alvo legal neste turno</p>
-                : <div className="mt-1 flex flex-wrap gap-1">
+                : isP1bMultiTargetSpell(entry.spellId)
+                  ? <DivineMetamagicMassTargets combat={massCastCombat??null} actor={actor} casts={casts}
+                      entryId={entry.entryId} spellId={entry.spellId} meta={meta}
+                      phone={phone} disabled={disabled} defensive={defensiveCast}
+                      onAction={action=>{onAction(action);setDrawer(null);}}/>
+                  : <div className="mt-1 flex flex-wrap gap-1">
                   {casts.map(act => {
                     const label = act.targetId === actor.id ? actor.name : combatantNames?.[act.targetId ?? ""] ??
                       targets.find(target => target.id === act.targetId)?.name;

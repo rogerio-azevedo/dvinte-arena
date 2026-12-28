@@ -304,6 +304,8 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P7 runtime: cone 9 m, energia negativa, RM sem TR, afeta todos exceto conjurador, vivos vulneráveis; aplica fadiga instantânea não dissipável sem elevar fadigado a exausto. Recuperação por descanso/cura. Consulta até QA real.",
   "finger-of-death":"Morte instantânea ou 3d6+NC (máx. +25) em Fortitude bem-sucedida, RM e proteção contra morte. Motor comum com P3.",
   "power-word-kill":"Limiar de PV atuais validado somente na resolução após RM, sem TR; proteção contra morte e mental. Motor comum.",
+  "vigor-mass-lesser": "SpC p.229: seleção explícita até 1 vivo aliado/2 NC, alcance 20 pés e 30 pés entre quaisquer dois; Cura Acelerada 1 por 10+NC até 25 rodadas, RM P3, sem acumular nem cura imediata. Recusa voluntária, fome/sede/asfixia e pré-buff em exploração permanecem fora do escopo.",
+  "vigor-lesser": "SpC p.229: um vivo aliado no toque, Cura Acelerada 1 por 10+NC até 15 rodadas; RM, estabilização, não acumula. Consulta até QA real; fome/sede/asfixia e recusa voluntária exigem arbitragem.",
   "vigorous-circle": "Suplemento SpC p.229: escolha explícita de vivos aliados, RM inofensiva, cura acelerada por turno, sem acumular; natureza de fome/sede/asfixia e construto vivo exige arbitragem. Consulta até QA real.",
   "find-traps": "P8: bônus de intuição em Procurar armadilha marcada no catálogo Story; piloto Mesa GM com pré-buff pessoal e pedido individual de Procurar confirmado pelo Mestre na cena tática (CD/resultado secretos). Sem detecção automática, desarme ou Procurar genérico; Consulta até QA real da nova superfície.",
   regenerate: "P8 runtime: 3 rodadas completas consecutivas, cura 4d8+NC (máx. +35), contusão, fadiga e exaustão de aliado vivo. Anatomia depende de arbitragem; Consulta até QA real.",
@@ -317,6 +319,8 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
     "P2 runtime: alcance Médio, criatura viva, 1 rodada/NC, Vontade anula, RM Sim, [Afeta a Mente]; paralisa na falha e executa novo teste de Vontade toda rodada no turno do alvo (ação completa, via especificação modular `repeatedSave` sem pre-roll falso); respeita imunidades mentais, Movimentação Livre, Remover Paralisia e Quebrar Encantamento.",
   "charm-person":
     "P2 runtime: alcance Curto, humanoide, 1 hora/NC, Vontade anula (+5 se ameaçado/atacado pelo conjurador/aliados), RM Sim, [Afeta a Mente]; torna NPC amigável ao conjurador sem transferir turno nem sequestrar PC, quebra imediatamente sob ameaça/ataque do grupo, suprimido por Proteção contra o Mal e inclui helper de disputa oposta de Carisma.",
+  "charm-animal":
+    "P2 extensão: Druida/Patrulheiro C1, animal NPC sem dono/companheiro, alcance Curto, 1 h/NC, Vontade anula (+5 ameaçado), RM Sim, amizade não transfere controle; quebra sob hostilidade e proteções mentais/AMF suprimem. Consulta até prova de host real; ordens/disputa Carisma e metamagia não homologadas.",
   "dominate-person":
     "P2 runtime: 1 rodada completa (conclui no início do próximo turno via `pendingSpellCast` sanitizado), alcance Curto, humanoide, 1 dia/NC, Vontade anula, RM Sim, [Afeta a Mente]; controle limitado por diretivas em humanoide NPC (ação de movimento; bloqueia ordens autodestrutivas; novo Vontade +2 contra ordens contrárias à natureza; suprimido por Proteção contra o Mal). Bloqueada fail-closed sobre PC real fora de arbitragem do Mestre — jamais sequestra PC ou cria permissão cruzada.",
 
@@ -481,7 +485,7 @@ function buildP0CoverageRecord(spellId: string): SpellCoverageRecord {
       ? ["lib/rules/spells/self-buffs-runtime.test.ts"]
       : ["daze-monster", "power-word-blind", "power-word-stun"].includes(canonical)
       ? ["lib/rules/spells/single-condition-spells.test.ts"]
-      : canonical === "vigorous-circle"
+      : canonical === "vigorous-circle" || canonical === "vigor-lesser"
       ? ["lib/rules/spells/vigorous-circle/runtime.test.ts"]
       : canonical === "find-traps"
       ? ["lib/campaign/exploration/exploration.test.ts"]

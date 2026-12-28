@@ -1,4 +1,6 @@
 "use client";
+import { EnlargeSelfGmPanel, EnlargeSelfOwnerPanel } from "./EnlargeSelfPanel";
+import { PurgeGmPanel, PurgeOwnerPanel } from "./PurgePilotPanel";
 import { HideWardOwnerPanel } from "./HideWardOwnerPanel";
 import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
 import {R4GmPilotPanel,R4OwnerPilotPanel} from "./R4PilotPanel";
@@ -8,6 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { ActionBar } from "@/components/arena/ActionBar";
+import {MajorCloakControl} from "@/components/arena/MajorCloakControl";
+import {projectMajorCloakOwnerView} from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
 import { useScopedFallImpactPreview } from "@/components/arena/useScopedFallImpactPreview";
 import { AooPrompt } from "@/components/arena/AooPrompt";
 import { InteractiveRollPrompt } from "@/components/arena/InteractiveRollPrompt";
@@ -1841,12 +1845,19 @@ function SessionTableLive({
     );
   }, [activeActor, isGmUi, snapshot.you]);
 
+  const ownerMajorCloakView=encounter&&activeActor?projectMajorCloakOwnerView(encounter.combat,activeActor):null;
+  const ownerMajorCloak=Boolean(!isGmUi&&ownCombatTurn&&activeActor&&activeActor.ownerId===snapshot.you&&
+    ownerMajorCloakView&&ownerMajorCloakView.remaining!==null);
   const actionBarExtraSlot =
+    ownerMajorCloak ||
     (ownCombatTurn && activeActor?.companionMeta && encounter) ||
     (ownCombatTurn && eligibleArtifactPowers.length > 0 && activeActor) ||
     (isGmUi && activeActorLease && (ownCombatTurn || activeActorLease.controller === "copilot")) ||
     (!isGmUi && myActiveLease) ? (
       <>
+        {ownerMajorCloak&&encounter&&activeActor&&<MajorCloakControl combat={encounter.combat} actor={activeActor}
+          legal={legalActions} disabled={busy||paused||presentation.presenting}
+          onAction={action=>sendCombatAction({...action,roundItemEncounterId:encounter.combat.roundItemContext?.encounterId})}/>}
         {ownCombatTurn && activeActor?.companionMeta && encounter && (
           <button
             type="button"
@@ -3514,8 +3525,16 @@ function SessionTableLive({
             {/* ABA AÇÕES / CENA */}
             {sideTab === "actions" && (
               <div className="space-y-3 text-xs">
+                {snapshot.viewerRole==="player"&&snapshot.enlargeOwnerPilot&&<EnlargeSelfOwnerPanel view={snapshot.enlargeOwnerPilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole==="gm"&&snapshot.enlargeOwnerRequest&&<EnlargeSelfGmPanel request={snapshot.enlargeOwnerRequest} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}
+                {snapshot.viewerRole === "player" && snapshot.purgePilot && (
+                  <PurgeOwnerPanel view={snapshot.purgePilot} busy={busy || paused} onSend={sendCommand} />
+                )}
+                {snapshot.viewerRole === "gm" && snapshot.purgeRequest && (
+                  <PurgeGmPanel request={snapshot.purgeRequest} busy={busy || paused} onSend={sendCommand} />
+                )}
                 {snapshot.viewerRole==="gm"&&snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
                 {!snapshot.encounter ? (
                   <>
@@ -4780,6 +4799,10 @@ function SessionTableLive({
           )}
           {mobileSheet === "gm" && isGmUi && snapshot.viewerRole === "gm" && (
             <div className="space-y-3">
+              {snapshot.purgeRequest && (
+                <PurgeGmPanel request={snapshot.purgeRequest} busy={busy || paused} onSend={sendCommand} />
+              )}
+              {snapshot.enlargeOwnerRequest&&<EnlargeSelfGmPanel request={snapshot.enlargeOwnerRequest} busy={busy||paused} onSend={sendCommand}/>}
               {snapshot.r4Pilot&&<R4GmPilotPanel key={snapshot.revision} revision={snapshot.revision} view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand}/>}
               {activeActor && !isActorNonPlayer && (
                 <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5 text-xs">
@@ -5078,8 +5101,12 @@ function SessionTableLive({
                     )}
                 </div>
               )}
+              {snapshot.viewerRole==="player"&&snapshot.enlargeOwnerPilot&&<EnlargeSelfOwnerPanel view={snapshot.enlargeOwnerPilot} busy={busy||paused} onSend={sendCommand}/>}
               {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
               {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}
+              {snapshot.viewerRole === "player" && snapshot.purgePilot && (
+                <PurgeOwnerPanel view={snapshot.purgePilot} busy={busy || paused} onSend={sendCommand} />
+              )}
               {snapshot.phase === "scene" && !isTheaterMode && myHeroBuild && myMemberVitals && (
                   <SceneBuffPanel build={myHeroBuild} vitals={myMemberVitals}
                     targets={snapshot.scene.party.map(h=>({id:h.id,name:h.name}))}

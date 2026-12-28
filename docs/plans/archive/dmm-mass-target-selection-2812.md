@@ -1,0 +1,5 @@
+# Metamagia Divina: seleção explícita em buffs multi-alvo
+
+A opção Metamagia Divina no painel de Magias oferecia botões de alvo único e despachava conjuração imediatamente. Isso ignorava o seletor de alvo em massa para uma magia como Vigor Menor em Massa ou Círculo Vigoroso. A UI deve permitir marcar alvos e confirmar uma vez, inclusive para dois preparos idênticos, mantendo a ocorrência exata e pagamento explícito (7 expulsões ao Persistir, 2 ao Estender). Reutiliza o seletor canônico, limita aos alvos projetados e legais no turno, valida alcance/dispersão por centro 3D e autoridade no motor. Não modifica custo, metamagia autorizada, elegibilidade, duração ou recursos da ficha. Sem contexto multi-alvo, bloqueia em vez de reduzir a um único alvo implícito. Não modifica pré-buffs de exploração nem o comportamento de slots convencionais.
+
+Gate: UI desktop/mobile Story client real + engine, PG Mesa com RM, ACL/replay, duas seleções e DMM custando 7 uma vez, Chrome desktop/mobile via UI, full suite, TS/lint/build. Sem flags/migrações.

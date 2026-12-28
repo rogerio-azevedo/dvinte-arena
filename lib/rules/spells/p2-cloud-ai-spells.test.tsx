@@ -179,21 +179,21 @@ function nextTurnOf(state: CombatState, actorId: string, opts?: Parameters<typeo
 describe("P2 — Contrato, honestidade de badges, Anyspell e fail-closed de custo (250 PO Visão da Verdade)", () => {
   test("registra os 17 IDs P2, 15 rotas promovidas por prova real por prova real e bloqueia Visão da Verdade (250 PO) sem gasto", () => {
     expect(SPELL_RUNTIME_CONTRACT_VERSION).toBe("spell-runtime-p2-v1");
-    expect(P2_SPELL_IDS).toHaveLength(17);
-    expect(SPELLS).toHaveLength(175);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(168);
-    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(175);
-    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(180);
+    expect(P2_SPELL_IDS).toHaveLength(18);
+    expect(SPELLS).toHaveLength(177);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(170);
+    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(177);
+    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(182);
 
     const summary = summarizeAllSpellCoverage();
-    expect(summary.totalAudited).toBe(180);
-    expect(summary.p2Count).toBe(17);
-    expect(summary.playableRuntimeCount).toBe(170);
+    expect(summary.totalAudited).toBe(182);
+    expect(summary.p2Count).toBe(18);
+    expect(summary.playableRuntimeCount).toBe(172);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
       partial: 64,
       manual: 0,
-      reference: 55,
+      reference: 57,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));
@@ -676,8 +676,11 @@ describe("P2 — Cegueira/Surdez e Silêncio (bloqueio verbal, sônico, móvel e
       spellId: "dispel-magic",
       preparedEntryId: dispelPrep.entryId,
     });
-    // Verifica que Dissipar Magia rodou o teste contra Silêncio (pode remover ou falhar dependendo da rolagem; valida via loop determinístico se necessário)
-    expect(state.log.some((e) => e.type === "dispel")).toBe(true);
+    // Próprio conjurador dissipa o Silêncio automaticamente, sem rolagem fictícia.
+    expect(state.zones?.some(z=>z.id===anchoredZone?.id)).toBeFalsy();
+    const ownDispel=state.log.filter(e=>e.type==="dispel").at(-1);
+    expect(ownDispel?.message).toContain("sucesso automático");
+    expect(ownDispel?.dice).toBeUndefined();
   });
 });
 

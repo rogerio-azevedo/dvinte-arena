@@ -97,4 +97,45 @@ describe.skipIf(!url)("R4 optional private fact records — disposable GM store"
   expect(resolveR4PersistedFacts((await load()).data,{...identity,revision:current.revision},heroId)).toMatchObject({kind:"manual"});
   expect(await db.select().from(schema.character).where(eq(schema.character.id,id))).toEqual(globalBefore);
  });
+ it("captures all 4 divine words, persists per-word allowedWordIds under SHA-256 and rejects unauthorized/tampered opt-in",async()=>{
+  const gm=await user("QA GM family"),player=await user("QA player family");
+  const id=randomUUID(),build:CharacterBuild={id,ownerId:player.id,name:"QA family cleric",raceId:"human",classId:"cleric",level:17,alignment:"N",deityId:"cause",domains:["domain:strength","domain:healing"],baseScores:{str:10,dex:10,con:12,int:10,wis:24,cha:12},skillRanks:{concentration:17},feats:[],weaponId:"mace",armorId:null,shieldId:null,spells:[],xp:136000,grimoire:{preparedSpells:{"7":["dictum","holy-word","blasphemy","word-of-chaos"]},revision:1}};
+  await db.insert(schema.character).values({id,ownerId:player.id,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build});
+  const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,id));
+  const camp=await store.createGmCampaign(gm.id,{title:"QA R4 family facts",description:"Disposable",alias:"GM",settings:DEFAULT_GM_CAMPAIGN_SETTINGS});
+  await store.updateGmCampaign(gm.id,camp.id,{status:"active"});
+  const inv=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:2});
+  const heroId=(await store.acceptGmInvite(player.id,"Player",inv.token,{alias:"Player",characterId:id})).heroId!;
+  const enc=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"QA family",objective:"test",publicDescription:"",mapPresetId:"blank:grid",mapRef:{kind:"blank",mode:"grid",width:12,height:10},aiDifficulty:"adventurer",
+   units:[{unitId:"qa-foe",label:"QA wolf",source:{kind:"srd",templateId:"wolf"},team:"monsters",position:{x:9,y:7},control:"manual"}],partySpawns:[{x:2,y:4}]});
+  const pub=await store.publishGmEncounter(gm.id,camp.id,enc.id);
+  const session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
+  const snap=()=>store.readGmSessionSnapshot(gm.id,camp.id,session.sessionId);
+  const exec=async(uid:string,command:Parameters<typeof store.executeGmSessionCommand>[3]["command"],rev?:number)=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,{expectedRevision:rev??(await snap()).revision,idempotencyKey:randomUUID(),command});
+  await exec(gm.id,{type:"start_encounter",revisionId:pub.revisionId,seed:2026});
+  for(const req of (await snap()).encounter!.combat.interactiveRolls?.pending??[])await exec(req.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+  await exec(gm.id,{type:"vision_configure",mode:"off",enabled:false});
+  const runId=(await snap()).encounter!.runId!;
+  const load=async()=>(await db.select().from(schema.gmEncounterRun).where(eq(schema.gmEncounterRun.id,runId)))[0]!;
+  const runRow=await load();
+  expect(runRow.data.r4CapturedOrigins?.find(o=>o.actorId===heroId)?.entries.map(e=>e.spellId)).toEqual(["dictum","holy-word","blasphemy","word-of-chaos"]);
+
+  const imm={immuneToSonic:false,immuneToDeafness:false,immuneToSlow:false,immuneToBlindness:false,immuneToDaze:false,immuneToWeakened:false,immuneToStun:false,immuneToParalysis:false,immuneToMindAffecting:false,immuneToConfusion:false,immuneToBanishment:false,immuneToInstantKill:false,hasStrengthScore:true,mindless:false,sightless:false};
+  const baseFacts:R4GmFactsInput={currentPlaneId:"qa-family-plane",currentPlaneIsTransitive:false,allowWordPilot:true,publicPilotEligibilityConsent:true,actors:runRow.data.combat.combatants.map(c=>({actorId:c.id,creatureType:c.id===heroId?"humanoid":"animal",intrinsicImmunities:imm,alignment:c.alignment??"N",hitDiceCount:c.hitDiceCount??2,homePlaneId:"qa-family-plane",isExtraplanar:false,canHearNaturally:true,canSpeakNaturally:c.kind==="pc",subtypes:[]}))};
+  // Per-word opt-in without public consent fails closed.
+  await expect(exec(gm.id,{type:"gm_set_r4_scene_facts",facts:{...baseFacts,publicPilotEligibilityConsent:false,allowedWordIds:["holy-word"]}})).rejects.toThrow(/incompletos/);
+  await expect(exec(gm.id,{type:"gm_set_r4_scene_facts",facts:{...baseFacts,allowedWordIds:[]}})).rejects.toThrow(/incompletos/);
+
+  // Persist explicit per-word subset in reverse order -> stored canonically and protected by SHA-256 factsHash.
+  await exec(gm.id,{type:"gm_set_r4_scene_facts",facts:{...baseFacts,allowedWordIds:["word-of-chaos","holy-word"]}});
+  const rev=(await snap()).revision;
+  const saved=await load();
+  expect(saved.data.r4HostFacts?.allowedWordIds).toEqual(["holy-word","word-of-chaos"]);
+  const identity={campaignId:camp.id,sessionId:session.sessionId,runId,revision:rev};
+  expect(resolveR4PersistedFacts(saved.data,identity,heroId)).toMatchObject({kind:"verified",executable:false});
+  const tampered=structuredClone(saved.data);
+  tampered.r4HostFacts!.allowedWordIds=["dictum","holy-word","word-of-chaos"];
+  expect(resolveR4PersistedFacts(tampered,identity,heroId)).toMatchObject({kind:"manual",reason:"private-host-facts-digest-mismatch"});
+  expect(await db.select().from(schema.character).where(eq(schema.character.id,id))).toEqual(globalBefore);
+ });
 });

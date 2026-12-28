@@ -22,8 +22,8 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as CompendiumSearchApiResponse;
     expect(data.items[0]?.id).toBe("fireball");
-    expect(data.meta?.totalEntries).toBe(2615);
-    expect(data.meta?.countsByKind.spell).toBe(617);
+    expect(data.meta?.totalEntries).toBe(2616);
+    expect(data.meta?.countsByKind.spell).toBe(618);
     expect(data.meta?.countsByKind["prestige-class"]).toBe(22);
     expect(data.meta?.countsByKind.monster).toBe(684);
 

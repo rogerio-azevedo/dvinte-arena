@@ -110,3 +110,35 @@ describe("Seleção real de Cura em Massa — ArenaClient e Story Coop",()=>{
     expect(h.result.current.selection?.action).toBeNull();
   });
 });
+
+it.each([false,true])("Metamagia Divina em massa %s: confirma alvos, C3 exato, 7 expulsões apenas uma vez",phone=>{
+  env.phone=phone;
+  const hero={...newHero({userId:"player-a",classId:"cleric",hero:null},13,"cleric-qa",21),name:"Ramza QA",alignment:"NB" as const,spells:[],
+    grimoire:{preparedSpells:{"cleric:3":["vigor-mass-lesser","vigor-mass-lesser"]},revision:1},
+    baseScores:{str:10,dex:10,con:18,int:10,wis:24,cha:18},feats:["extend-spell","persistent-spell","divine-metamagic"],divineMetamagicFeatId:"persistent-spell" as const};
+  const fighter={...newHero({userId:"player-b",classId:"fighter",hero:null},13,"fighter-qa",22),name:"Gunther QA"};
+  const c=combatantFromBuild(hero,{x:3,y:3}),f=combatantFromBuild(fighter,{x:5,y:3});
+  const foe=makeCombatant({id:"foe-qa",name:"Orc QA",team:"monsters",position:{x:12,y:8},hp:100,bab:1,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},attacks:[]});
+  const combat=startCombat({seed:31,party:[c,f],monsters:[foe],map:{width:15,height:12,walls:[]}});
+  combat.turnIndex=combat.initiative.findIndex(e=>e.id===c.id);
+  const actor=combat.combatants.find(x=>x.id===c.id)!;
+  actor.turnUndeadRemaining=9;actor.turnUndeadMax=9;actor.turnUndeadSpent=0;
+  actor.divineMetamagicFeatId="persistent-spell";
+  const entries=actor.preparedEntries!.filter(e=>e.spellId==="vigor-mass-lesser");expect(entries).toHaveLength(2);
+  const onAction=vi.fn<(a:CombatAction)=>void>();
+  render(<ArenaClient title="Story QA" combat={combat} builds={[hero,fighter]} stage={1} canControl={id=>id===actor.id} onAction={onAction} skipInitialPlayback accessibleTargets sheetContext="story-combat"/>);
+  fireEvent.click(screen.getByRole("button",{name:/^Magia/i}));
+  const groups=screen.getAllByRole("group",{name:"Alvos múltiplos da magia"});expect(groups).toHaveLength(2);
+  const group=groups[1]!;
+  fireEvent.click(within(group).getByRole("button",{name:/Ramza QA/}));
+  fireEvent.click(within(group).getByRole("button",{name:/Gunther QA/}));
+  expect(onAction).not.toHaveBeenCalled();
+  fireEvent.click(within(group).getByRole("button",{name:/Conjurar \(2\/6\)/}));
+  expect(onAction).toHaveBeenCalledTimes(1);
+  const action=onAction.mock.calls[0]![0];
+  expect(action).toMatchObject({actorId:actor.id,spellId:"vigor-mass-lesser",preparedEntryId:entries[1]!.entryId,targetIds:[actor.id,f.id],metamagic:{featId:"persistent-spell",paidWithDmm:true}});
+  const next=applyAction(combat,action),caster=next.combatants.find(x=>x.id===actor.id)!;
+  expect(caster.turnUndeadRemaining).toBe(2);
+  expect(caster.preparedEntries!.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entries[1]!.entryId]);
+  for(const id of [actor.id,f.id])expect(next.combatants.find(c=>c.id===id)!.activeEffects?.find(e=>e.effectSpecId==="spell:vigor-mass-lesser")).toMatchObject({fastHealing:1,durationRounds:14400,isPersistentSpell:true});
+});

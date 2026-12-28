@@ -1,9 +1,14 @@
-import { beginVerifiedHideWardSelfCast } from "@/lib/rules/combat/engine";
+import {beginVerifiedInvisibilityPurgeSelfCast} from "@/lib/rules/combat/engine";
+import {ENLARGE_SELF_D1,validCarryStructure} from "@/lib/rules/spells/enlarge-person/carry";
+import {reconcileEnlargePersonSuppression} from "@/lib/rules/spells/enlarge-person/lifecycle";
+import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun,offerEnlargeSelfDomainAttempt,stagedEnlargeCommandSchema,verifyEnlargeSelfCarriedOrigin} from "./enlarge-self-host-store";
+import { beginVerifiedHideWardSelfCast,cancelVerifiedEnlargeSelfCast,dismissVerifiedEnlargeSelf } from "@/lib/rules/combat/engine";
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
-import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
+import {isR4PublicScene,startR4PilotFromRun,buildR4GmPilotView,buildR4PlayerPilotView} from "./r4-host-runtime-store";
+import {createMesaMajorCloakContext,isMesaMajorCloakPilotEnabled,verifyMesaMajorCloakCommand} from "./major-cloak-pilot";
 import {cancelR4Runtime} from "@/lib/rules/spells/r4-host-runtime";
-import {authorR4HostFacts,captureR4Origins,verifyR4FactsEnvelope} from "./r4-host-facts";
+import {authorR4HostFacts,captureR4Origins} from "./r4-host-facts";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
@@ -267,6 +272,24 @@ import {
 import { loadSessionPresenceMapTx } from "./presence-store";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Read only the bounded same-campaign source runs referenced by these heroes. */
+export async function loadVerifiedEnlargeCarryForHeroesTx(tx:Tx,campaignId:string,heroes:readonly GmHeroMemberView[]){
+  const carryRunIds=[...new Set(heroes.flatMap(h=>(h.vitals.activeEffects??[]).flatMap(e=>{
+    const id=e.enlargeSelfCarryReceipt?.sourceRunId;
+    return e.effectSpecId==="spell:enlarge-person"&&typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)?[id]:[];
+  })))];
+  const sources=carryRunIds.length?await tx.select().from(gmEncounterRun).where(and(eq(gmEncounterRun.campaignId,campaignId),eq(gmEncounterRun.status,"finished"),inArray(gmEncounterRun.id,carryRunIds))):[];
+  const verifiedEnlargeCarry=new Map<string,string>();
+  for(const hero of heroes){
+    const effects=(hero.vitals.activeEffects??[]).filter(e=>e.effectSpecId==="spell:enlarge-person");
+    if(effects.length!==1)continue;
+    const effect=effects[0]!;
+    if(verifyEnlargeSelfCarriedOrigin({campaignId,hero,effect,source:sources.find(r=>r.id===effect.enlargeSelfCarryReceipt?.sourceRunId)}))verifiedEnlargeCarry.set(hero.heroId,effect.id);
+  }
+  return verifiedEnlargeCarry;
+}
+
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -769,7 +792,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                 revision: h.revision,
                 vitals:
                   member.role === "gm"
-                    ? h.vitals
+                    ? {...h.vitals,activeEffects:sanitizeActiveEffectsForViewer(h.vitals.activeEffects,{viewerRole:"gm"})}
                     : {
                         ...h.vitals,
                         activeEffects: sanitizeActiveEffectsForViewer(h.vitals.activeEffects, {
@@ -2897,42 +2920,6 @@ export async function readGmSessionSnapshot(
           if(entries.length)hideWardPilot={entries};
         }
       }
-      let r4PlayerPilot:import("@/lib/game/gm-campaign/types").R4PlayerPilotView|undefined;
-      let r4GmPilot:import("@/lib/game/gm-campaign/types").R4GmPilotView|undefined;
-      if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
-        const pending=runData.combat.interactiveRolls?.pendingR4Cast;
-        const publicScene=isR4PublicScene(runData);
-        const currentFacts=hasR4PublicPilotPolicy(runData)&&
-          !!verifyR4FactsEnvelope(runData,{campaignId,sessionId,runId:sess.activeRunId,revision:sess.revision});
-        if(member.role==="gm"&&!effectivePlayerView&&(pending||runData.r4CapturedOrigins?.some(o=>o.entries.some(e=>e.spellId==="dictum")))){
-          r4GmPilot={status:pending?"pending":currentFacts&&publicScene?"confirmed":"manual",publicScene,actors:runData.combat.combatants.map(c=>({
-            actorId:c.id,name:c.name,alignment:c.alignment,hitDiceCount:c.hitDiceCount,creatureType:c.undead?"undead":c.construct?"construct":c.creatureType?.split("(")[0]?.trim().toLowerCase().replaceAll(" ","-"),
-          }))};
-        }else if(member.role==="player"){
-          const hero=heroByUser.get(userId);
-          const actor=hero&&runData.combat.combatants.find(c=>c.id===hero.id&&c.ownerId===userId);
-          const wordEntries=actor?.preparedEntries?.filter(e=>e.spellId==="dictum"&&e.circle===7&&!e.spent)??[];
-          const ownPending=Boolean(actor&&pending?.intent.actorId===actor.id);
-          if(hero&&actor&&(wordEntries.length||ownPending)){
-            r4PlayerPilot={entries:[],pending:ownPending};
-            if(!pending&&currentFacts&&!sess.scene.pendingCheckRequests?.length&&
-              !activePcLeases.some(l=>l.combatantId===actor.id&&l.status==="active"&&l.expiresAtMs>nowMs)){
-              let delegationActive=false;
-              try{
-                const [del]=await tx.select().from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.encounterRunId,sess.activeRunId),eq(gmCopilotCombatDelegation.status,"active"))).orderBy(desc(gmCopilotCombatDelegation.createdAt)).limit(1);
-                delegationActive=!!del&&del.expiresAt.getTime()>nowMs;
-              }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
-              if(!delegationActive){
-                for(const entry of wordEntries){
-                  const proof=offerR4OwnerAttempt({run:runData,campaignId,context:{sessionId,runId:sess.activeRunId,currentRevision:sess.revision,nextRevision:sess.revision+1},hero:{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals},actorId:actor.id,requesterUserId:userId,preparedEntryId:entry.entryId,spellId:"dictum",actionId:"r4-ui-preflight:"+entry.entryId,nowMs});
-                  if(proof)r4PlayerPilot.entries.push({actorId:actor.id,preparedEntryId:entry.entryId,spellId:"dictum",domainRestricted:proof.entry.domainRestricted});
-                }
-              }
-            }
-          }
-        }
-      }
-
       const peerDelegationEnabled = isGmPeerDelegationEnabled();
       const [activePeerDelegationLeases, pendingPeerDelegationInvites] = await Promise.all([
         loadActivePeerLeasesForSessionTx(tx, {
@@ -2948,11 +2935,39 @@ export async function readGmSessionSnapshot(
         }),
       ]);
 
+      let enlargeSelfPilot:import("@/lib/game/gm-campaign/types").PlayerSessionSnapshot["enlargeSelfPilot"];
+      let r4PlayerPilot:import("@/lib/game/gm-campaign/types").R4PlayerPilotView|undefined;
+      let r4GmPilot:import("@/lib/game/gm-campaign/types").R4GmPilotView|undefined;
+      if(runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"){
+        r4GmPilot=buildR4GmPilotView({run:runData,campaignId,sessionId,runId:sess.activeRunId,
+          revision:sess.revision,viewerRole:member.role,effectivePlayerView});
+        if(member.role==="player"){
+          const hero=heroByUser.get(userId);
+          const hasActivePcLease=!!hero&&(activePcLeases.some(l=>l.combatantId===hero.id&&l.status==="active"&&l.expiresAtMs>nowMs)||
+            activePeerDelegationLeases.some(l=>l.combatantId===hero.id&&l.status==="active"&&l.expiresAtMs>nowMs));
+          let delegationActive=false;
+          try{
+            const [del]=await tx.select().from(gmCopilotCombatDelegation).where(and(eq(gmCopilotCombatDelegation.encounterRunId,sess.activeRunId),eq(gmCopilotCombatDelegation.status,"active"))).orderBy(desc(gmCopilotCombatDelegation.createdAt)).limit(1);
+            delegationActive=!!del&&del.expiresAt.getTime()>nowMs;
+          }catch(err){if(!isMissingCopilotRelationError(err))throw err;}
+          r4PlayerPilot=buildR4PlayerPilotView({run:runData,campaignId,sessionId,runId:sess.activeRunId,
+            revision:sess.revision,viewerRole:member.role,userId,
+            hero:hero?{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals}:undefined,
+            hasPendingCheckRequests:Boolean(sess.scene.pendingCheckRequests?.length),hasActivePcLease,delegationActive,nowMs});
+          const actor=hero&&runData.combat.combatants.find(c=>c.id===hero.id&&c.ownerId===userId);
+          if(hero&&actor&&runData.enlargeSelfPilotOptIn&&!sess.scene.pendingCheckRequests?.length&&!hasActivePcLease&&!delegationActive)
+            enlargeSelfPilot=offerEnlargeSelfDomainAttempt({run:runData,captured:runData.enlargeSelfCapturedOrigins??[],campaignId,runId:sess.activeRunId,
+              context:{sessionId,currentRevision:sess.revision,nextRevision:sess.revision+1,nowMs},hero:{heroId:hero.id,userId,alias:member.alias,build:hero.build,vitals:hero.vitals},
+              actorId:actor.id,requesterUserId:userId,hostOwnerAuthorizationVerified:true,hostOptIn:true})??undefined;
+        }
+      }
+
       return projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
         privateNotes: member.role === "gm" ? (camp.privateNotes ?? "") : undefined,
-        r4PlayerPilot,r4GmPilot,hideWardPilot,
+        r4PlayerPilot,r4GmPilot,hideWardPilot,enlargeSelfPilot,
+        majorCloakPilotAvailable:isMesaMajorCloakPilotEnabled(),
         sessionId: sess.id,
         phase: sess.phase,
         revision: sess.revision,
@@ -3232,16 +3247,30 @@ async function syncCombatHeroVitals(
   }
 }
 
-export async function executeGmSessionCommand(
-  userId: string,
-  campaignId: string,
-  sessionId: string,
-  envelope: {
-    expectedRevision: number;
-    idempotencyKey: string;
-    command: GmSessionCommand;
-  },
-) {
+const stagedEnlargeAuthority=Symbol("private staged Enlarge command");
+/** Explicit private server entry point for staged integration QA only. The
+ * generic HTTP/MCP command store never accepts these commands, even if a
+ * consumer is mistakenly changed to parse them in a future revision. */
+export async function executeStagedEnlargeSelfCommand(userId:string,campaignId:string,sessionId:string,envelope:{expectedRevision:number;idempotencyKey:string;command: GmSessionCommand}){
+  if(!stagedEnlargeCommandSchema.safeParse(envelope.command).success)throw new GmCampaignError("Comando privado indisponível.",400);
+  return executeGmSessionCommandInternal(userId,campaignId,sessionId,envelope,stagedEnlargeAuthority);
+}
+type PrivatePurgeCommand={type:"private_invisibility_purge_cast_self";actorId:string;preparedEntryId:string;gmApprovedByUserId:string};
+type SessionCommandEnvelope<C>={expectedRevision:number;idempotencyKey:string;command:C};
+const privatePurgeAuthority=Symbol("private Mesa Purge host");
+export async function executeGmSessionCommand(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<GmSessionCommand>){
+  return executeGmSessionCommandInternal(userId,campaignId,sessionId,envelope);
+}
+/** Private server-only boundary, no route, schema or MCP caller. The future host
+ * must supply authenticated owner AND explicit authenticated GM approval, not
+ * ids taken from a client payload. Present caller is disposable QA only. */
+export async function executePrivateInvisibilityPurgeCast(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<Omit<PrivatePurgeCommand,"type">>){
+  return executeGmSessionCommandInternal(userId,campaignId,sessionId,{...envelope,command:{...envelope.command,type:"private_invisibility_purge_cast_self"}},privatePurgeAuthority);
+}
+async function executeGmSessionCommandInternal(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<GmSessionCommand|PrivatePurgeCommand>,authority?:symbol){
+  if(envelope.command.type==="private_invisibility_purge_cast_self"&&authority!==privatePurgeAuthority)throw new GmCampaignError("Conjuração indisponível.",403);
+  if((envelope.command.type==="gm_enlarge_self_opt_in"||envelope.command.type==="enlarge_self_cast_prepared"||envelope.command.type==="enlarge_self_cancel"||envelope.command.type==="enlarge_self_dismiss")&&authority!==stagedEnlargeAuthority)
+    throw new GmCampaignError("Comando privado indisponível.",400);
   const payloadHash = stableHash(envelope.command);
 
   return db.transaction(async (tx) => {
@@ -3257,7 +3286,7 @@ export async function executeGmSessionCommand(
 
     const member = await requireActiveMember(tx, campaignId, userId);
     const isGm = member.role === "gm";
-    if((envelope.command.type==="gm_set_r4_scene_facts"||envelope.command.type==="gm_disable_r4_pilot")&&!isGm)throw new GmCampaignError("Apenas o mestre pode adjudicar fatos da cena.",403);
+    if((envelope.command.type==="gm_set_r4_scene_facts"||envelope.command.type==="gm_disable_r4_pilot"||envelope.command.type==="gm_enlarge_self_opt_in")&&!isGm)throw new GmCampaignError("Apenas o mestre pode adjudicar fatos da cena.",403);
     const [camp] = await tx
       .select()
       .from(gmCampaign)
@@ -3310,7 +3339,7 @@ export async function executeGmSessionCommand(
       .where(and(eq(gmMember.campaignId, campaignId), eq(gmMember.userId, userId)));
 
     // Bloqueio estrito quando pausado
-    const allowedWhilePaused = new Set<GmSessionCommand["type"]>([
+    const allowedWhilePaused = new Set<GmSessionCommand["type"] | PrivatePurgeCommand["type"]>([
       "resume_session",
       "gm_intervene",
       "roll_check",
@@ -4106,11 +4135,15 @@ export async function executeGmSessionCommand(
           effectiveHeroes.map((h) => h.heroId),
         );
         const companions = await loadCampaignHeroCompanionsInTx(tx, campaignId, effectiveHeroes);
+        // Carried Enlarge is accepted only from a finished run of this same
+        // campaign; the original cast receipt and current exact D1 debt must agree.
+        const verifiedEnlargeCarry=await loadVerifiedEnlargeCarryForHeroesTx(tx,campaignId,effectiveHeroes);
         const runData = startEncounterFromRevision({
           revisionId: revRow.id,
           revision: revRow.data,
           heroes: effectiveHeroes,
           companions,
+          verifiedEnlargeCarry,
           seed: cmd.seed ?? randomInt(1, 2147483647),
           currentScene: nextScene,
           fromCurrentScene: cmd.fromCurrentScene,
@@ -4127,8 +4160,23 @@ export async function executeGmSessionCommand(
           },
         });
         const runId = randomUUID();
+        if (cmd.majorCloakPilot) {
+          if (!isMesaMajorCloakPilotEnabled()) throw new GmCampaignError("Piloto do manto indisponível.",403);
+          const priorRuns=await tx.select({id:gmEncounterRun.id,status:gmEncounterRun.status,data:gmEncounterRun.data})
+            .from(gmEncounterRun).where(and(eq(gmEncounterRun.campaignId,campaignId),
+              sql`${gmEncounterRun.data}->'combat'->'roundItemContext' is not null`));
+          try {
+            const context=createMesaMajorCloakContext({campaignId,runId,combat:runData.combat,priorRuns});
+            if (!context) throw new Error("Nenhuma instância de manto elegível no grupo.");
+            runData.combat.roundItemContext=context;
+          } catch (error) {
+            throw new GmCampaignError(error instanceof Error?error.message:"Reserva do manto indisponível.",409);
+          }
+        }
         const r4Origins=captureR4Origins(runData,heroes,{campaignId,sessionId,runId,revision:sess.revision+1});
         if(r4Origins.length)runData.r4CapturedOrigins=r4Origins;
+        const enlargeOrigins=captureArcaneEnlargeSelfOrigins(runData,effectiveHeroes,{campaignId,sessionId,runId,revision:sess.revision+1});
+        if(enlargeOrigins.length)runData.enlargeSelfCapturedOrigins=enlargeOrigins;
         await tx.insert(gmEncounterRun).values({
           id: runId,
           campaignId,
@@ -4317,6 +4365,7 @@ export async function executeGmSessionCommand(
             const activePeerRollLease = peerLeasesForRolls.find(
               (l) => l.combatantId === lookup.request.actorId,
             );
+            if(lookup.request.continuation.kind==="enlarge-self-concentration"&&(isGm||activeLease||activePeerRollLease||activeDelegation||lookup.request.authorizedOwnerUserId!==userId))throw new GmCampaignError("A concentração pertence ao jogador autorizado.",403);
             if (!isGm && activePeerRollLease) {
               const peerRollAuth = authorizePeerDelegatedRollResolution({
                 featureEnabled: isGmPeerDelegationEnabled(),
@@ -4629,6 +4678,11 @@ export async function executeGmSessionCommand(
           }
         }
 
+        const majorCloakMesaOwner = action.type==="major-cloak-command"
+          ? verifyMesaMajorCloakCommand({combat:run.combat,campaignId,runId:activeRunRow.id,action,
+            requesterId:userId,requesterIsGm:isGm}) : null;
+        if(action.type==="major-cloak-command"&&(!majorCloakMesaOwner||usedPeerLease||authz?.mode!=="owner"))
+          throw new GmCampaignError("Manto exige comando do próprio dono neste encontro.",403);
         const prevRound = run.combat.round;
         const prevTurnIndex = run.combat.turnIndex;
         const wasPendingAoo = Boolean(run.combat.pendingAoo);
@@ -4640,7 +4694,9 @@ export async function executeGmSessionCommand(
             vision: run.vision,
             enforcePerceptionValidation: !isGm,
             partyBuilds: (await loadHeroesWithMembers(tx, campaignId)).map((hero) => ({ ...hero.build, id: hero.heroId })),
-            applyOpts: combatApplyOpts(run, { allowGmArbitrationOnPc: explicitGmPcMentalAuth }),
+            applyOpts: {...combatApplyOpts(run, { allowGmArbitrationOnPc: explicitGmPcMentalAuth }),
+              ...(majorCloakMesaOwner?{majorCloakMesaOwner}:{}),
+            },
           });
           run.combat = applied.combat;
           if (
@@ -4759,7 +4815,8 @@ export async function executeGmSessionCommand(
 
         const newLogs = syncedRun.combat.log.slice(prevLogLen);
         const lastLog = newLogs[newLogs.length - 1];
-        const summaryLine = lastLog?.message;
+        const summaryLine = lastLog?.tag==="major-cloak-command"
+          ? lastLog.message.replace(/ \(restam \d+ rodadas de uso diario\)\./,".") : lastLog?.message;
         if (summaryLine) {
           const tempGmLease =
             authz?.authorized && authz.mode === "pc_lease_gm_manual" ? authz.lease : null;
@@ -5464,6 +5521,162 @@ export async function executeGmSessionCommand(
         break;
       }
 
+      case "enlarge_self_request": {
+        // This is an owner intent, not a cast. Never interrogate hidden map
+        // geometry or enemy threats in an owner-facing request.
+        const unavailable=()=>new GmCampaignError("Pedido indisponível.",400);
+        if(isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||!ownHero||ownHero.heroId!==cmd.actorId)throw unavailable();
+        const run=structuredClone(activeRunRow.data), actor=run.combat.combatants.find(c=>c.id===cmd.actorId&&c.ownerId===userId&&c.kind==="pc");
+        if(!actor||run.enlargeOwnerRequest?.revision===sess.revision)throw unavailable();
+        const operation=cmd.operation;
+        if(operation.kind==="cast"){
+          if(operation.preparedEntryId!==ENLARGE_SELF_D1||!actor.preparedEntries?.some(e=>e.entryId===ENLARGE_SELF_D1&&e.spellId==="enlarge-person"&&e.domainRestricted&&!e.spent&&!e.viaAnyspell&&!e.preparedMetamagic))throw unavailable();
+        }else if(operation.kind==="cancel"){
+          if(actor.pendingSpellCast?.arcaneEnlargeSelf?.ownerUserId!==userId)throw unavailable();
+        }else if(operation.kind==="dismiss"){
+          if(!actor.activeEffects?.some(e=>e.id===operation.effectId&&validCarryStructure(e,actor.id)))throw unavailable();
+        }else throw unavailable();
+        run.enlargeOwnerRequest={requestId:randomUUID(),actorId:actor.id,ownerUserId:userId,operation:structuredClone(operation),revision:sess.revision+1};
+        await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        break;
+      }
+      case "enlarge_self_decide": {
+        // Approval is the authenticated GM's decision, with fresh CAS and
+        // server-owned origin/slot. No owner-provided approval or dice.
+        const unavailable=()=>new GmCampaignError("Pedido expirado ou indisponível; recuse e arbitre manualmente.",400);
+        if(!isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active")throw unavailable();
+        const run=structuredClone(activeRunRow.data), request=run.enlargeOwnerRequest;
+        if(!request||request.requestId!==cmd.requestId||request.revision!==sess.revision)throw unavailable();
+        if(!cmd.approve){
+          delete run.enlargeOwnerRequest;
+          await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+          break;
+        }
+        if(sess.scene.pendingCheckRequests?.length||activeDelegation||excludedHeroIdSet.has(request.actorId)||(participationMap.get(request.actorId)?.mode??"available")!=="available")throw unavailable();
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+        const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId:sess.id,activeRunId:activeRunRow.id,nowMs},{forUpdate:true});
+        if(leases.some(l=>l.combatantId===request.actorId&&l.status==="active"&&l.expiresAtMs>nowMs)||peerLeases.some(l=>l.combatantId===request.actorId))throw unavailable();
+        await tx.select({id:gmHero.id}).from(gmHero).where(and(eq(gmHero.campaignId,campaignId),eq(gmHero.id,request.actorId),eq(gmHero.status,"active"),isNull(gmHero.archivedAt))).for("update");
+        const hero=(await loadHeroesWithMembers(tx,campaignId)).find(h=>h.heroId===request.actorId&&h.userId===request.ownerUserId);
+        if(!hero||!run.combat.combatants.some(c=>c.id===request.actorId&&c.ownerId===request.ownerUserId&&c.kind==="pc"))throw unavailable();
+        const prevLogLen=run.combat.log.length, operation=request.operation;
+        let combat;
+        if(operation.kind==="cast"){
+          if(!isR4PublicScene(run)||operation.preparedEntryId!==ENLARGE_SELF_D1)throw unavailable();
+          combat=startArcaneEnlargeSelfFromRun({run,captured:run.enlargeSelfCapturedOrigins??[],campaignId,runId:activeRunRow.id,
+            context:{sessionId,currentRevision:sess.revision,nextRevision:sess.revision+1,nowMs},hero,actorId:request.actorId,requesterUserId:request.ownerUserId,
+            actionId:request.requestId,preparedEntryId:operation.preparedEntryId,selfConsent:true,hostOwnerAuthorizationVerified:true,hostOptIn:true});
+          if(!combat)throw unavailable();
+        }else try{
+          combat=operation.kind==="cancel"?cancelVerifiedEnlargeSelfCast(run.combat,request.actorId,request.ownerUserId,nowMs):
+            dismissVerifiedEnlargeSelf(run.combat,request.actorId,request.ownerUserId,operation.effectId);
+        }catch{throw unavailable();}
+        delete run.enlargeOwnerRequest;
+        run.combat=combat;
+        const syncedRun=syncRunVisionMemory(run);
+        await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+        for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:request.ownerUserId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        break;
+      }
+      case "purge_request": {
+        // No threat/perception-dependent checks here: request is not a cast.
+        const unavailable=()=>new GmCampaignError("Pedido indisponível.",400);
+        if(isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||!ownHero||ownHero.heroId!==cmd.actorId)throw unavailable();
+        const run=structuredClone(activeRunRow.data),actor=run.combat.combatants.find(c=>c.id===cmd.actorId&&c.ownerId===userId);
+        const entry=actor?.preparedEntries?.find(e=>e.entryId===cmd.preparedEntryId);
+        if(!entry||entry.spent||entry.spellId!=="invisibility-purge"||entry.circle!==3||entry.progressionId!=="cleric"||entry.domainRestricted||entry.viaAnyspell||entry.preparedMetamagic)throw unavailable();
+        if(run.purgeRequest?.revision===sess.revision)throw unavailable();
+        run.purgeRequest={requestId:randomUUID(),actorId:cmd.actorId,ownerUserId:userId,preparedEntryId:cmd.preparedEntryId,revision:sess.revision+1};
+        await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        break;
+      }
+      case "purge_decide": {
+        // Only GM receives failed private adjudication, never a player-facing threat oracle.
+        const unavailable=()=>new GmCampaignError("Pedido expirado ou conjuração indisponível; adjudique manualmente ou recuse.",400);
+        if(!isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active")throw unavailable();
+        const run=structuredClone(activeRunRow.data),request=run.purgeRequest;
+        if(!request||request.requestId!==cmd.requestId||request.revision!==sess.revision)throw unavailable();
+        if(cmd.approve){
+          if(sess.scene.pendingCheckRequests?.length||activeDelegation||excludedHeroIdSet.has(request.actorId)||!effectiveHeroes.some(h=>h.heroId===request.actorId&&h.userId===request.ownerUserId))throw unavailable();
+          const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+          if(leases.some(l=>l.combatantId===request.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+          const actor=run.combat.combatants.find(c=>c.id===request.actorId&&c.ownerId===request.ownerUserId);if(!actor)throw unavailable();
+          const prevLogLen=run.combat.log.length;
+          try{run.combat=beginVerifiedInvisibilityPurgeSelfCast(run.combat,{actorId:actor.id,entryId:request.preparedEntryId,castId:request.requestId,authorizedHost:true});}catch{throw unavailable();}
+          delete run.purgeRequest;
+          const syncedRun=syncRunVisionMemory(run);
+          await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+          await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+          for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:request.ownerUserId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        }else{
+          delete run.purgeRequest;
+          await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        }
+        break;
+      }
+      case "private_invisibility_purge_cast_self": {
+        const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
+        if(authority!==privatePurgeAuthority||isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||!ownHero||ownHero.heroId!==cmd.actorId||activeDelegation||excludedHeroIdSet.has(cmd.actorId)||cmd.gmApprovedByUserId===userId)throw unavailable();
+        const gmApprover=await requireActiveMember(tx,campaignId,cmd.gmApprovedByUserId);
+        if(gmApprover.role!=="gm")throw unavailable();
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+        if(leases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+        const run=structuredClone(activeRunRow.data),actor=run.combat.combatants.find(c=>c.id===cmd.actorId&&c.ownerId===userId);
+        if(!actor)throw unavailable();
+        const prevLogLen=run.combat.log.length;
+        try{run.combat=beginVerifiedInvisibilityPurgeSelfCast(run.combat,{actorId:actor.id,entryId:cmd.preparedEntryId,castId:stableHash({sessionId,runId:activeRunRow.id,userId,key:envelope.idempotencyKey}),authorizedHost:true});}catch{throw unavailable();}
+        const syncedRun=syncRunVisionMemory(run);
+        await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+        // The cast log is about the bearer only, no enumeration of purged actors.
+        for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        break;
+      }
+      // Staged private-only pilot. Not in public HTTP discriminated union.
+      case "gm_enlarge_self_opt_in": {
+        if(!stagedEnlargeCommandSchema.safeParse(cmd).success||!isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active")throw new GmCampaignError("Piloto indisponível.",403);
+        const run=structuredClone(activeRunRow.data);
+        if(run.combat.combatants.some(c=>c.pendingSpellCast?.arcaneEnlargeSelf))throw new GmCampaignError("Resolva a conjuração em andamento.",409);
+        if(cmd.enabled){
+          if(!isR4PublicScene(run)||!run.enlargeSelfCapturedOrigins?.length||hasBlockingPendingRolls(run.combat)||hasPendingCombatResolution(run.combat))throw new GmCampaignError("Piloto indisponível.",400);
+          run.enlargeSelfPilotOptIn=true;
+        }else delete run.enlargeSelfPilotOptIn;
+        await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        break;
+      }
+      case "enlarge_self_cancel":
+      case "enlarge_self_dismiss":
+      case "enlarge_self_cast_prepared": {
+        const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
+        if(!stagedEnlargeCommandSchema.safeParse(cmd).success||isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||
+          !ownHero||ownHero.heroId!==cmd.actorId||(participationMap.get(ownHero.heroId)?.mode??"available")!=="available"||
+          sess.scene.pendingCheckRequests?.length||activeDelegation)throw unavailable();
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
+        const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId,activeRunId:activeRunRow.id,nowMs},{forUpdate:true});
+        if(leases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs)||peerLeases.some(l=>l.combatantId===cmd.actorId))throw unavailable();
+        const run=structuredClone(activeRunRow.data);
+        const prevLogLen=run.combat.log.length;
+        let combat;
+        if(cmd.type==="enlarge_self_cast_prepared"){
+          if(!run.enlargeSelfPilotOptIn||!isR4PublicScene(run))throw unavailable();
+          combat=startArcaneEnlargeSelfFromRun({run,captured:run.enlargeSelfCapturedOrigins??[],campaignId,runId:activeRunRow.id,
+            context:{sessionId,currentRevision:sess.revision,nextRevision:sess.revision+1,nowMs},hero:ownHero,
+            actorId:cmd.actorId,requesterUserId:userId,actionId:stableHash({sessionId,runId:activeRunRow.id,userId,key:envelope.idempotencyKey}),
+            preparedEntryId:cmd.preparedEntryId,selfConsent:true,hostOwnerAuthorizationVerified:true,hostOptIn:true});
+          if(!combat)throw unavailable();
+        }else try{
+          // A carried own effect remains dismissible after new-run opt-in reset.
+          combat=cmd.type==="enlarge_self_cancel"?cancelVerifiedEnlargeSelfCast(run.combat,cmd.actorId,userId,nowMs):dismissVerifiedEnlargeSelf(run.combat,cmd.actorId,userId,cmd.effectId);
+        }catch{throw unavailable();}
+        run.combat=combat;
+        const syncedRun=syncRunVisionMemory(run);
+        await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,syncedRun,nowIso);
+        for(const ev of syncedRun.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:ev.message,payload:buildCombatRollEventPayload(ev,syncedRun.combat)});
+        break;
+      }
+
       case "hide_from_undead_cast_self": {
         const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
         // Pilot explicit campaign allowlist, server-only, absent => no capability.
@@ -5492,6 +5705,8 @@ export async function executeGmSessionCommand(
           !ownHero||ownHero.heroId!==cmd.actorId||activeDelegation)throw unavailable();
         const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId:sess.id,encounterRunId:activeRunRow.id},{forUpdate:true});
         if(leases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+        const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId:sess.id,activeRunId:activeRunRow.id,nowMs});
+        if(peerLeases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
         const run=structuredClone(activeRunRow.data);
         const prevLogLen=run.combat.log.length;
         const combat=startR4PilotFromRun({run,campaignId,context:{sessionId,runId:activeRunRow.id,currentRevision:sess.revision,nextRevision:sess.revision+1},
@@ -5557,6 +5772,7 @@ export async function executeGmSessionCommand(
           );
         }
         const preReconcileLogLen = result.run.combat.log.length;
+        reconcileEnlargePersonSuppression(result.run.combat,ev=>result.run.combat.log.push(ev));
         const reconciled = reconcileCombatPendingRolls(
           result.run.combat,
           nowMs,
