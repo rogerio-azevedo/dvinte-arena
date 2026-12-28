@@ -39,6 +39,7 @@ import {
   type SpellCastOptions,
 } from "./ActionBar";
 import { groupClimbActions } from "./ClimbPrompt";
+import { useFleshrakerAttackChoice, type FleshrakerRequest } from "./FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "./NaturalManeuverControls";
 import { getEmptyAttackTargetsMessage } from "./attack-target-feedback";
 
@@ -180,6 +181,7 @@ export function useTacticalControls({
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
       ? "nonlethal"
       : "lethal";
+  const fleshChoice=useFleshrakerAttackChoice({state:combat,actor,legal:maneuverLegal,enabled:canActNow&&!presenting,mode:effectiveMode,attackChoice:activeAttackChoice,damageMode:activeDamageMode,maneuver:naturalManeuver.choice});
   const activeDefensiveCast =
     defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
 
@@ -466,7 +468,8 @@ export function useTacticalControls({
     return false;
   }
 
-  function handleToken(id: string): boolean {
+  function handleToken(id: string, request?: FleshrakerRequest): boolean {
+    if(request && effectiveMode!=="attack")return false;
     if (!combat || !canActNow || !actor || presenting) return false;
     if (effectiveMode === "fly") {
       const clicked = combat.combatants.find((c) => c.id === id);
@@ -589,7 +592,9 @@ export function useTacticalControls({
           maneuverLegal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
           maneuverLegal.find((a) => a.type === "charge" && a.targetId === id))
         : null;
-    const selected = chosen ?? fallback;
+    const candidate = chosen ?? fallback;
+    const selected = candidate ? fleshChoice.resolve(candidate,id,request) : null;
+    if(candidate&&!selected)return true;
     if (selected) {
       const dispatchKey = `${combat.round}:${combat.turnIndex}:${combat.log.length}:${actor.attackSequence?.revision ?? 0}`;
       if (lastAttackDispatchKeyRef.current === dispatchKey) return false;
@@ -810,6 +815,8 @@ export function useTacticalControls({
     effectiveSpellId,
     effectiveSpellEntryId,
     activeAttackChoice,
+    fleshrakerPrompt:fleshChoice.prompt,
+    onFleshrakerChoice:(request:FleshrakerRequest)=>handleToken(request.targetId,request),
     naturalManeuver,
     attackSequence,
     fullAttackBlockedReason,

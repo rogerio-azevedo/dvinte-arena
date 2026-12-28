@@ -1,4 +1,5 @@
 "use client";
+import { useFleshrakerAttackChoice, type FleshrakerRequest } from "@/components/arena/FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
 import { UnseenPresenceBadge } from "@/components/arena/UnseenPresenceBadge";
 import { getEmptyAttackTargetsMessage } from "@/components/arena/attack-target-feedback";
@@ -354,6 +355,7 @@ export function ArenaClient({
     damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
       ? "nonlethal"
       : "lethal";
+  const fleshChoice = useFleshrakerAttackChoice({state:combat,actor,legal:maneuverLegal,enabled:playerTurn,mode:effectiveMode,attackChoice:activeAttackChoice,damageMode:activeDamageMode,maneuver:naturalManeuver.choice});
   const activeDefensiveCast =
     defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
   const combatantNames = useMemo(
@@ -958,7 +960,8 @@ export function ArenaClient({
     tryMove(pos);
   }
 
-  function handleToken(id: string) {
+  function handleToken(id: string, request?: FleshrakerRequest) {
+    if(request && (!playerTurn || effectiveMode!=="attack")) return;
     if (postCombatMode) {
       const clicked = displayCombat.combatants.find((c) => c.id === id);
       if (clicked && clicked.team === "party" && canControl(clicked.id)) {
@@ -1078,7 +1081,8 @@ export function ArenaClient({
           maneuverLegal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
           maneuverLegal.find((a) => a.type === "charge" && a.targetId === id)
         : null;
-    const selected = chosen ?? fallback;
+    const candidate = chosen ?? fallback;
+    const selected = candidate ? fleshChoice.resolve(candidate,id,request) : null;
     if (selected) {
       const dispatchKey = `${combat.round}:${combat.turnIndex}:${combat.log.length}:${actor.attackSequence?.revision ?? 0}`;
       if (lastAttackDispatchKeyRef.current === dispatchKey) return;
@@ -1382,6 +1386,8 @@ export function ArenaClient({
       accessibleTargets={accessibleTargets && !presenting}
       combatantNames={combatantNames}
       attackChoice={activeAttackChoice}
+      fleshrakerPrompt={fleshChoice.prompt}
+      onFleshrakerChoice={request=>handleToken(request.targetId,request)}
       naturalManeuver={naturalManeuver}
       attackSequence={attackSequence}
       fullAttackBlockedReason={fullAttackBlockedReason}

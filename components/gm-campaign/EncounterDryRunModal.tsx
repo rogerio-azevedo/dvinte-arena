@@ -643,6 +643,8 @@ export function EncounterDryRunModal({
                 onTarget={tactical.handleToken}
                 onMode={tactical.setMode}
                 onAttackChoice={tactical.setAttackChoice}
+                fleshrakerPrompt={tactical.fleshrakerPrompt}
+                onFleshrakerChoice={tactical.onFleshrakerChoice}
                 onDamageMode={tactical.setDamageMode}
                 onDefensiveCast={tactical.setDefensiveCast}
                 onSpell={tactical.handleSpellSelect}
@@ -1030,6 +1032,8 @@ export function EncounterDryRunModal({
                               onTarget={tactical.handleToken}
                               onMode={tactical.setMode}
                               onAttackChoice={tactical.setAttackChoice}
+                              fleshrakerPrompt={tactical.fleshrakerPrompt}
+                              onFleshrakerChoice={tactical.onFleshrakerChoice}
                               onDamageMode={tactical.setDamageMode}
                               onDefensiveCast={tactical.setDefensiveCast}
                               onSpell={tactical.handleSpellSelect}

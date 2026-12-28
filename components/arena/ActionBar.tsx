@@ -66,6 +66,7 @@ import {
 import { isP7WavesSpellId } from "@/lib/rules/spells/p7-control/runtime-ids";
 import { P2_POINT_CAST_SPELL_IDS } from "@/lib/rules/spells/p2-rules";
 import { P6_DAMAGE_FRIENDLY_FIRE_AREA_SPELL_IDS } from "@/lib/rules/spells/p6-damage/runtime-adapter";
+import {FleshrakerAttackPrompt,type FleshrakerPrompt,type FleshrakerRequest} from "./FleshrakerAttackChoice";
 import { isR2InflictMassSpellId } from "@/lib/rules/spells/r2-damage/specs";
 import { spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
 import type { Ability, AnyspellPreparationMeta, AttackSequenceSummary, ArenaMap, CombatAction, Combatant, EnergyProtectionType, Size } from "@/lib/rules/types";
@@ -539,6 +540,8 @@ export function ActionBar({
   accessibleTargets = false,
   combatantNames,
   attackChoice = "normal",
+  fleshrakerPrompt,
+  onFleshrakerChoice,
   naturalManeuver,
   attackSequence = null,
   fullAttackBlockedReason = null,
@@ -585,6 +588,8 @@ export function ActionBar({
   /** Mapa opcional id -> nome para rotular alvos de Agarrar/Itens fora dos modos de ataque/magia. */
   combatantNames?: Record<string, string>;
   attackChoice?: AttackChoice;
+  fleshrakerPrompt?: FleshrakerPrompt;
+  onFleshrakerChoice?: (request:FleshrakerRequest)=>void;
   naturalManeuver?: ReturnType<typeof useNaturalManeuverControls>;
   attackSequence?: AttackSequenceSummary | null;
   fullAttackBlockedReason?: string | null;
@@ -3994,6 +3999,7 @@ export function ActionBar({
           </div>
         )}
         {stallConfirmBanner}
+        {mode==="attack"&&fleshrakerPrompt&&<FleshrakerAttackPrompt prompt={fleshrakerPrompt} onChoose={onFleshrakerChoice} disabled={disabled}/>}
         {flightSlot && !disabled && (
           <div className="mb-1.5 w-full max-w-full">{flightSlot}</div>
         )}
@@ -4197,6 +4203,7 @@ export function ActionBar({
         <MovePreviewHud preview={movePreview} flightPreview={flightPreview} />
       )}
       {stallConfirmBanner}
+      {mode==="attack"&&fleshrakerPrompt&&<FleshrakerAttackPrompt prompt={fleshrakerPrompt} onChoose={onFleshrakerChoice} disabled={disabled}/>}
       {flightSlot && !disabled && !desktopPopoverBody && flightSlot}
 
       {desktopPopoverBody && desktopPopoverTitle && (
