@@ -125,6 +125,7 @@ import {
   edgesFrom,
   elevationAt,
   findEdge,
+  footprintCells,
   footprintSupported,
   hasCombatLineOfEffect,
   hasCombatLineOfSight,
@@ -3767,7 +3768,8 @@ function resolveAttack(
       : !nonlethal && Boolean(attack.defaultNonlethal)
         ? -4
         : 0;
-  const cover = combatCoverBonus(state, attacker, target, { melee: !ranged });
+  const attackReachFeet = effectiveAttackReachFeet(attacker, attack);
+  const cover = combatCoverBonus(state, attacker, target, { melee: !ranged, ...(!ranged?{reachFeet:attackReachFeet}:{}) });
   if (cover >= 99) {
     log(state, {
       type: "miss",
@@ -3791,8 +3793,7 @@ function resolveAttack(
   }
   faceToward(attacker, target.position);
   const dist = combatDistanceFeet(state, attacker, target);
-  const attackReachFeet = effectiveAttackReachFeet(attacker, attack);
-  if (!ranged && dist > attackReachFeet) {
+  if (!ranged && !canCombatantMeleeReach(state,attacker,target,attackReachFeet)) {
     log(state, {
       type: "miss",
       message: `${attacker.name} está fora de alcance.`,
@@ -10525,11 +10526,12 @@ function squaresWithin(
   const walls = wallsOf(state.map);
   const terrain = hasTerrain(state.map);
   const origElev = originElevationFeet ?? elevationAt(state.map, origin);
+  const ownMeleeCells=melee?new Set(footprintCells(origin,originSize).map(keyOf)):null;
   for (let y = 0; y < state.map.height; y++) {
     for (let x = 0; x < state.map.width; x++) {
       const pos = { x, y };
       const surfElev = elevationAt(state.map, pos);
-      if (pos.x === origin.x && pos.y === origin.y && origElev === surfElev) continue;
+      if (origElev===surfElev&&((pos.x===origin.x&&pos.y===origin.y)||ownMeleeCells?.has(keyOf(pos)))) continue;
       if (walls.has(keyOf(pos))) continue;
       if (terrain && surfaceAt(state.map, pos).support !== "walkable") continue;
       if (melee) {
@@ -13701,7 +13703,7 @@ function chargeAction(
   attack: Combatant["attacks"][number],
 ): CombatAction | null {
   if (isCombatantInSolidFog(state, actor)) return null;
-  if (canCombatantMeleeReach(state, actor, enemy, attack.reachFeet)) {
+  if (canCombatantMeleeReach(state, actor, enemy, effectiveAttackReachFeet(actor,attack))) {
     return null;
   }
   const enemyElev = combatantElevationFeet(state.map, enemy);
@@ -13784,6 +13786,7 @@ export function canChargeFrom(
 export function getAttackOverlay(
   state: CombatState,
   actorId: string,
+  options?: { isTargetVisible?: (target: Combatant) => boolean },
 ): { melee: Position[]; ranged: Position[]; charge: Position[] } {
   const empty = { melee: [] as Position[], ranged: [] as Position[], charge: [] as Position[] };
   const actor = overlayActor(state, actorId);
@@ -13832,7 +13835,11 @@ export function getAttackOverlay(
     }
     // Inclui células de inimigos aéreos alcançáveis em 3D (mesmo se a superfície no solo abaixo estiver fora de alcance)
     for (const enemy of state.combatants) {
-      if (enemy.team === actor.team || !isTargetableEnemy(enemy) || !isCombatantAirborne(state.map, enemy)) continue;
+      if (enemy.team === actor.team || !isTargetableEnemy(enemy) || (rangedAttack&&!isCombatantAirborne(state.map, enemy))) continue;
+      // Supplemental target anchors must not reveal hidden wide creatures.
+      if (!rangedAttack && ((options?.isTargetVisible && !options.isTargetVisible(enemy)) ||
+          (hasEffectiveInvisibility(state,enemy) && !hasActiveSeeInvisibility(state,actor,enemy) &&
+           !hasActiveTrueSeeing(state,actor,enemy) && !hasBlindsightOnTarget(state,actor,enemy)))) continue;
       const reachable = rangedAttack
         ? combatDistanceFeet(state, actor, enemy) <= reach &&
           hasCombatantLineOfSight(state, actor, enemy) &&

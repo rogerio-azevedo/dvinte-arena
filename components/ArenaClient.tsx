@@ -796,7 +796,10 @@ export function ArenaClient({
         ranks,
       );
     } else if (effectiveMode === "attack") {
-      const overlay = getAttackOverlay(combat, actor.id);
+      const overlay = getAttackOverlay(combat, actor.id, {
+        isTargetVisible: (target) => !effectiveVision?.enabled || effectiveVision.gmTranslucentOverlay ||
+          isPositionVisibleInProjection(effectiveVision,target.position,target.size),
+      });
       paint(overlay.ranged, "ranged", into, 1, ranks);
       paint(overlay.charge, "charge", into, 2, ranks);
       paint(overlay.melee, "melee", into, 3, ranks);
@@ -804,7 +807,7 @@ export function ArenaClient({
       paint(getSpellOverlay(combat, actor.id, effectiveSpellId), "ranged", into, 1, ranks);
     }
     return [...into.values()];
-  }, [ownTurn, actor, effectiveMode, effectiveSpellId, legal, combat, flightLayerRoutes, targetFlightElevationFeet]);
+  }, [ownTurn, actor, effectiveMode, effectiveSpellId, legal, combat, flightLayerRoutes, targetFlightElevationFeet, effectiveVision]);
 
   const climbGroups = useMemo(
     () => (ownTurn && actor ? groupClimbActions(combat, legal) : []),
