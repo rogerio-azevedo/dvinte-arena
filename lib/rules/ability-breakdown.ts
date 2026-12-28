@@ -451,6 +451,19 @@ export function effectiveAbilityBreakdown(
     }
   }
 
+  // Enlarge Person's -2 DEX is a size penalty, not damage or drain.
+  // One most severe size penalty; cannot lower the ability below 1 by itself.
+  const sizePenalty=effects.filter(e=>(e.abilitySizeBonus?.[ability]??0)<0)
+    .sort((a,b)=>(a.abilitySizeBonus?.[ability]??0)-(b.abilitySizeBonus?.[ability]??0))[0];
+  if(sizePenalty){
+    const raw=sizePenalty.abilitySizeBonus![ability]!;
+    const applied=Math.max(raw,Math.min(0,1-runningScore));
+    runningScore+=applied;
+    contributions.push({label:effectLabel(sizePenalty,"Penalidade de tamanho"),value:applied,
+      bonusType:"size",status:"applied",sourceEffectId:sizePenalty.id,
+      ruleNotePt:"A penalidade de tamanho não reduz o atributo abaixo de 1."});
+  }
+
   if (conds.includes("raging") && (ability === "str" || ability === "con")) {
     runningScore += 4;
     contributions.push({

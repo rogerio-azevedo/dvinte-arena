@@ -10,6 +10,7 @@ import {
   hasCombatantLineOfSight,
 } from "../terrain";
 import { isVisionEffectActive, visionMagicSuppressedAt } from "../vision-magic";
+import {hasInvisibilityOutline,isInvisibleInCombat} from "./invisibility-purge/runtime";
 import { effectiveAbilityScore } from "../combat/maneuvers";
 import { hasFreedomOfMovement } from "./p1a-rules";
 import type {
@@ -362,12 +363,7 @@ export function hasGlitterdustOutline(
   c: Pick<Combatant, "activeEffects">,
   magicSuppressed = false,
 ): boolean {
-  if (magicSuppressed) return false;
-  return (c.activeEffects ?? []).some(
-    (e) =>
-      isVisionEffectActive(e) &&
-      (Boolean(e.glitterdustOutlined) || e.effectSpecId === "spell:glitterdust"),
-  );
+  return hasInvisibilityOutline(c,magicSuppressed);
 }
 
 /** Penalidade acumulada de Esconder-se por Poeira Ofuscante (−40 SRD 3.5; não acumula consigo mesma). */
@@ -455,17 +451,7 @@ export function hasEffectiveInvisibility(
   state: Pick<CombatState, "map" | "combatants">,
   target: Combatant,
 ): boolean {
-  const hasInvis = (target.activeEffects ?? []).some(
-    (e) =>
-      isVisionEffectActive(e) &&
-      (e.effectSpecId === "spell:invisibility" ||
-        e.effectSpecId === "spell:invisibility-greater" ||
-        e.effectSpecId === "spell:invisibility-mass" ||
-        e.effectSpecId === "spell:invisibility-sphere"),
-  );
-  if (!hasInvis) return false;
-  if (hasGlitterdustOutline(target, false)) return false;
-  return !visionMagicSuppressedAt(state, target);
+  return isInvisibleInCombat(state,target);
 }
 
 export interface P2ConcealmentResult {
@@ -844,6 +830,14 @@ export function mentalControlTargetError(
   if (opts.allowGmArbitrationOnPc) return null;
   const label = spellId === "charm-person" ? "Enfeitiçar Pessoa" : "Dominar Pessoa";
   return `${label} sobre personagem jogador (PC) exige decisão e autorização explícita do Mestre; controle direto de PC é bloqueado.`;
+}
+
+/** First Charm Animal route: source-backed Animal type only, no PC/owner/
+ * companion even with GM arbitration. Never infer Animal from appearance. */
+export function charmAnimalTargetError(target: Combatant): string | null {
+  if (target.undead || target.construct || !/^animal(?:\s|$)/i.test(target.creatureType?.trim() ?? "")) return "Enfeitiçar Animal exige criatura do tipo Animal.";
+  if (target.kind!=="monster" || target.ownerId || target.companionMeta) return "Enfeitiçar Animal neste modo exige NPC animal sem dono e não companheiro.";
+  return null;
 }
 
 export function dominateTargetControlError(

@@ -6,10 +6,18 @@ import {z} from "zod";
 import type {CombatState} from "../types";
 import {getMonster,isArenaMonsterId} from "@/lib/data/srd/monsters";
 import type {R4HostCreatureFacts} from "./r4-host-adapter";
-import type {PlanarContextInput} from "./r4-divine-words";
-import {deepFreeze} from "./r4-divine-words";
+import {DIVINE_WORD_SPELL_IDS,deepFreeze,type DivineWordSpellId,type PlanarContextInput} from "./r4-divine-words";
 
 const key=z.string().min(1).max(180);
+export const R4DivineWordIdSchema=z.enum(DIVINE_WORD_SPELL_IDS);
+export function isDivineWordSpellId(value:unknown):value is DivineWordSpellId{
+  return typeof value==="string"&&(DIVINE_WORD_SPELL_IDS as readonly string[]).includes(value);
+}
+export function normalizeR4AllowedWordIds(ids:readonly unknown[]|undefined):readonly DivineWordSpellId[]|null{
+  if(!Array.isArray(ids)||!ids.length||ids.length>DIVINE_WORD_SPELL_IDS.length)return null;
+  if(!ids.every(isDivineWordSpellId)||new Set(ids).size!==ids.length)return null;
+  return DIVINE_WORD_SPELL_IDS.filter(id=>ids.includes(id));
+}
 const source=z.object({kind:z.enum(["scene-canon","gm-adjudicated","explicit-source"]),reference:key,revision:key}).strict();
 const creatureType=z.enum(["aberration","animal","construct","dragon","elemental","fey","giant","humanoid","magical-beast","monstrous-humanoid","ooze","outsider","plant","undead","vermin"]);
 const intrinsicImmunities=z.object({
@@ -41,6 +49,9 @@ export const R4GmFactsInputSchema=z.object({
   currentPlaneId:key,currentPlaneIsTransitive:z.boolean(),
   allowWordPilot:z.boolean().optional(),
   publicPilotEligibilityConsent:z.boolean().optional(),
+  /** Optional explicit per-word opt-in. Omitted with allowWordPilot + consent
+   * preserves the conservative Dictum-only default; never enables unrequested words. */
+  allowedWordIds:z.array(R4DivineWordIdSchema).max(DIVINE_WORD_SPELL_IDS.length).optional(),
   actors:z.array(actorFact.omit({binding:true,provenance:true,subtypeEvidence:true}).extend({
     subtypes:z.array(key).max(20),
   }).strict()).min(1).max(256),
@@ -49,6 +60,7 @@ export type R4GmFactsInput=z.infer<typeof R4GmFactsInputSchema>;
 export interface R4PersistedHostFacts {
   version:"r4-host-facts-v1";campaignId:string;sessionId:string;runId:string;authoredByGmUserId:string;
   combatHash:string; factsHash:string; record:R4SceneFactsRecord;allowWordPilot?:true;publicPilotEligibilityConsent?:true;
+  allowedWordIds?:readonly DivineWordSpellId[];
 }
 export interface R4CapturedOrigin {
   campaignId:string;sessionId:string;runId:string;encounterId:string;revisionId:string;capturedAtRevision:number;

@@ -4,6 +4,7 @@ import { mergeTally, tallyDamage } from "@/lib/game/damage-meter";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape/charges";
 import { arenaPayload } from "@/lib/server/arena-payload";
+import { advanceSandboxMajorCloakContext } from "@/lib/server/arena-sandbox/major-cloak";
 import { resolveCompanionsForArenaParticipants } from "@/lib/server/arena-sandbox/resolver";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
 import { getCharactersByIds } from "@/lib/server/characters";
@@ -71,7 +72,16 @@ export async function POST(
     found.participants,
     found.progressionPolicy,
   );
+  let roundItemContext: typeof found.combat.roundItemContext;
+  try {
+    roundItemContext = found.progressionPolicy === "sandbox" && found.mode === "multiplayer"
+      ? advanceSandboxMajorCloakContext(found.combat.roundItemContext, found.id, found.stage)
+      : undefined;
+  } catch {
+    return Response.json({ error: "Reserva diária do manto inválida; a etapa não foi alterada." }, { status: 409 });
+  }
   const started = startArenaCombat({
+    ...(roundItemContext ? { roundItemContext } : {}),
     builds: found.builds,
     companions,
     stage: found.stage,

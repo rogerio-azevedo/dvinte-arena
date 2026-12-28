@@ -276,7 +276,12 @@ export function evaluateCastEligibility(
 
   // SRD Deafened: verbal components have 20% spell failure; no pre-roll/slot debit
   // in this pure phase. Only a future host settlement may authorize that check.
-  if (caster.isDeafened === true || caster.isDeafened === "unknown" || caster.isDeafened === undefined) {
+  const hearingStateUnverified =
+    caster.isDeafened === "unknown" ||
+    caster.isDeafened === undefined ||
+    caster.canHear === "unknown";
+  const casterKnownDeaf = caster.isDeafened === true || caster.canHear === false;
+  if (hearingStateUnverified || (casterKnownDeaf && caster.verbalDeafnessGateResolved !== true)) {
     issues.push({
       code: "verbal-deafness-check-pending",
       severity: "adjudication",

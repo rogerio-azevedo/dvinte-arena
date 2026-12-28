@@ -44,6 +44,7 @@ import { hasFreedomOfMovement } from "./p1a-rules";
 import {
   buildRepeatedSaveCheckSpec,
   canAttemptHoldRepeatedSave,
+  charmAnimalTargetError,
   computeMirrorImageAc,
   dominateTargetControlError,
   getActiveMentalInfluenceEffect,
@@ -153,7 +154,8 @@ function tryEnqueueP2SpellSave(input: {
   hooks: Pick<P2ResolutionHooks, "logFn" | "nowMs" | "magicCircleEvilBonusFn">;
 }): "queued" | "immune" | "sync" {
   const { state, actor, target, spellId, spellName, saveType, dc, school, descriptor, extraBonus, groupId, continuation, hooks } = input;
-  if (!shouldPromptP2InteractiveSave(state, target)) {
+  const prompt=spellId==="charm-animal" ? shouldPromptInteractiveRollForCombatant(state,target,{allowGmNpcPrompt:true}) : shouldPromptP2InteractiveSave(state,target);
+  if (!prompt) {
     return "sync";
   }
   const saveCtx: SaveContext = {
@@ -476,6 +478,7 @@ export function applyP2HoldMonsterEffect(input: {
 }
 
 export function applyP2CharmPersonEffect(input: {
+  spellId?: "charm-person" | "charm-animal";
   state: CombatState;
   casterId: string;
   casterName: string;
@@ -490,11 +493,14 @@ export function applyP2CharmPersonEffect(input: {
   logFn: P2ResolutionHooks["logFn"];
 }): void {
   const { state, casterId, casterName, casterTeam, target, dc, cl, spellLevel, durationRounds, rulesVersion, applyActiveEffectFn, logFn } = input;
+  const spellId=input.spellId??"charm-person";
+  if(spellId==="charm-animal"&&(charmAnimalTargetError(target)||visionMagicSuppressedAt(state,target)))return;
+  const label=spellId==="charm-animal"?"Enfeitiçar Animal":"Enfeitiçar Pessoa";
   const isRealPc = Boolean(target.ownerId) || target.kind === "pc";
   const suppressedNow = hasProtectionFromEvilMentalSuppression(state, target);
   applyActiveEffectFn(target, {
-    id: `eff-charm-person-${target.id}-${state.round}-${state.log.length}`,
-    effectSpecId: "spell:charm-person",
+    id: `eff-${spellId}-${target.id}-${state.round}-${state.log.length}`,
+    effectSpecId: `spell:${spellId}`,
     rulesVersion,
     sourceActorId: casterId,
     appliedRound: state.round,
@@ -505,7 +511,7 @@ export function applyP2CharmPersonEffect(input: {
     remainingSeconds: durationRounds * 6,
     conditions: [],
     dc,
-    label: "Enfeitiçar Pessoa",
+    label,
     sourceLabel: "Magia",
     description: isRealPc
       ? `Atitude amistosa com ${casterName} (arbitragem de cena/GM; nunca transfere controle do PC; quebra se ameaçado/atacado).`
@@ -659,6 +665,7 @@ export function p2SingleTargetEligibilityError(
       if (!isLiving(target)) return `${spell.name} afeta apenas criaturas vivas.`;
       return null;
     }
+    case "charm-animal": return charmAnimalTargetError(target);
     case "charm-person": {
       if (!isHumanoidCreature(target)) return `${spell.name} afeta apenas criaturas humanoides.`;
       const ctrlErr = mentalControlTargetError("charm-person", actor, target, {
@@ -1430,19 +1437,22 @@ export function resolveP2ControlEffect(input: {
   }
 
   // 4c. Enfeitiçar Pessoa (Encantamento [Afeta a Mente], humanoide, 1 h/NC, Vontade +5 se ameaçado/atacado, sem sequestro de PC)
-  if (spell.id === "charm-person") {
+  if (spell.id === "charm-person" || spell.id === "charm-animal") {
+    const animal=spell.id==="charm-animal";
+    if(animal&&visionMagicSuppressedAt(state,target))return;
     const mindImm = isImmuneToMindAffecting(target);
-    if (!isHumanoidCreature(target) || mindImm) {
+    const targetErr=animal?charmAnimalTargetError(target):(!isHumanoidCreature(target)?"exige humanoide":null);
+    if (targetErr || mindImm) {
       hooks.logFn({
         type: "info",
         actorId: actor.id,
         targetId: target.id,
-        message: `Enfeitiçar Pessoa não afeta ${target.name} (${mindImm ?? "exige humanoide"}).`,
+        message: `${spell.name} não afeta ${target.name} (${mindImm ?? targetErr}).`,
       });
       return;
     }
     const ctrlErr = mentalControlTargetError("charm-person", actor, target, {
-      allowGmArbitrationOnPc: hooks.allowGmArbitrationOnPc,
+      allowGmArbitrationOnPc: !animal&&hooks.allowGmArbitrationOnPc,
     });
     if (ctrlErr) {
       throw new Error(ctrlErr);
@@ -1467,6 +1477,7 @@ export function resolveP2ControlEffect(input: {
       extraBonus,
       continuation: {
         kind: "p2-charm-person-save",
+        ...(animal?{spellId:"charm-animal" as const}:{}),
         casterId: actor.id,
         targetId: target.id,
         spellLevel: spell.level,
@@ -1474,7 +1485,7 @@ export function resolveP2ControlEffect(input: {
         cl,
         durationRounds: durRounds,
         threatenedBonus: threatened,
-        gmAuthorizedPcControl: Boolean(hooks.allowGmArbitrationOnPc),
+        gmAuthorizedPcControl: !animal&&Boolean(hooks.allowGmArbitrationOnPc),
         rulesVersion,
       },
       hooks,
@@ -1487,6 +1498,7 @@ export function resolveP2ControlEffect(input: {
     });
     if (saved) return;
     applyP2CharmPersonEffect({
+      ...(animal?{spellId:"charm-animal" as const}:{}),
       state,
       casterId: actor.id,
       casterName: actor.name,
@@ -2029,7 +2041,7 @@ export function breakCharmOnHostileAct(
 ): boolean {
   const toBreak = (target.activeEffects ?? []).filter(
     (e) =>
-      e.effectSpecId === "spell:charm-person" &&
+      (e.effectSpecId === "spell:charm-person" || e.effectSpecId === "spell:charm-animal") &&
       e.mentalInfluence?.kind === "charm" &&
       e.mentalInfluence.brokenOnThreat !== false &&
       e.mentalInfluence.controllerTeam === aggressor.team,
@@ -2043,7 +2055,7 @@ export function breakCharmOnHostileAct(
     actorId: aggressor.id,
     targetId: target.id,
     tag: "charm-broken",
-    message: `Ação hostil de ${aggressor.name} quebra imediatamente Enfeitiçar Pessoa em ${target.name}.`,
+    message: `Ação hostil de ${aggressor.name} quebra imediatamente ${toBreak.some(e=>e.effectSpecId==="spell:charm-animal")?"Enfeitiçar Animal":"Enfeitiçar Pessoa"} em ${target.name}.`,
   });
   return true;
 }

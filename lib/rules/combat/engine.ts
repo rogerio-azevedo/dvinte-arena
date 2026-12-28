@@ -1,3 +1,4 @@
+import {makeInvisibilityPurgeEffect} from "../spells/invisibility-purge/runtime";
 import { isSelfUtilitySpellId } from "../spells/self-utility-catalog";
 import { jumpEnhancementAtCasterLevel, isVerifiedCreatureCurseRemovable, hasVerifiedJumpItemBreakdown } from "../spells/self-utility";
 import { applySingleConditionSpell, singleConditionSpellCanAffect, powerWordDuration, isSingleConditionSpellId } from "../spells/single-condition-spells";
@@ -6,6 +7,10 @@ import {canTargetInstantDeath,instantDeathImmunity,instantDeathSaveContext,resol
 import { actionTargetsHiddenWard, breakHideWardForActor, enqueueHideWardObserverSaves, HIDE_WARD_EFFECT, hideWardBlocksObserver } from "../spells/hide-from-undead/runtime";
 import { prepareHideWard, settleHideWard } from "../spells/hide-from-undead/contract";
 import { isCombatantSilenced } from "../spells/p2-rules";
+import {verifyArcaneEnlargeSelfSource,enqueueNextEnlargeSelfConcentration,completeArcaneEnlargeSelf,type ArcaneEnlargeSelfHostIntent,type ArcaneEnlargeSelfHostContext} from "../spells/enlarge-person/arcane-self";
+import { reconcileEnlargePersonSuppression,currentFootprintShrinkAnchor } from "../spells/enlarge-person/lifecycle";
+import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,requiresEnlargeCompoundArbitration } from "../spells/enlarge-person/carry";
+import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
@@ -13,7 +18,7 @@ import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition,makeCasterAnchoredConditionEffect} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
-import { resolveWeaponV2Hit } from "../equipment-property-runtime/weapon-v2-runtime";
+import { hasCertifiedWeaponSpeed, hasConfirmedWeaponRider, resolveWeaponV2Hit, vorpalOutcome } from "../equipment-property-runtime/weapon-v2-runtime";
 import { majorCloakCommandOptions,executeMajorCloakCommand,tickMajorCloakAtOwnerTurn,suspendMajorCloakIfIncompatible } from "../equipment-property-runtime/major-cloak-runtime";
 import {
   CLERIC_SPONTANEOUS_CURES,
@@ -435,6 +440,7 @@ import {
   isTacticsV2,
   occupiedMemberIds,
   releaseHold,
+  strictGrowthExit,
   resolveOpposedCheck,
   resolveTripCheck,
   RESTRAINT_SPECS,
@@ -489,6 +495,8 @@ import type {
 } from "../types";
 
 export interface ApplyActionOptions {
+  /** Trusted server authorization for a direct owner Mesa pilot cloak command. */
+  majorCloakMesaOwner?: { actorId: string; encounterId: string };
   /** Internal GM transaction proof for R4 continuation, never a client action field. */
   r4HostContext?:R4RuntimeHostContext;
   aooMode?: AooMode;
@@ -861,6 +869,28 @@ export function canStartFullAttack(actor: Combatant): { allowed: boolean; reason
   return { allowed: true };
 }
 
+function weaponSpeedAvailable(state:CombatState,actor:Combatant,attack:AttackProfile):boolean{
+  if(!attack.equipmentWeaponV2||hasAntimagicSuppressionAt(state,actor))return false;
+  return hasCertifiedWeaponSpeed(actor,attack,hasHasteExtraAttack(actor,attack.kind),
+    `r${state.round}:t${state.turnIndex}:${actor.id}:${attack.id}`);
+}
+
+/** Filter only unspent Speed slots. Never re-create an extra from a fresh
+ * preview during a partially consumed/reloaded sequence. */
+function remainingWeaponSlotsForSequence(state:CombatState,actor:Combatant,seq:CombatAttackSequence):AttackSequenceSlot[]{
+  return seq.slots.slice(seq.cursor).filter(slot=>{
+    if(slot.origin!=="weapon-speed")return true;
+    const attack=actor.attacks.find(a=>a.id===slot.attackId);
+    return !!attack&&weaponSpeedAvailable(state,actor,attack);
+  });
+}
+
+function logWeaponSpeedSlot(state:CombatState,actor:Combatant,slot:AttackSequenceSlot):void{
+  if(slot.origin!=="weapon-speed")return;
+  log(state,{type:"info",tag:"equipment-v3-weapon-speed",actorId:actor.id,
+    message:`${actor.name} usa o golpe adicional da arma de Velocidade (BBA cheio).`});
+}
+
 export function buildCanonicalAttackSequenceSlots(
   state: CombatState,
   actor: Combatant,
@@ -917,6 +947,13 @@ export function buildCanonicalAttackSequenceSlots(
       penalty: 0,
       origin: "haste",
       attackId: attack.id,
+    });
+  } else if(weaponSpeedAvailable(state,actor,attack)){
+    slots.push({
+      index:slots.length,
+      penalty:0,
+      origin:"weapon-speed",
+      attackId:attack.id,
     });
   }
   for (let i = 1; i < basePenalties.length; i++) {
@@ -994,7 +1031,7 @@ export function getActiveAttackSequence(
     if (remainingNaturalSlotsForSequence(state, actor, seq).length === 0) return null;
     return seq;
   }
-  const nextSlot = seq.slots[seq.cursor];
+  const nextSlot = remainingWeaponSlotsForSequence(state,actor,seq)[0];
   if (!nextSlot) return null;
   const attack = actor.attacks.find((a) => a.id === nextSlot.attackId);
   if (!attack) return null;
@@ -1045,7 +1082,7 @@ export function getAttackSequenceSummary(
   const rawRemaining =
     seq.source === "natural-multiattack"
       ? remainingNaturalSlotsForSequence(state, actor, seq)
-      : seq.slots.slice(seq.cursor);
+      : remainingWeaponSlotsForSequence(state,actor,seq);
   if (rawRemaining.length === 0) return null;
 
   const remainingSlots: AttackSequenceSlotPreview[] = [];
@@ -1078,8 +1115,8 @@ export function getAttackSequenceSummary(
     source: seq.source,
     ...(seq.style ? { style: seq.style } : {}),
     revision: seq.revision,
-    completedCount: seq.cursor,
-    totalCount: seq.slots.length,
+    completedCount: seq.source==="weapon-iterative"?seq.revision:seq.cursor,
+    totalCount: seq.source==="weapon-iterative"?seq.revision+remainingSlots.length:seq.slots.length,
     remainingCount: remainingSlots.length,
     nextSlot: remainingSlots[0] ?? null,
     remainingSlots,
@@ -1234,16 +1271,17 @@ function rollInitiative(state: CombatState, rng: Rng): void {
   state.initiative = state.combatants
     .map((c) => {
       const roll = rollD20(rng);
-      const total = roll + c.initiativeBonus;
+      const stats=enlargeCarryInitiativeStats(c);
+      const total = roll + stats.bonus;
       log(state, {
         type: "initiative",
         actorId: c.id,
         dice: [{ sides: 20, value: roll }],
-        bonus: c.initiativeBonus,
+        bonus: stats.bonus,
         total,
-        message: `${c.name} iniciativa ${total} (d20 ${roll} + ${c.initiativeBonus})`,
+        message: `${c.name} iniciativa ${total} (d20 ${roll} + ${stats.bonus})`,
       });
-      return { id: c.id, total, dex: c.abilities.dex };
+      return { id: c.id, total, dex: stats.dex };
     })
     .sort((a, b) => b.total - a.total || b.dex - a.dex);
 }
@@ -2114,6 +2152,11 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     resolvePendingSpellDamageChecks(state, rng);
+    if(hasBlockingPendingRolls(state)&&actor.pendingSpellCast?.arcaneEnlargeSelf?.pendingRollId){
+      actor.flatFooted=false;
+      log(state,{type:"turn",actorId:actor.id,message:`Vez de ${actor.name}; aguarda Concentração.`});
+      return;
+    }
     if (actor.pendingSpellCast && actor.pendingSpellCast.roundsCompleted >= actor.pendingSpellCast.roundsTotal) {
       completePendingMultiRoundSpell(state, actor, rng);
       checkEnd(state);
@@ -2283,14 +2326,14 @@ function effectiveThreatReachFeet(c: Combatant): number {
 }
 
 function canThreaten(c: Combatant, state?: CombatState): boolean {
-  if (isSwarmCreature(c)) return false;
+  if (c.sizeGrowthRepairRequired || isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || hasCondition(c, "rebuked") || isHelpless(c)) return false;
   return Boolean(meleeAttack(c, state) || c.eldritchGlaiveActive) && !isOutOfFight(c);
 }
 
 function canMakeAoo(c: Combatant, state?: CombatState): boolean {
-  if (isSwarmCreature(c)) return false;
+  if (c.sizeGrowthRepairRequired || isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
   if (!canAct(c) || c.aooRemaining <= 0 || (!meleeAttack(c, state) && !c.eldritchGlaiveActive)) {
@@ -4105,15 +4148,23 @@ function resolveAttack(
   }
 
   let multiplier = 1;
+  let weaponConfirmation: "confirmed"|"failed"|"not-confirmed" = "not-confirmed";
+  const suppressWeaponRiders = Boolean(attack.equipmentWeaponV2)&&(hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
+  const independentWeaponConfirmation = !suppressWeaponRiders&&hasConfirmedWeaponRider(attacker,attack,d20);
   if (threat) {
     const critImmunity = isImmuneToCriticalHits(target);
     if (critImmunity.immune) {
+      // A certified burst/Vorpal rider may depend on confirmation even when
+      // multiplied weapon damage is prohibited. Do not roll on legacy attacks.
+      const riderRoll=independentWeaponConfirmation?rollD20(rng):undefined;
+      if(riderRoll!==undefined)weaponConfirmation=riderRoll!==1&&(riderRoll===20||riderRoll+attackBonus>=ac)?"confirmed":"failed";
       log(state, {
         type: "crit-fail",
         actorId: attacker.id,
         targetId: target.id,
         tag: "crit-immune",
-        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}) — acerto normal.`,
+        ...(riderRoll!==undefined?{dice:[{sides:20,value:riderRoll}],bonus:attackBonus,total:riderRoll+attackBonus,dc:ac}:{}),
+        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}) — acerto normal.${riderRoll!==undefined?` Confirmação de propriedade: ${weaponConfirmation==="confirmed"?"sim":"não"}.`:""}`,
       });
     } else {
       const confirmRoll = rollD20(rng);
@@ -4121,6 +4172,7 @@ function resolveAttack(
       const confirmNatural: 1 | 20 | undefined =
         confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
       const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirm >= ac);
+      weaponConfirmation = confirmed?"confirmed":"failed";
       let negatedByFort = false;
       if (confirmed) {
         const fortPct = target.fortificationPercent ?? 0;
@@ -4337,7 +4389,8 @@ function resolveAttack(
     }
   }
 
-  const equipmentV2Hit = resolveWeaponV2Hit(attacker, attack, target);
+  const equipmentV2Hit = suppressWeaponRiders ? null : resolveWeaponV2Hit(attacker, attack, target, weaponConfirmation);
+  const vorpal = !suppressWeaponRiders&&!nonlethal ? vorpalOutcome(attacker,attack,target,d20,weaponConfirmation) : "none";
   const alignedTags = state.alignWeaponPilot ? alignedWeaponDrTags(attacker,attack,hasAntimagicSuppressionAt(state,attacker)) : [];
   const weaponAlignmentTags = [...new Set([...(equipmentV2Hit?.alignmentBypass ?? []),...alignedTags])];
   const attackDamageOpts: DamageOptions = {
@@ -4433,7 +4486,7 @@ function resolveAttack(
   // Separate energy packets use the canonical hurt/energy mitigation path.
   // Holy's extra damage is untyped and ignores RD, never multiplied on critical.
   if (equipmentV2Hit) {
-    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada"} as const;
+    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada", unholy:"Profana", axiomatic:"Axiomática", anarchic:"Anárquica", "flaming-burst":"Explosão Flamejante", "icy-burst":"Explosão Gélida", "shocking-burst":"Explosão Elétrica"} as const;
     for (const packet of equipmentV2Hit.extraDamage) {
       if (target.hp <= -10 || hasCondition(target, "dead")) break;
       if (!Object.prototype.hasOwnProperty.call(labels, packet.property)) continue;
@@ -4473,6 +4526,13 @@ function resolveAttack(
         hp: listedHp(target),
       }),
     });
+  }
+
+  if(vorpal==="sever"&&!hasCondition(target,"dead")){
+    killInstantDeath(state,target,attacker.id,"Vorpal (20 natural confirmado)");
+  }else if(vorpal==="unverified"&&!hasCondition(target,"dead")){
+    log(state,{type:"info",tag:"equipment-v3-vorpal-adjudication",actorId:attacker.id,targetId:target.id,
+      message:"Vorpal: 20 natural confirmado; anatomia da criatura requer adjudicação."});
   }
 
   // Escudo Infernal (Hellfire Warlock 3, ação imediata reativa a ataque corpo a corpo — somente com consentimento explícito)
@@ -5058,7 +5118,7 @@ function resolveManualOrInitialAttack(
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq).find(
             (slot) => slot.attackId === attack.id,
           ) ?? remainingNaturalSlotsForSequence(state, actor, activeSeq)[0]
-        : activeSeq.slots[activeSeq.cursor];
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq)[0];
     if (!nextSlot) {
       clearAttackSequence(actor);
       throw new Error("Não há mais ataques restantes nesta sequência.");
@@ -5071,6 +5131,7 @@ function resolveManualOrInitialAttack(
     activeSeq.committed = true;
     activeSeq.pausedAfterTargetDown = false;
 
+    logWeaponSpeedSlot(state,actor,nextSlot);
     const mark = state.log.length;
     resolveAttack(state, actor, target, resolvedAttack, rng, {
       skipProvoke: true,
@@ -5088,12 +5149,12 @@ function resolveManualOrInitialAttack(
       recordNaturalRendProgress(state, actor, target, resolvedAttack, activeSeq, mark, rng);
     }
 
-    activeSeq.cursor += 1;
+    activeSeq.cursor = activeSeq.source==="weapon-iterative"?nextSlot.index+1:activeSeq.cursor+1;
     activeSeq.revision += 1;
     const moreNatural =
       activeSeq.source === "natural-multiattack"
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq).length > 0
-        : activeSeq.cursor < activeSeq.slots.length;
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq).length>0;
     if (
       !moreNatural ||
       activeSeq.cursor >= activeSeq.slots.length ||
@@ -5214,7 +5275,7 @@ function resolveBatchOrRemainingFullAttack(
     const remaining =
       activeSeq.source === "natural-multiattack"
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
-        : activeSeq.slots.slice(activeSeq.cursor);
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq);
 
     for (const slot of remaining) {
       if (state.status !== "active" || !canAct(actor)) break;
@@ -5224,7 +5285,12 @@ function resolveBatchOrRemainingFullAttack(
       }
       const resolvedAttack = actor.attacks.find((a) => a.id === slot.attackId);
       if (!resolvedAttack) break;
+      if(slot.origin==="weapon-speed"&&!weaponSpeedAvailable(state,actor,resolvedAttack)){
+        activeSeq.cursor=slot.index+1;
+        continue;
+      }
       if(!canUseFleshrakerSecondary(state,actor,resolvedAttack.id,target.id))continue;
+      logWeaponSpeedSlot(state,actor,slot);
       const mark = state.log.length;
       resolveAttack(state, actor, target, resolvedAttack, rng, {
         skipProvoke: true,
@@ -5241,14 +5307,14 @@ function resolveBatchOrRemainingFullAttack(
         }
         recordNaturalRendProgress(state, actor, target, resolvedAttack, activeSeq, mark, rng);
       }
-      activeSeq.cursor += 1;
+      activeSeq.cursor = activeSeq.source==="weapon-iterative"?slot.index+1:activeSeq.cursor+1;
       activeSeq.revision += 1;
     }
 
     const stillRemaining =
       activeSeq.source === "natural-multiattack"
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq).length > 0
-        : activeSeq.cursor < activeSeq.slots.length;
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq).length>0;
     if (
       opts.aiAuto ||
       !stillRemaining ||
@@ -5343,7 +5409,12 @@ function resolveBatchOrRemainingFullAttack(
       break;
     }
     const resolvedAttack = actor.attacks.find((a) => a.id === slot.attackId) ?? attack;
+    if(slot.origin==="weapon-speed"&&!weaponSpeedAvailable(state,actor,resolvedAttack)){
+      seq.cursor=slot.index+1;
+      continue;
+    }
     if(!canUseFleshrakerSecondary(state,actor,resolvedAttack.id,target.id))continue;
+    logWeaponSpeedSlot(state,actor,slot);
     const mark = state.log.length;
     resolveAttack(state, actor, target, resolvedAttack, rng, {
       skipProvoke: true,
@@ -5360,14 +5431,14 @@ function resolveBatchOrRemainingFullAttack(
       }
       recordNaturalRendProgress(state, actor, target, resolvedAttack, seq, mark, rng);
     }
-    seq.cursor += 1;
+    seq.cursor = seq.source==="weapon-iterative"?slot.index+1:seq.cursor+1;
     seq.revision += 1;
   }
 
   const stillRemaining =
     seq.source === "natural-multiattack"
       ? remainingNaturalSlotsForSequence(state, actor, seq).length > 0
-      : seq.cursor < seq.slots.length;
+      : remainingWeaponSlotsForSequence(state,actor,seq).length>0;
 
   if (
     opts.aiAuto ||
@@ -5384,7 +5455,7 @@ function resolveBatchOrRemainingFullAttack(
     clearAttackSequence(actor);
   } else {
     // Alvo caiu antes do fim do lote: mantém golpes remanescentes sem redirecionar automaticamente!
-    const committed = seq.cursor >= 2 || Boolean(seq.style);
+    const committed = seq.revision >= 2 || Boolean(seq.style);
     seq.committed = committed;
     seq.pausedAfterTargetDown = true;
     if (committed) {
@@ -5672,6 +5743,7 @@ function resolveGrappleEscape(
       if (engulfer) {
         const exit = findFreeAdjacentSquare(state, engulfer.position, actor);
         if (exit) actor.position = exit;
+        else if(strictGrowthExit(state,actor.id,engulfer.position))actor.sizeGrowthRepairRequired??={previousSize:actor.size,previousReachFeet:actor.reachFeet};
       }
     }
     log(state, {
@@ -6250,6 +6322,11 @@ function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
     } catch {
       // ignora ID desconhecido
     }
+    if(pending.arcaneEnlargeSelf){
+      if(hasAntimagicSuppressionAt(state,unit)){cancelPendingSpellCast(state,unit,"Campo Antimagia durante conjuração");continue;}
+      enqueueNextEnlargeSelfConcentration(state,unit,activeActionOptions?.nowMs??Date.now(),ev=>log(state,ev));
+      continue; // Never auto-roll this pilot's concentration.
+    }
     const checks = pending.pendingDamageChecks;
     if (!checks || checks.length === 0) continue;
     pending.pendingDamageChecks = undefined;
@@ -6287,6 +6364,12 @@ function resolvePendingSpellDamageChecks(state: CombatState, rng: Rng): void {
 function completePendingMultiRoundSpell(state: CombatState, actor: Combatant, rng: Rng): void {
   const pending = actor.pendingSpellCast;
   if (!pending) return;
+  if(pending.arcaneEnlargeSelf){
+    if(pending.arcaneEnlargeSelf.pendingRollId||pending.pendingDamageChecks?.length)return;
+    actor.pendingSpellCast=undefined;
+    completeArcaneEnlargeSelf(state,actor,pending,ev=>log(state,ev));
+    return;
+  }
   actor.pendingSpellCast = undefined;
   let baseSpell;
   try {
@@ -7480,6 +7563,7 @@ function resolveSpell(
        (actor.preparedEntries??[]).filter(e=>e.executable&&!e.spent&&canonicalizeSpellId(e.spellId)===baseSpell.id).length!==1)
       throw Error("Selecione a preparação exata da magia.");
   }
+  if(baseSpell.id==="enlarge-person")throw new Error("Conjuração exclusiva do piloto de host autorizado.");
   if(baseSpell.id==="align-weapon"){
     if(!state.alignWeaponPilot || (state.alignWeaponLocalEligibleEntries && !state.alignWeaponLocalEligibleEntries[actor.id]?.includes(action.preparedEntryId??"")) || opts.skipSpend || action.continueCast || threatenedByEnemy(state,actor) || hasAntimagicSuppressionAt(state,actor)) throw new Error("Piloto Alinhar Arma indisponível.");
     const blocked=alignWeaponError(actor,action);if(blocked)throw new Error(blocked);
@@ -12480,6 +12564,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     ? state.combatants.find((c) => c.id === actorId)
     : currentActor(state);
   if (!actor || actor.id !== currentActor(state).id) return [];
+  if(actor.sizeGrowthRepairRequired)return [{type:"end-turn",actorId:actor.id}];
   if (!canAct(actor) && !hasCondition(actor, "disabled")) {
     return [{ type: "end-turn", actorId: actor.id }];
   }
@@ -13402,7 +13487,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     const remainingSlots =
       activeSeq.source === "natural-multiattack"
         ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
-        : [activeSeq.slots[activeSeq.cursor]!].filter(Boolean);
+        : remainingWeaponSlotsForSequence(state,actor,activeSeq).slice(0,1);
     const seenAttackIds = new Set<string>();
     for (const slot of remainingSlots) {
       if (seenAttackIds.has(slot.attackId)) continue;
@@ -13674,6 +13759,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if (
           (allowIterative && iterativePenalties(effectiveBab(actor)).length > 1) ||
           hasHasteExtraAttack(actor, attack.kind) ||
+          weaponSpeedAvailable(state,actor,attack) ||
           (ranged && hasFeat(actor, "rapid-shot"))
         ) {
           if (attack.defaultNonlethal && !ranged && attack.kind !== "touch") {
@@ -13826,7 +13912,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   if(isFleshrakerMm3Actor(state,actor)){
-    return actions.flatMap(action=>{
+    return actions.filter(action=>!requiresEnlargeCompoundArbitration(state,actor,action)).flatMap(action=>{
       if(action.targetId&&action.attackId&&["attack","charge","full-attack"].includes(action.type)&&
         !canUseFleshrakerSecondary(state,actor,action.attackId,action.targetId))return [];
       if(action.type!=="full-attack"||!action.sequence?.length)return [action];
@@ -13838,7 +13924,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       return different?[first,{...action,attackId:"bite",sequence:alternate}]:[first];
     });
   }
-  return actions.filter(a=>!actionTargetsHiddenWard(state,a));
+  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a));
 }
 
 function chargeAction(
@@ -13955,7 +14041,7 @@ export function getAttackOverlay(
           const slots =
             activeSeq.source === "natural-multiattack"
               ? remainingNaturalSlotsForSequence(state, actor, activeSeq)
-              : [activeSeq.slots[activeSeq.cursor]!].filter(Boolean);
+              : remainingWeaponSlotsForSequence(state,actor,activeSeq).slice(0,1);
           const ids = new Set(slots.map((s) => s.attackId));
           return actor.attacks.filter((a) => ids.has(a.id));
         })()
@@ -14114,7 +14200,7 @@ function executeMove(
     resume?: boolean;
     startIndex?: number;
   },
-): ProvokeResult {
+): ProvokeResult | "geometry-settled" {
   if (!context.resume) {
     if (hasTerrain(state.map) && !isValidWalkPath(state, actor, path)) {
       throw new Error("Caminho inválido no terreno");
@@ -14172,6 +14258,8 @@ function executeMove(
       });
     }
   }
+  const geometryStartedInConvertedStandard=Boolean(actor.standardSpentByMove)||
+    (!actor.usedStandard&&(actor.movedFeet??0)>=effectiveSpeedFeet(actor));
   const startIndex = context.startIndex ?? 1;
   const traversed: Position[] = path.slice(0, startIndex).map((p) => ({ ...p }));
   let skipLeaveCheck = Boolean(context.resume);
@@ -14179,6 +14267,12 @@ function executeMove(
     const from = path[i - 1];
     const to = path[i];
     const firstWithdrawSquare = opts.withdraw && i === 1;
+    const stagedGrowth=state.combatants.some(c=>c.activeEffects?.some(e=>e.enlargeSelfCarryReceipt));
+    if(stagedGrowth&&(actor.position.x!==from.x||actor.position.y!==from.y)){
+      logWalkedPath(state,actor,[{...actor.position}],opts);
+      spendGeometryInterruptedMove(state,actor,context.interrupted,[{...actor.position}],geometryStartedInConvertedStandard);
+      return "geometry-settled";
+    }
     if (!opts.step && !firstWithdrawSquare && !skipLeaveCheck) {
       const leavesThreat = state.combatants.some(
         (e) =>
@@ -14233,6 +14327,13 @@ function executeMove(
     actor.position = { ...to };
     syncRebukeSuppression(state);
     traversed.push({ ...to });
+    // Reconcile AMF at each actual grounded step; do not continue stale path.
+    if(stagedGrowth&&reconcileEnlargePersonSuppression(state,ev=>log(state,ev)).size>0){
+      logWalkedPath(state,actor,traversed,opts);
+      spendGeometryInterruptedMove(state,actor,context.interrupted,traversed,geometryStartedInConvertedStandard);
+      log(state,{type:"info",actorId:actor.id,message:"Movimento interrompido pela alteração de tamanho; recalcule o próximo deslocamento."});
+      return "geometry-settled";
+    }
     if (hasCondition(actor, "rebuked")) { logWalkedPath(state, actor, traversed, opts); return "stopped"; }
     if (hasCondition(actor, "prone")) {
       logWalkedPath(state, actor, traversed, opts);
@@ -14532,6 +14633,21 @@ function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
       canThreaten(enemy, state) &&
       isCombatantThreatenedBy(state, actor, enemy, effectiveThreatReachFeet(enemy)),
   );
+}
+
+/** Ground geometry invalidated a selected route. Debit the actual current
+ * move-action band (not both bands, and not raw base speed). In this engine
+ * usedMove indicates exhaustion of ALL movement, including a standard action
+ * converted to movement; the first band may be spent while it stays false. */
+function spendGeometryInterruptedMove(state:CombatState,actor:Combatant,action:CombatAction,traversed:Position[],startedInConvertedStandard:boolean):void{
+  spendInterruptedMove(state,actor,action,traversed);
+  if(action.type!=="move")return;
+  const speed=effectiveSpeedFeet(actor);
+  if(startedInConvertedStandard||actor.standardSpentByMove){
+    actor.usedStandard=true;actor.standardSpentByMove=true;
+    actor.movedFeet=Math.max(actor.movedFeet??0,speed*2);
+  }else actor.movedFeet=Math.max(actor.movedFeet??0,speed);
+  syncMoveFlag(actor);
 }
 
 function finishInterruptedAction(
@@ -14929,6 +15045,30 @@ export function beginVerifiedHideWardSelfCast(
   return next;
 }
 
+/** Internal Mesa-only self-cast. No public command, registry or CTA. The host
+ * coordinates owner/GM authority, CAS and idempotency before calling this. */
+export function beginVerifiedInvisibilityPurgeSelfCast(state:CombatState,input:{actorId:string;entryId:string;castId:string;authorizedHost:boolean}):CombatState {
+  const actor=state.combatants.find(c=>c.id===input.actorId);
+  if(!input.authorizedHost||!input.castId||state.status!=="active"||state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||state.interactiveRolls.phase!=="combat"||
+    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.initiative[state.turnIndex]?.id!==input.actorId||!actor?.ownerId||actor.team!=="party"||actor.pendingSpellCast||
+    !canAct(actor)||!hasStandardAction(actor)||!canCastSpellInCurrentForm(actor).allowed||hasCondition(actor,"deafened")||isCombatantSilenced(state,actor)||
+    isGloballyGrappled(state,actor.id)||threatenedByEnemy(state,actor)||hasAntimagicSuppressionAt(state,actor))throw Error("Conjuração indisponível.");
+  const progression=actor.casterProgressions?.find(p=>p.listId==="cleric"&&p.casting==="prepared"&&p.caster==="divine");
+  const entry=actor.preparedEntries?.find(e=>e.entryId===input.entryId);
+  if(!progression||progression.maxUnlockedCircle<3||!Number.isSafeInteger(progression.casterLevel)||progression.casterLevel<1||effectiveAbilityScore(actor,progression.spellAbility)<13||
+    !entry||entry.spent||entry.spellId!=="invisibility-purge"||entry.progressionId!=="cleric"||entry.circle!==3||entry.domainRestricted||entry.viaAnyspell||entry.preparedMetamagic||
+    actor.activeEffects?.some(e=>e.id===`purge:${input.castId}`))throw Error("Conjuração indisponível.");
+  const next=cloneState(state),caster=currentActor(next),selected=caster.preparedEntries!.find(e=>e.entryId===input.entryId)!;
+  const effect=makeInvisibilityPurgeEffect({effectId:`purge:${input.castId}`,sourceActorId:caster.id,casterLevel:Math.max(1,progression.casterLevel-activeNegativeLevels(caster)),appliedRound:next.round,rulesVersion:effectiveRulesVersion(next)});
+  selected.spent=true;
+  const legacy=caster.spells.find(e=>e.id===selected.spellId&&e.remaining>0);if(legacy)legacy.remaining--;
+  spendStandardAction(caster);
+  // Separate overlapping receipts: max reach is evaluated per live aura, not pooled.
+  caster.activeEffects=[...(caster.activeEffects??[]),effect];
+  log(next,{type:"cast",actorId:caster.id,message:`${caster.name} conjura Purga de Invisibilidade (em si).`});
+  return next;
+}
+
 /** Pure eligibility shared by the private Mesa pilot projection and execution. */
 export function canBeginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext):boolean{
   if(!isApprovedR4PreflightForState(preflight,state)||preflight.intent.sessionId!==ctx.sessionId||preflight.intent.expectedRevision!==ctx.currentRevision||
@@ -14957,6 +15097,63 @@ export function beginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,
   return next;
 }
 
+/** Private Mesa host start, never available via generic cast actions. The
+ * surrounding trusted transaction must authorize owner, CAS and source build. */
+export function beginVerifiedArcaneEnlargeSelfCast(state:CombatState,intent:ArcaneEnlargeSelfHostIntent,ctx:ArcaneEnlargeSelfHostContext):CombatState{
+  const next=cloneState(state);
+  const source=verifyArcaneEnlargeSelfSource(next,intent,ctx),actor=source.actor;
+  const def=getSpell("enlarge-person");
+  if(!Number.isFinite(ctx.nowMs)||!canStartFullRoundCast(actor)||!canCastSpellInCurrentForm(actor).allowed||
+    threatenedByEnemy(next,actor)||isGloballyGrappled(next,actor.id)||isSpellBlockedBySilence(next,actor,def)||
+    hasCondition(actor,"deafened")||hasActiveBlink(actor,visionMagicSuppressedAt(next,actor)))
+    throw new Error("Conjuração indisponível neste piloto (ameaça, forma ou interrupção).");
+  if(source.entry){source.entry.spent=true;const mirror=actor.spells.find(s=>s.id==="enlarge-person"&&s.remaining>0);if(mirror)mirror.remaining--;}
+  else if(source.slot)source.slot.remaining--;
+  else throw new Error("Slot indisponível.");
+  next.enlargeSelfStartedIds=[...(next.enlargeSelfStartedIds??[]),intent.actionId];
+  actor.pendingSpellCast={spellId:"enlarge-person",targetId:actor.id,
+    ...(source.entry?{preparedEntryId:source.entry.entryId}:{}),
+    casterLevel:source.cl,spellAbility:source.prog.spellAbility,spellLevel:1,startedRound:next.round,lastChanneledRound:next.round,
+    roundsTotal:1,roundsCompleted:1,arcaneEnlargeSelf:{actionId:intent.actionId,ownerUserId:intent.ownerUserId,listId:source.listId,
+      ...(source.entry?{entryId:source.entry.entryId}:{slotRemainingAfter:source.slot!.remaining}),damageSeq:0,
+      ...(source.listId==="cleric"&&ctx.sourceRunId?{sourceRunId:ctx.sourceRunId}:{})}};
+  spendCastActionForSpell(actor,"enlarge-person");
+  clearAttackSequence(actor);
+  log(next,{type:"cast",actorId:actor.id,targetId:actor.id,message:`${actor.name} inicia Aumentar Pessoa (1 rodada inteira; espaço gasto).`});
+  return next;
+}
+
+/** Private trusted Mesa caller; cancel only the exact pending P3 check. */
+export function cancelVerifiedEnlargeSelfCast(state:CombatState,actorId:string,ownerUserId:string,nowMs:number):CombatState{
+  const next=cloneState(state),actor=next.combatants.find(c=>c.id===actorId&&c.ownerId===ownerUserId&&c.kind==="pc");
+  if(!actor||next.status!=="active"||next.endPolicy!=="manual-gm"||!Number.isFinite(nowMs)||!next.interactiveRolls?.enabled||next.interactiveRolls.phase!=="combat")throw Error("Conjuração indisponível.");
+  const pending=actor.pendingSpellCast,cast=pending?.arcaneEnlargeSelf,ir=next.interactiveRolls;
+  if(!cast||cast.ownerUserId!==ownerUserId||cast.listId!=="cleric"||cast.entryId!==ENLARGE_SELF_D1||!actor.preparedEntries?.some(e=>e.entryId===cast.entryId&&e.spent&&e.domainRestricted))throw Error("Conjuração indisponível.");
+  const roll=cast.pendingRollId?ir.pending.find(r=>r.id===cast.pendingRollId&&r.actorId===actor.id&&r.authorizedOwnerUserId===ownerUserId&&r.status==="pending"&&r.continuation.kind==="enlarge-self-concentration"&&r.continuation.castId===cast.actionId):undefined;
+  if(cast.pendingRollId&&!roll)throw Error("Conjuração indisponível.");
+  if(next.pendingAoo||next.pendingHellfireShield||ir.pendingR4Cast||Object.keys(ir.pendingSpellSrBatches??{}).length||ir.pending.some(r=>r.status==="pending"&&r.blocksTurnProgression&&r.id!==roll?.id))throw Error("Resolva a outra ação pendente.");
+  cancelPendingSpellCast(next,actor,"desistência do jogador; espaço permanece gasto");
+  if(roll)archiveResolvedRoll(ir,{...roll,status:"cancelled",cancelReason:"enlarge-self-owner-cancel",resolvedAtMs:nowMs,version:roll.version+1});
+  return next;
+}
+
+/** RAW dismissal (D): standard action, no attack of opportunity. Own proven
+ * finite domain effect only; suppressed/incompatible states fail closed. */
+export function dismissVerifiedEnlargeSelf(state:CombatState,actorId:string,ownerUserId:string,effectId:string):CombatState{
+  const next=cloneState(state),actor=next.combatants.find(c=>c.id===actorId&&c.ownerId===ownerUserId&&c.kind==="pc");
+  if(!actor||next.status!=="active"||next.endPolicy!=="manual-gm"||!next.interactiveRolls?.enabled||next.interactiveRolls.phase!=="combat"||
+     currentActor(next).id!==actor.id||!canAct(actor)||hasCondition(actor,"disabled")||!hasStandardAction(actor)||actor.pendingSpellCast||
+     hasBlockingPendingRolls(next)||hasPendingCombatResolution(next)||hasAntimagicSuppressionAt(next,actor)||isSpellBlockedBySilence(next,actor,getSpell("enlarge-person")))throw Error("Dissipação voluntária indisponível.");
+  const effect=actor.activeEffects?.find(e=>e.id===effectId&&validCarryStructure(e,actor.id)),snap=effect?.sizeGrowthSnapshot;
+  if(!effect||!snap||effect.enlargePersonCarryBlocked||actor.sizeGrowthRepairRequired||!actor.preparedEntries?.some(e=>e.entryId===ENLARGE_SELF_D1&&e.spent&&e.domainRestricted))throw Error("Dissipação voluntária indisponível.");
+  if(effect.enlargePersonSuppressed?actor.size!==snap.previousSize:actor.size!==snap.newSize||!currentFootprintShrinkAnchor(next,actor,snap.previousSize))throw Error("Dissipação voluntária indisponível.");
+  actor.activeEffects=actor.activeEffects?.filter(e=>e.id!==effect.id);
+  revertSizeGrowthEffectsOnCombatant(next,actor,[effect],ev=>log(next,ev));
+  syncLegacyCombatantBuffFields(actor);
+  spendStandardAction(actor);clearAttackSequence(actor);
+  return next;
+}
+
 export function applyAction(
   state: CombatState,
   action: CombatAction,
@@ -14965,7 +15162,9 @@ export function applyAction(
   const previousOptions = activeActionOptions;
   activeActionOptions = options;
   try {
-    return applyActionImpl(state, action, options);
+    const result=applyActionImpl(state, action, options);
+    reconcileEnlargePersonSuppression(result,ev=>log(result,ev));
+    return result;
   } finally {
     activeActionOptions = previousOptions;
   }
@@ -14985,6 +15184,7 @@ function applyActionImpl(
   if (action.actionId && next.actionLog.some((prev) => prev.actionId === action.actionId)) {
     throw new Error("Ação duplicada já aplicada (actionId).");
   }
+  reconcileEnlargePersonSuppression(next,ev=>log(next,ev));
   syncRebukeSuppression(next);
   const rng = restoreRng(next.rngState);
 
@@ -15522,6 +15722,7 @@ function applyActionImpl(
     checkEnd(next);
     return next;
   }
+  if(requiresEnlargeCompoundArbitration(next,actor,action))throw new Error("Movimento composto requer arbitragem do Mestre durante Aumentar Pessoa.");
   const validatedFly =
     action.type === "fly"
       ? validateFlightActionRequest(next, actor, action, flightHooks())
@@ -16372,6 +16573,11 @@ function applyActionImpl(
   } else if (action.type === "major-cloak-command") {
     // Command word: standard action, does not provoke. Exact legal action was resolved above.
     if(!chosen.itemId||typeof chosen.armed!=="boolean")throw new Error("Comando do manto invalido.");
+    if(next.roundItemContext?.contextId.startsWith("mesa:") &&
+        (options.majorCloakMesaOwner?.actorId!==actor.id ||
+          options.majorCloakMesaOwner?.encounterId!==next.roundItemContext.encounterId ||
+          action.roundItemEncounterId!==next.roundItemContext.encounterId))
+      throw new Error("Manto na Mesa exige autorização direta do dono.");
     const result=executeMajorCloakCommand(next,actor,chosen.itemId,chosen.armed);
     if(!result.ok)throw new Error("Manto indisponivel neste contexto.");
     clearAttackSequence(actor);
@@ -17449,6 +17655,14 @@ function interactiveHooks(): InteractiveCombatHooks {
       finishParalyzedTurn(state, actor, broken, rng);
     },
     reconcileAfterStateChange: (state, rng) => {
+      // Damage may have come from an interactive save or a reaction. Give
+      // the pilot's owner a P3 request before allowing continuation.
+      for(const unit of state.combatants){
+        if(unit.pendingSpellCast?.arcaneEnlargeSelf){
+          if(!canAct(unit)||hasAntimagicSuppressionAt(state,unit)||isSpellBlockedBySilence(state,unit,getSpell("enlarge-person")))cancelPendingSpellCast(state,unit,"interrompido durante conjuração");
+          else enqueueNextEnlargeSelfConcentration(state,unit,activeActionOptions?.nowMs??Date.now(),ev=>log(state,ev));
+        }
+      }
       reconcilePendingRollsOnState(state, activeActionOptions?.nowMs, {
         rng,
         hooks: interactiveHooks(),

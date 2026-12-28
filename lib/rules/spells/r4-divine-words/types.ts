@@ -322,6 +322,8 @@ export interface DivineWordCasterInput {
   readonly subtypes?: readonly CreatureSubtype[];
   readonly canHear?: TriState;
   readonly isDeafened?: TriState;
+  /** Somente para prévia hipotética pós-gate verbal 20% pelo host, preservando audição real do conjurador como alvo. */
+  readonly verbalDeafnessGateResolved?: boolean;
   readonly spellResistance?: SpellResistanceInput;
   readonly immunities?: TargetImmunitiesInput;
   readonly willSaveBonus?: number;

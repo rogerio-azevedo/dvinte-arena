@@ -39,6 +39,8 @@ import type {
   Size,
 } from "../types";
 import { hasFeat } from "./feats";
+import { canOccupySpace3D } from "../flight";
+import { footprintCells } from "../terrain";
 
 export const DEFAULT_NEW_COMBAT_RULES: CombatRuleVersion = "checks-v3";
 
@@ -551,6 +553,39 @@ export function canShareCell(
   return isGrapplingWith(state, aId, bId);
 }
 
+export function hasStagedGrowth(unit:Combatant|undefined):boolean{
+  return Boolean(unit?.sizeGrowthRepairRequired||unit?.activeEffects?.some(e=>e.enlargeSelfCarryReceipt));
+}
+export function strictGrowthExit(state:CombatState,moverId:string,anchor:Position):boolean{
+  return hasStagedGrowth(state.combatants.find(c=>c.id===moverId))||
+    state.combatants.some(c=>c.id!==moverId&&c.position.x===anchor.x&&c.position.y===anchor.y&&hasStagedGrowth(c));
+}
+/** Staged growth needs full-volume validation even on flat maps. Departure
+ * must be adjacent to the shared anchor body, not an arbitrary remote tile. */
+export function findStagedGrowthExit(state:CombatState,mover:Combatant,anchor:Position,preferred?:Position):Position|null{
+  const atAnchor=state.combatants.filter(c=>c.id!==mover.id&&c.hp>-10&&!hasCondition(c,"dead")&&c.position.x===anchor.x&&c.position.y===anchor.y);
+  const occupiedBody=atAnchor.flatMap(c=>footprintCells(c.position,c.size));
+  const anchorCells=occupiedBody.length?occupiedBody:[anchor];
+  const moverCells=footprintCells({x:0,y:0},mover.size);
+  const grid={width:state.map.width,height:state.map.height};
+  const elevation=combatantElevationFeet(state.map,mover);
+  const valid=(p:Position|undefined):p is Position=>{
+    if(!p||!inBounds(p,grid))return false;
+    const cells=footprintCells(p,mover.size);
+    if(!cells.some(c=>anchorCells.some(a=>Math.max(Math.abs(c.x-a.x),Math.abs(c.y-a.y))===1)))return false;
+    const volume=canOccupySpace3D(state,mover,p,elevation);
+    return volume.ok&&volume.grounded;
+  };
+  if(valid(preferred))return {...preferred};
+  const candidates=new Map<string,Position>();
+  for(const a of anchorCells)for(const offset of moverCells)for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+    if(dx===0&&dy===0)continue;
+    const p={x:a.x+dx-offset.x,y:a.y+dy-offset.y};
+    if(valid(p))candidates.set(keyOf(p),p);
+  }
+  return [...candidates.values()].sort((a,b)=>distanceFeet(anchor,a)-distanceFeet(anchor,b)||a.y-b.y||a.x-b.x)[0]??null;
+}
+
 /**
  * Encontra determinísticamente um quadrado livre legal para saída de um vínculo.
  * Ordem estável: escapeSquare preferencial → menor distância até âncora → menor y → menor x.
@@ -563,6 +598,7 @@ export function findLegalExitSquare(
 ): Position | null {
   const grid = { width: state.map.width, height: state.map.height };
   const mover = state.combatants.find((c) => c.id === moverId);
+  if(mover&&strictGrowthExit(state,moverId,anchor))return findStagedGrowthExit(state,mover,anchor,preferred);
   const moverSize = mover?.size ?? "medium";
   const terrain = hasTerrain(state.map);
   const anchorElev = terrain ? elevationAt(state.map, anchor) : 0;
@@ -626,6 +662,15 @@ export function hasLegalExitForPair(
   preferred: Position,
 ): boolean {
   // Ao mover moverId de preferred para anchor, preferred fica livre (salvo parede/fora do mapa).
+  const stagedMover=state.combatants.find(c=>c.id===moverId);
+  if(stagedMover&&strictGrowthExit(state,moverId,anchor)){
+    const linkedAtDestination=new Set(state.combatants.filter(c=>c.id!==moverId&&c.position.x===anchor.x&&c.position.y===anchor.y).map(c=>c.id));
+    // Existing grapple callers establish one explicit pair. Never ignore a
+    // third adjacent combatant or bypass walls/ceilings when entering the hold.
+    if(linkedAtDestination.size!==1)return false;
+    const volume=canOccupySpace3D(state,stagedMover,anchor,combatantElevationFeet(state.map,stagedMover),{ignoreCombatantIds:linkedAtDestination});
+    return volume.ok&&volume.grounded&&findStagedGrowthExit(state,stagedMover,anchor,preferred)!==null;
+  }
   const grid = { width: state.map.width, height: state.map.height };
   const mover = state.combatants.find((c) => c.id === moverId);
   const moverSize = mover?.size ?? "medium";
@@ -692,6 +737,10 @@ export function releaseHold(
       mover.position = exit;
       movedId = mover.id;
       to = exit;
+    }else if(strictGrowthExit(state,mover.id,hold.anchor)){
+      // A successful release removes the hold, not the overlapping geometry.
+      // Neither teleport nor keep the actor illegally acting from that cell.
+      mover.sizeGrowthRepairRequired??={previousSize:mover.size,previousReachFeet:mover.reachFeet};
     }
   }
 

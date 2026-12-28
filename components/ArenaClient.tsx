@@ -1344,9 +1344,11 @@ export function ArenaClient({
       </button>
     ) : undefined;
 
-  const majorCloakSlot = sheetContext === "arena-local" && ownTurn && actor && projectMajorCloakOwnerView(combat,actor)
+  const onlineMajorCloak = sheetContext === "arena-coop" && sandbox && Boolean(combat.roundItemContext);
+  const majorCloakSlot = (sheetContext === "arena-local" || onlineMajorCloak) && ownTurn && actor && projectMajorCloakOwnerView(combat,actor)
     ? <MajorCloakControl combat={combat} actor={actor} legal={legal}
-        disabled={!playerTurn || animating || view.playing} onAction={(action)=>{void onAction(action);}} /> : undefined;
+        disabled={!playerTurn || animating || view.playing} onAction={(action)=>{void onAction(onlineMajorCloak
+          ? { ...action, roundItemEncounterId: combat.roundItemContext?.encounterId } : action);}} /> : undefined;
 
   const alignWeaponSlot=sheetContext==="arena-local"&&sandbox&&ownTurn&&actor&&combat.alignWeaponPilot
     ? <AlignWeaponControl key={actor.id} combat={combat} actor={actor} legal={legal} disabled={!playerTurn||animating||view.playing} onAction={action=>{void onAction(action);}}/>:undefined;

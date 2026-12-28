@@ -1,3 +1,5 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
+import {restoreEnlargeCarryAtNewEncounter,enlargeCarryInitiativeStats} from "@/lib/rules/spells/enlarge-person/carry";
 import { trapSearchInsight } from "@/lib/rules/spells/p8-utility";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { sanitizeDragonshapeChargeLedger } from "@/lib/rules/armor-dragonshape";
@@ -88,7 +90,6 @@ import {
   extinguishFlamesInSleetStorm,
   getVisionOpaqueWalls,
   isTargetPreciselyDetected,
-  isCombatantInvisible,
   specialSenseAllowedByOverride,
   mergeVisionGrids,
   resolveVisionProfile,
@@ -1041,6 +1042,7 @@ export function reconcileSessionSceneParty(
 export function reinforceHeroIntoCombat(input: {
   run: GmEncounterRunData;
   hero: GmHeroMemberView;
+  verifiedEnlargeCarry?:string;
   companions?: readonly AnimalCompanionRecord[];
   position?: Position;
   artifactPowers?: CombatantArtifactPowerSnapshot[];
@@ -1089,6 +1091,9 @@ export function reinforceHeroIntoCombat(input: {
   const heroCombatant = combatantFromBuild(buildCopy, pos);
   heroCombatant.ownerId = input.hero.userId;
   applyHeroVitalsToCombatant(heroCombatant, input.hero.vitals);
+  const carry=restoreEnlargeCarryAtNewEncounter({map:combat.map,combatants:[...combat.combatants,heroCombatant]},heroCombatant,input.verifiedEnlargeCarry);
+  if(carry==="suppressed"||carry==="unverified")combat.log.push({type:"info",actorId:heroCombatant.id,message:`${heroCombatant.name}: Aumentar Pessoa sem crescimento neste posicionamento; consulte o Mestre.`});
+
   if (input.artifactPowers && input.artifactPowers.length > 0) {
     heroCombatant.artifactPowers = structuredClone(input.artifactPowers);
   }
@@ -1107,14 +1112,15 @@ export function reinforceHeroIntoCombat(input: {
 
   const rng = restoreRng(combat.rngState);
   const heroRoll = rollD20(rng);
-  const heroTotal = heroRoll + heroCombatant.initiativeBonus;
+  const heroInitiative=enlargeCarryInitiativeStats(heroCombatant);
+  const heroTotal = heroRoll + heroInitiative.bonus;
 
   const activeId = combat.initiative[combat.turnIndex]?.id;
   combat.combatants.push(heroCombatant);
   combat.initiative.push({
     id: heroCombatant.id,
     total: heroTotal,
-    dex: heroCombatant.abilities.dex,
+    dex: heroInitiative.dex,
   });
 
   for (const comp of companionBuilt.companions) {
@@ -1140,7 +1146,7 @@ export function reinforceHeroIntoCombat(input: {
     type: "reinforcement",
     actorId: heroCombatant.id,
     dice: [{ sides: 20, value: heroRoll }],
-    bonus: heroCombatant.initiativeBonus,
+    bonus: heroInitiative.bonus,
     total: heroTotal,
     message: summary,
   });
@@ -1232,6 +1238,8 @@ export function startEncounterFromRevision(input: {
   settings?: GmCampaignSettings;
   artifactPowersByHeroId?: ReadonlyMap<string, CombatantArtifactPowerSnapshot[]>;
   interactiveRolls?: InteractiveRollConfig;
+  /** Internal server verified effect ID per hero after historical run receipt validation. */
+  verifiedEnlargeCarry?: ReadonlyMap<string,string>;
 }): GmEncounterRunData {
   const { revision, heroes, seed, currentScene, fromCurrentScene } = input;
   const revisionRef = normalizeMapRef(
@@ -1387,6 +1395,12 @@ export function startEncounterFromRevision(input: {
     1,
     ...heroes.map((h) => Math.max(1, Math.floor(h.vitals.spellRestEpoch ?? 1))),
   );
+  const carryNotes:string[]=[];
+  const carryGeometry={map,combatants:[...partyWithCompanions,...visibleMonsters]};
+  for(const actor of partyWithCompanions){
+    const result=restoreEnlargeCarryAtNewEncounter(carryGeometry,actor,input.verifiedEnlargeCarry?.get(actor.id));
+    if(result==="suppressed"||result==="unverified")carryNotes.push(`${actor.name}: Aumentar Pessoa sem crescimento neste posicionamento; consulte o Mestre.`);
+  }
   const combat = startCombat({
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",
@@ -1422,6 +1436,7 @@ export function startEncounterFromRevision(input: {
       : {}),
   });
 
+  for(const note of carryNotes)combat.log.push({type:"info",message:note});
   for (const warning of companionBuilt.warnings) {
     combat.log.push({
       type: "status",
@@ -2240,7 +2255,7 @@ export function adjudicateObservedStealth(run: GmEncounterRunData,
       exploredKey:viewer.id,
     });
     const perceivedTarget = { position:target.position,size:target.size,elevationFeet:actorElevations.get(target.id),
-      invisible:isCombatantInvisible(target,visionMagicSuppressedAt(run.combat,target)) };
+      invisible:isInvisibleInCombat(run.combat,target) };
     // Pincel de ocultação explícita tem precedência. Não transforma uma
     // adjudicação de Esconder-se numa cura de cegueira ou X-ray.
     if (!specialSenseAllowedByOverride(perceivedTarget,vision.gmOverride) ||
@@ -2324,7 +2339,7 @@ export function resolveCombatActionWithFogBump(input: {
       (c) =>
         actorForPerception &&
         c.team !== actorForPerception.team &&
-        isCombatantInvisible(c, visionMagicSuppressedAt(combat, c)),
+        isInvisibleInCombat(combat,c),
     );
   const shouldValidatePerception =
     Boolean(actorForPerception && actorForPerception.team === "party") &&
@@ -2389,7 +2404,7 @@ export function resolveCombatActionWithFogBump(input: {
             id: target.id, position: target.position,
             size: target.size,
             elevationFeet: combatantElevationFeet(state.map, target),
-            invisible: isCombatantInvisible(target, suppressed),
+            invisible: isInvisibleInCombat(state,target),
           },
           gmOverride,
           stealth: fogEnabled ? vision?.stealthedUnits?.[target.id] : undefined,
@@ -2546,7 +2561,7 @@ export function combatConcealmentForAttack(
   return computeTargetConcealmentPercent({
     map: run.combat.map,
     attacker: attackerObserver,
-    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isCombatantInvisible(target,visionMagicSuppressedAt(run.combat,target)) },
+    target: { position: target.position, size: target.size, elevationFeet: combatantElevationFeet(run.combat.map, target), invisible: isInvisibleInCombat(run.combat,target) },
     ambientLight: run.vision.ambientLight,
     lightSources: allSources,
     actorPositions,

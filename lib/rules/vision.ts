@@ -1,3 +1,4 @@
+import {isInvisibleWithoutSpatialContext} from "./spells/invisibility-purge/runtime";
 import { hideWardBlocksObserver } from "./spells/hide-from-undead/runtime";
 import { RACES } from "@/lib/data/srd/races";
 import { distanceFeet, inBounds } from "./grid";
@@ -6,7 +7,6 @@ import { isVisionEffectActive, visionMagicSuppressedAt } from "./vision-magic";
 import {
   computeZoneSightObstruction,
   getEffectiveZoneCells,
-  hasGlitterdustOutline,
 } from "./spells/p2-rules";
 import type { ActiveEffect, ArenaMap, Combatant, CombatState, Condition, Position, Size } from "./types";
 
@@ -562,9 +562,7 @@ export function specialSenseAllowedByOverride(target: { position: Position; size
 /** Efeitos existentes/adjudicados; não infere invisibilidade pelo token nem pelo nome.
  * Poeira Ofuscante delineia visivelmente o alvo e anula a ocultação da invisibilidade (SRD 3.5). */
 export function isCombatantInvisible(c: Pick<Combatant, "activeEffects">, magicSuppressed = false): boolean {
-  if (magicSuppressed || hasGlitterdustOutline(c, false)) return false;
-  return (c.activeEffects ?? []).some(e => isVisionEffectActive(e) &&
-    ["spell:invisibility", "spell:invisibility-greater", "spell:invisibility-mass", "spell:invisibility-sphere"].includes(e.effectSpecId));
+  return isInvisibleWithoutSpatialContext(c,magicSuppressed);
 }
 
 type PerceptionTarget = { id?: string; position: Position; size: Size; elevationFeet?: number; invisible?: boolean };

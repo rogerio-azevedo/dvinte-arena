@@ -296,6 +296,48 @@ describe("P6-BUFFS — Integração serial runtime (10 IDs reais + Ficha Viva + 
     expect(effectiveAbilityBreakdown(stMulti.combatants.find((c) => c.id === allyNoGear.id)!, "int").score).toBe(14);
   });
 
+  test.each([
+    ["bears-endurance-mass","con"],["bulls-strength-mass","str"],["cats-grace-mass","dex"],
+    ["eagles-splendor-mass","cha"],["foxs-cunning-mass","int"],["owls-wisdom-mass","wis"],
+  ] as const)("%s real explicit two targets, exact second slot, enhancement nonstack",(spellId,ability)=>{
+    const caster=combatantFromBuild(makeCasterBuild({id:"qa-mass-wizard",name:"QA Mago",classId:"wizard",level:17,preparedSpells:{"wizard:6":[spellId,spellId]}}),{x:3,y:4});
+    const first=makeUnit({id:"qa-first",name:"A",team:"party",position:{x:4,y:4},hp:80}),second=makeUnit({id:"qa-second",name:"B",team:"party",position:{x:5,y:4},hp:80,abilityBonus:{[ability]:4}}),excluded=makeUnit({id:"qa-excluded",name:"C",team:"party",position:{x:3,y:5},hp:80}),foe=makeUnit({id:"qa-foe",name:"Foe",team:"monsters",position:{x:15,y:10},hp:80});
+    let state=forceTurn(startCombat({seed:102,party:[caster,first,second,excluded],monsters:[foe],map:OPEN_MAP}),caster.id);
+    const get=(id:string)=>state.combatants.find(c=>c.id===id)!;
+    const base=[first,second,excluded].map(c=>effectiveAbilityBreakdown(get(c.id),ability).score);
+    const entries=get(caster.id).preparedEntries!.filter(e=>e.spellId===spellId);expect(entries).toHaveLength(2);
+    state=applyAction(state,{type:"cast",actorId:caster.id,spellId,targetId:first.id,targetIds:[first.id,second.id],preparedEntryId:entries[1]!.entryId});
+    expect(get(caster.id).preparedEntries!.filter(e=>e.spellId===spellId&&e.spent).map(e=>e.entryId)).toEqual([entries[1]!.entryId]);
+    expect(effectiveAbilityBreakdown(get(first.id),ability).score).toBe(base[0]!+4);expect(effectiveAbilityBreakdown(get(second.id),ability).score).toBe(base[1]);expect(effectiveAbilityBreakdown(get(excluded.id),ability).score).toBe(base[2]);
+    for(const id of [first.id,second.id])expect(get(id).activeEffects?.find(e=>e.effectSpecId===`spell:${spellId}`)).toMatchObject({durationRounds:170,remainingRounds:170,abilityBonus:{[ability]:4},bonusType:"enhancement",dispellable:true});
+    expect(get(excluded.id).activeEffects?.find(e=>e.effectSpecId===`spell:${spellId}`)).toBeUndefined();
+    expect(get(first.id).maxHp).toBe(ability==="con"?100:80);expect(get(second.id).maxHp).toBe(80);
+  });
+
+  test.each([true,false])("Vigor do Urso em Massa same caster, extended first=%s retains longer duration + one HP receipt on recast",extendFirst=>{
+    const caster=combatantFromBuild(makeCasterBuild({id:"qa-extended",name:"QA Clérigo",classId:"cleric",level:14,feats:["extend-spell","divine-metamagic"],divineMetamagicFeatId:"extend-spell",preparedSpells:{"cleric:6":["bears-endurance-mass","bears-endurance-mass"]}}),{x:3,y:4});
+    const ally=makeUnit({id:"qa-hp",name:"A",team:"party",position:{x:4,y:4},hp:80}),foe=makeUnit({id:"qa-foe",name:"Foe",team:"monsters",position:{x:15,y:10},hp:80});
+    let state=forceTurn(startCombat({seed:103,party:[caster,ally],monsters:[foe],map:OPEN_MAP}),caster.id);
+    const get=(id:string)=>state.combatants.find(c=>c.id===id)!;
+    const entries=get(caster.id).preparedEntries!.filter(e=>e.spellId==="bears-endurance-mass");expect(entries).toHaveLength(2);const initialPool=get(caster.id).turnUndeadRemaining!;
+    const cast=(index:number,extended:boolean)=>applyAction(state,{type:"cast",actorId:caster.id,spellId:"bears-endurance-mass",targetId:ally.id,targetIds:[ally.id],preparedEntryId:entries[index]!.entryId,...(extended?{metamagic:{featId:"extend-spell" as const,paidWithDmm:true}}:{})});
+    state=cast(0,extendFirst);const effect=()=>get(ally.id).activeEffects!.find(e=>e.effectSpecId==="spell:bears-endurance-mass")!;
+    expect(effect()).toMatchObject({durationRounds:extendFirst?280:140,conBonusHpGranted:20});expect(get(ally.id).maxHp).toBe(100);
+    do{state=applyAction(state,{type:"end-turn",actorId:state.initiative[state.turnIndex]!.id});}while(state.initiative[state.turnIndex]!.id!==caster.id);
+    // Synthetic injured HP after first cast, before valid second action.
+    get(ally.id).hp=15;const before=structuredClone(effect());
+    state=cast(1,!extendFirst);const after=effect();
+    expect(get(ally.id).activeEffects!.filter(e=>e.effectSpecId==="spell:bears-endurance-mass")).toHaveLength(1);
+    expect(after).toMatchObject({durationRounds:280,conBonusHpGranted:20,metamagic:{featId:"extend-spell",paidWithDmm:true}});
+    expect(after.remainingRounds).toBe(extendFirst?before.remainingRounds:280);
+    expect(get(ally.id).maxHp).toBe(100);expect(get(ally.id).hp).toBe(15);expect(get(ally.id).tempHp??0).toBe(0);
+    expect(get(caster.id).preparedEntries!.filter(e=>e.spellId==="bears-endurance-mass"&&e.spent)).toHaveLength(2);expect(get(caster.id).turnUndeadRemaining).toBe(initialPool-2);
+    // Force only fixture clock to the last round, then expire by actual turn.
+    after.remainingRounds=1;
+    for(let i=0;i<state.initiative.length+1&&get(ally.id).activeEffects!.some(e=>e.effectSpecId==="spell:bears-endurance-mass");i++)state=applyAction(state,{type:"end-turn",actorId:state.initiative[state.turnIndex]!.id});
+    expect(get(ally.id).activeEffects!.some(e=>e.effectSpecId==="spell:bears-endurance-mass")).toBe(false);expect(get(ally.id).maxHp).toBe(80);expect(get(ally.id).hp).toBe(-5);
+  });
+
   test("good-hope e crushing-despair: cone 3D atinge aliados, TR humano + RM P3, deduplicação cross-caster e cancelamento mútuo", () => {
     const wizA = combatantFromBuild(
       makeCasterBuild({

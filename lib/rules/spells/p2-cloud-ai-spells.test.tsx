@@ -179,21 +179,21 @@ function nextTurnOf(state: CombatState, actorId: string, opts?: Parameters<typeo
 describe("P2 — Contrato, honestidade de badges, Anyspell e fail-closed de custo (250 PO Visão da Verdade)", () => {
   test("registra os 17 IDs P2, 15 rotas promovidas por prova real por prova real e bloqueia Visão da Verdade (250 PO) sem gasto", () => {
     expect(SPELL_RUNTIME_CONTRACT_VERSION).toBe("spell-runtime-p2-v1");
-    expect(P2_SPELL_IDS).toHaveLength(17);
-    expect(SPELLS).toHaveLength(176);
-    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(169);
-    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(176);
-    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(181);
+    expect(P2_SPELL_IDS).toHaveLength(18);
+    expect(SPELLS).toHaveLength(177);
+    expect(Object.keys(SPELL_EFFECTS)).toHaveLength(170);
+    expect(ALL_RUNTIME_SPELL_IDS).toHaveLength(177);
+    expect(ALL_AUDITED_SPELL_IDS).toHaveLength(182);
 
     const summary = summarizeAllSpellCoverage();
-    expect(summary.totalAudited).toBe(181);
-    expect(summary.p2Count).toBe(17);
-    expect(summary.playableRuntimeCount).toBe(171);
+    expect(summary.totalAudited).toBe(182);
+    expect(summary.p2Count).toBe(18);
+    expect(summary.playableRuntimeCount).toBe(172);
     expect(summary.byCatalogSupport).toEqual({
       automated: 61,
       partial: 64,
       manual: 0,
-      reference: 56,
+      reference: 57,
     });
 
     const shardById = new Map(getSpellShard().map((s) => [s.id, s]));

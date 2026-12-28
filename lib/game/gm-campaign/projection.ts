@@ -1,3 +1,6 @@
+import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
+import {ENLARGE_SELF_D1,validCarryStructure} from "@/lib/rules/spells/enlarge-person/carry";
+import {projectMajorCloakContextForOwner} from "@/lib/rules/equipment-property-runtime/major-cloak-runtime";
 import { hideWardBlocksObserver, hasPotentialHideWardTarget } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { resolveSafeMusicSessionPreset } from "@/lib/audio/music-catalog";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
@@ -24,7 +27,6 @@ import {
   collectCombatSpellLightSources,
   hasSpecialSenseToTarget,
   isTargetPreciselyDetected,
-  isCombatantInvisible,
   specialSenseAllowedByOverride,
   isPositionVisibleInProjection,
   type ViewerVisionProjection,
@@ -307,6 +309,7 @@ export function projectCombatForPlayer(
           (p) => !p.secret && (!p.requireIdentified || p.identified),
         );
       }
+      if(cloned.pendingSpellCast?.arcaneEnlargeSelf)delete cloned.pendingSpellCast.arcaneEnlargeSelf;
       if (cloned.pendingSpellCast && (
         (cloned.pendingSpellCast.targetId && hiddenUnitIds.has(cloned.pendingSpellCast.targetId)) ||
         cloned.pendingSpellCast.targetIds?.some(id => hiddenUnitIds.has(id)) ||
@@ -421,6 +424,8 @@ export function projectCombatForPlayer(
     .map(({ event, seq }) => {
       const cloned = structuredClone(event);
       cloned.seq = seq;
+      if(cloned.tag==="major-cloak-command"&&combat.combatants.find(c=>c.id===cloned.actorId)?.ownerId!==viewerUserId)
+        cloned.message=cloned.message.replace(/ \(restam \d+ rodadas de uso diario\)\./,".");
       const request = findRollReqById(cloned.rollRequestId);
       const hiddenSource = Boolean(
         request?.sourceHiddenFromPlayers ||
@@ -509,8 +514,10 @@ export function projectCombatForPlayer(
       })
     : undefined;
 
+  const majorCloakContext=projectMajorCloakContextForOwner(combat,viewerUserId??null);
   return {
     combat: {
+      ...(majorCloakContext?{roundItemContext:majorCloakContext}:{}),
       seed: 0,
       rngState: 0,
       round: combat.round,
@@ -851,7 +858,7 @@ export function projectEncounterRunForPlayer(
           (z) => z.expiresRound >= input.run.combat.round && isFogVisionZoneKind(z.kind),
         ),
       );
-      const needsIndividual = hasFogZones || Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(c=>isCombatantInvisible(c,visionMagicSuppressedAt(input.run.combat,c))) || observers.some(obs =>
+      const needsIndividual = hasFogZones || Object.keys(stealthedUnits).length > 0 || input.run.combat.combatants.some(c=>isInvisibleInCombat(input.run.combat,c)) || observers.some(obs =>
         obs.profile.blindsightFeet > 0 || obs.profile.blinded || (obs.profile.trueSeeingFeet ?? 0) > 0);
       const observerVision = needsIndividual
         ? new Map(observers.map((observer) => [
@@ -871,7 +878,7 @@ export function projectEncounterRunForPlayer(
         // Unidades secretas ainda não reveladas pelo Mestre nunca são sinalizadas.
         if (c.team === "party" || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
-        const target = { id: c.id, position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isCombatantInvisible(c, suppressed) };
+        const target = { id: c.id, position: c.position, size: c.size, elevationFeet: actorElevations.get(c.id), invisible: isInvisibleInCombat(input.run.combat,c) };
         const detectable = observers.some(obs => isTargetPreciselyDetected({
           map: input.run.combat.map, observer: obs,
           visualProjection: observerVision?.get(obs.id) ?? encounterVision!,
@@ -918,7 +925,7 @@ export function projectEncounterRunForPlayer(
       (c) =>
         c.team !== "party" &&
         !hiddenIds.has(c.id) &&
-        isCombatantInvisible(c, visionMagicSuppressedAt(input.run.combat, c)),
+        isInvisibleInCombat(input.run.combat,c),
     );
     const hasWard = input.run.combat.combatants.some(c => hasPotentialHideWardTarget(input.run.combat,c.id));
     if (hasFogZones || hasInvisibleEnemy || hasWard) {
@@ -943,7 +950,7 @@ export function projectEncounterRunForPlayer(
       for (const c of input.run.combat.combatants) {
         if (c.team === "party" || hiddenIds.has(c.id)) continue;
         const suppressed = visionMagicSuppressedAt(input.run.combat, c);
-        const inv = isCombatantInvisible(c, suppressed);
+        const inv = isInvisibleInCombat(input.run.combat,c);
         if (!inv && !hasFogZones && !observers.some(o => hideWardBlocksObserver(input.run.combat,o.id,c.id))) continue;
         const target = {
           id: c.id, position: c.position,
@@ -995,7 +1002,8 @@ export function projectEncounterRunForPlayer(
     undefined,
     input.peerLeasesByCombatantId,
   ).filter(action => (action.type !== "turn-undead" && action.type !== "greater-turn-undead") ||
-    !input.run.vision?.enabled || input.run.vision.mode === "off");
+    !input.run.vision?.enabled || input.run.vision.mode === "off").filter(action=>action.type!=="major-cloak-command"||
+      input.run.combat.combatants.find(c=>c.id===action.actorId)?.ownerId===input.viewerUserId);
 
   return {
     hiddenIds,
@@ -1045,7 +1053,7 @@ export function projectEncounterRunForGm(input: {
     input.hiddenIdsForLegalActions ?? new Set(),
     input.controllableActorIds,
     input.pcControl,
-  );
+  ).filter(action=>action.type!=="major-cloak-command");
   let gmEncounterVision: ViewerVisionProjection | undefined;
   if (input.run.vision) {
     const allObservers = buildCombatVisionObservers(input.run.combat);
@@ -1071,6 +1079,11 @@ export function projectEncounterRunForGm(input: {
     });
   }
   const gmCombat = structuredClone(input.run.combat);
+  delete gmCombat.enlargeSelfStartedIds;delete gmCombat.enlargePersonSettlementReceipts;
+  for(const actor of gmCombat.combatants){
+    if(actor.pendingSpellCast?.arcaneEnlargeSelf)delete actor.pendingSpellCast.arcaneEnlargeSelf;
+    for(const effect of actor.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
+  }
   if(gmCombat.interactiveRolls){delete gmCombat.interactiveRolls.pendingR4Cast;delete gmCombat.interactiveRolls.settledR4Casts;}
   gmCombat.log = gmCombat.log.map((event, index) => ({
     ...event,
@@ -1647,7 +1660,9 @@ export function projectSessionSnapshot(input: {
   viewerRole: GmMemberRole;
   r4PlayerPilot?:import("./types").R4PlayerPilotView;
   hideWardPilot?:import("./types").PlayerSessionSnapshot["hideWardPilot"];
+  enlargeSelfPilot?:import("./types").PlayerSessionSnapshot["enlargeSelfPilot"];
   r4GmPilot?:import("./types").R4GmPilotView;
+  majorCloakPilotAvailable?:boolean;
   viewingAsPlayer?: boolean;
   /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
   inspectHeroId?: string | null;
@@ -1862,6 +1877,7 @@ export function projectSessionSnapshot(input: {
     const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
     const includePrivate = includePref || Boolean(effectiveInspectHeroId && m.heroId === effectiveInspectHeroId);
     const clonedVitals = structuredClone(m.vitals);
+    if(clonedVitals)for(const effect of clonedVitals.activeEffects??[])delete effect.enlargeSelfCarryReceipt;
     if (clonedVitals && effectiveRole !== "gm") {
       clonedVitals.activeEffects = sanitizeActiveEffectsForViewer(clonedVitals.activeEffects, {
         viewerRole: "player", isOwner: includePrivate, hiddenActorIds: hiddenUnitIdsForVitals,
@@ -1895,6 +1911,19 @@ export function projectSessionSnapshot(input: {
   if (effectiveRole === "player") {
     const encounter = playerEncounterResult ? playerEncounterResult.encounter : null;
 
+    // Offer only the owner's known reference preparations; never preflight hidden threats.
+    const purgeActor=encounter?.combat.combatants.find(c=>c.id===encounter.yourHeroId&&c.ownerId===input.viewerUserId);
+    const purgeEntries=purgeActor?.preparedEntries?.filter(e=>!e.spent&&e.spellId==="invisibility-purge"&&e.circle===3&&e.progressionId==="cleric"&&!e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic).map(e=>({actorId:purgeActor.id,preparedEntryId:e.entryId}))??[];
+    const purgePending=input.run?.purgeRequest?.ownerUserId===input.viewerUserId&&input.run.purgeRequest.revision===input.revision;
+    // Public request options depend solely on the owner's own visible source
+    // and effect identifiers. Never inspect threats, maps or other actors.
+    const enlargeActor=input.run?.combat.combatants.find(c=>c.id===encounter?.yourHeroId&&c.ownerId===input.viewerUserId&&c.kind==="pc");
+    const enlargeCanCast=Boolean(enlargeActor?.preparedEntries?.some(e=>e.entryId===ENLARGE_SELF_D1&&!e.spent&&e.domainRestricted&&!e.viaAnyspell&&!e.preparedMetamagic));
+    const enlargeCanCancel=Boolean(enlargeActor?.pendingSpellCast?.arcaneEnlargeSelf?.ownerUserId===input.viewerUserId);
+    const enlargeDismissIds=enlargeActor?.activeEffects?.filter(e=>validCarryStructure(e,enlargeActor.id)).map(e=>e.id)??[];
+    const enlargePending=input.run?.enlargeOwnerRequest?.ownerUserId===input.viewerUserId&&input.run.enlargeOwnerRequest.revision===input.revision;
+    const enlargeOwnerPilot=enlargeActor&&(enlargeCanCast||enlargeCanCancel||enlargeDismissIds.length||enlargePending)?
+      {actorId:enlargeActor.id,canRequestCast:enlargeCanCast,canRequestCancel:enlargeCanCancel,dismissEffectIds:enlargeDismissIds,requestPending:Boolean(enlargePending)}:undefined;
     return {
       campaignId: input.campaignId,
       campaignTitle: input.campaignTitle,
@@ -1903,7 +1932,10 @@ export function projectSessionSnapshot(input: {
       revision: input.revision,
       viewerRole: "player",
       ...(input.viewerRole==="player"&&input.r4PlayerPilot?{r4Pilot:input.r4PlayerPilot}:{}),
+      ...(input.viewerRole==="player"&&input.phase==="combat"&&(purgeEntries.length||purgePending)?{purgePilot:{entries:purgeEntries,pending:Boolean(purgePending)}}:{}),
       ...(input.viewerRole==="player"&&input.hideWardPilot?{hideWardPilot:input.hideWardPilot}:{}),
+      ...(input.viewerRole==="player"&&input.phase==="combat"&&enlargeOwnerPilot?{enlargeOwnerPilot}:{}),
+      ...(input.viewerRole==="player"&&input.enlargeSelfPilot?{enlargeSelfPilot:input.enlargeSelfPilot}:{}),
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
@@ -1985,6 +2017,11 @@ export function projectSessionSnapshot(input: {
     revision: input.revision,
     viewerRole: "gm",
     ...(input.r4GmPilot?{r4Pilot:input.r4GmPilot}:{}),
+    ...(input.run?.enlargeOwnerRequest?.revision===input.revision?{enlargeOwnerRequest:{requestId:input.run.enlargeOwnerRequest.requestId,
+      actorName:input.run.combat.combatants.find(c=>c.id===input.run!.enlargeOwnerRequest!.actorId)?.name??"Herói",
+      operation:input.run.enlargeOwnerRequest.operation}}:{}),
+    ...(input.majorCloakPilotAvailable?{majorCloakPilotAvailable:true}:{}),
+    ...(input.run?.purgeRequest?.revision===input.revision ?{purgeRequest:{requestId:input.run.purgeRequest.requestId,actorName:input.run.combat.combatants.find(c=>c.id===input.run!.purgeRequest!.actorId)?.name??"Herói",preparedEntryId:input.run.purgeRequest.preparedEntryId}}:{}),
     viewingAsPlayer: false,
     you: input.viewerUserId,
     ...(input.artifactsEnabled !== undefined ? { artifactsEnabled: input.artifactsEnabled } : {}),

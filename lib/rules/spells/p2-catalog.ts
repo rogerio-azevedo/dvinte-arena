@@ -1,7 +1,7 @@
 import type { SpellDef } from "./catalog";
 
 /**
- * Os 17 IDs oficiais do lote P2 (Cloud of War e IA — percepção, ocultação, zonas
+ * Os IDs do lote P2 (17 originais e Charm Animal posterior) (Cloud of War e IA — percepção, ocultação, zonas
  * atmosféricas/silêncio, defesas ilusórias/planares e encantamento/dominação)
  * definidos no plano mestre (`docs/plans/automacao-integral-magias-srd35.md`).
  */
@@ -22,6 +22,7 @@ export const P2_SPELL_IDS = [
   "blink",
   "hold-monster",
   "charm-person",
+  "charm-animal",
   "dominate-person",
 ] as const;
 
@@ -370,6 +371,24 @@ export const P2_SPELLS: SpellDef[] = [
       sorcerer: 1,
       wizard: 1,
     },
+    components: { verbal: true, somatic: true, material: false },
+  },
+  {
+    id: "charm-animal",
+    name: "Charm Animal",
+    level: 1,
+    school: "enchantment",
+    target: "enemy",
+    rangeFeet: 25,
+    rangeSpec: { kind: "close", baseFeet: 25, perLevelFeet: 5, stepLevels: 2 },
+    save: "will",
+    descriptors: ["mind-affecting"],
+    support: "reference",
+    description: "Alcance Curto · 1 hora/NC · Vontade anula (+5 se ameaçado/atacado) · RM: Sim. Animal NPC sem dono torna-se amistoso sem transferir controle; quebra sob ameaça/ataque. Consulta até QA real.",
+    // Legacy Arena lists cover only wizard/sorcerer/cleric; real divine
+    // preparation uses levelsByList, never activates a one-spell legacy list.
+    classes: [],
+    levelsByList: { druid: 1, ranger: 1 },
     components: { verbal: true, somatic: true, material: false },
   },
   {
