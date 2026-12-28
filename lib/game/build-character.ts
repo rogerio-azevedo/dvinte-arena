@@ -1,4 +1,5 @@
 import { isPersonal } from "@/lib/minis/personal";
+import { buildWeaponV2Certificate, exactPrimaryWeaponInstance } from "@/lib/rules/equipment-property-runtime/weapon-v2-runtime";
 import { domainSpellCircle, findDomainSpellCircle } from "./domain-spells";
 import { metamagicSlotAdjustment, validateDurationMetamagic } from "@/lib/rules/spells/metamagic";
 import {
@@ -1040,7 +1041,7 @@ function weaponSpecialAbilitiesForItem(
   elementalCommandWord?: boolean;
   magicalFromInstance: boolean;
 } {
-  const inst = build.inventoryInstances?.find(
+  const inst = exactPrimaryWeaponInstance(build, itemId) ?? build.inventoryInstances?.find(
     (entry) => entry.itemId === itemId || entry.instanceId === itemId,
   );
   const abilities = inst?.composition?.specialAbilityIds ?? [];
@@ -1092,6 +1093,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const { race, weapon } = summary;
   const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
   const special = weaponSpecialAbilitiesForItem(focused, itemId);
+  const equipmentWeaponV2 = buildWeaponV2Certificate(focused, itemId, weapon.kind);
   const improvedCrit =
     focused.feats.includes("improved-critical") && weaponMatchesFocus(focused, weapon.id);
   // SRD 3.5: Afiada (Keen) e Sucesso Decisivo Aprimorado NÃO acumulam.
@@ -1124,6 +1126,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
         ? { woodenWeapon: isWoodenMeleeWeapon(focused, itemId, weapon.id) }
         : {}),
       ...(special.extraDamage ? { extraDamage: special.extraDamage } : {}),
+      ...(equipmentWeaponV2 ? {equipmentWeaponV2} : {}),
       ...(special.elementalCommandWord ? { elementalCommandWord: true } : {}),
       magical: Boolean(getCatalogItem(itemId)?.magical || special.magicalFromInstance) || undefined,
     },

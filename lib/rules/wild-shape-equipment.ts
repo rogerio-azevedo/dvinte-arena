@@ -486,6 +486,8 @@ export interface EquippedItemRuntimeSnapshot {
   commandWordPowerLabelPt?: string;
   /** Outras propriedades não protegidas pela propriedade Wild (ex.: Soulfire em armadura). */
   nonWildSpecialLabelsPt: string[];
+  /** Exact bound weapon composition, independent from legacy projected equivalent bonus. */
+  weaponV2Evidence?: {enhancement:number;propertyIds:string[]};
 }
 
 export interface CombatantEquipmentProfile {
@@ -1220,6 +1222,11 @@ export function buildCombatantEquipmentProfile(
     items.push({
       slot: "weapon",
       ...(inst ? { instanceId: inst.instanceId } : {}),
+      ...(inst?.boundSlot==="weapon" && inst.quantity===1 &&
+          (inst.itemId===reconciled.weaponId || inst.instanceId===reconciled.weaponId) &&
+          typeof inst.composition?.enhancement==="number"
+        ? {weaponV2Evidence:{enhancement:inst.composition.enhancement,propertyIds:[...(inst.composition.specialAbilityIds??[])]}}
+        : {}),
       itemId: reconciled.weaponId,
       namePt: loadout.weaponLabel,
       hasWildProperty: false,

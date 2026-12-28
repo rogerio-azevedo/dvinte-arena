@@ -7,6 +7,7 @@ import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-
 import {activateCarriedConditionClocks,advanceConditionClocks,hasAnchoredCondition,makeCasterAnchoredConditionEffect} from "../condition-clock";
 import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
+import { resolveWeaponV2Hit } from "../equipment-property-runtime/weapon-v2-runtime";
 import {
   CLERIC_SPONTANEOUS_CURES,
   CLERIC_SPONTANEOUS_INFLICTS,
@@ -4291,7 +4292,9 @@ function resolveAttack(
     }
   }
 
+  const equipmentV2Hit = resolveWeaponV2Hit(attacker, attack, target);
   const attackDamageOpts: DamageOptions = {
+    ...(equipmentV2Hit?.alignmentBypass.length ? {weaponAlignmentTags:equipmentV2Hit.alignmentBypass} : {}),
     damageType: attack.damageType,
     attackKind: attack.kind,
     magical:
@@ -4379,7 +4382,24 @@ function resolveAttack(
 
   // Dano elemental adicional da ficha/encantamento (ex.: Flamejante +1d6 fogo, ácido da Gelatina Ocre):
   // não multiplica em crítico e NUNCA é convertido automaticamente em dano não letal.
-  if (
+  // Certified V2 replaces the legacy single packet rather than adding to it.
+  // Separate energy packets use the canonical hurt/energy mitigation path.
+  // Holy's extra damage is untyped and ignores RD, never multiplied on critical.
+  if (equipmentV2Hit) {
+    const labels = {flaming:"fogo (Flamejante)", frost:"frio (Congelante)", shock:"eletricidade (Elétrica)", holy:"Sagrada"} as const;
+    for (const packet of equipmentV2Hit.extraDamage) {
+      if (target.hp <= -10 || hasCondition(target, "dead")) break;
+      if (!Object.prototype.hasOwnProperty.call(labels, packet.property)) continue;
+      const label = labels[packet.property as keyof typeof labels];
+      const roll = rollDice(rng, `${packet.dice.count}d${packet.dice.sides}`);
+      const amount = roll.total;
+      const dealt = hurt(state,target,amount,{ignoreDr:true,...(packet.type === "untyped" ? {} : {damageType:packet.type})});
+      log(state,{type:"damage",tag:"equipment-v2-"+packet.property,actorId:attacker.id,targetId:target.id,
+        dice:diceFromRolls(packet.dice.sides,roll.rolls),bonus:0,total:amount,dealt,
+        message:damageText({name:target.name,amount:dealt,source:label,hp:listedHp(target)})});
+    }
+  } else if (
+    !attack.equipmentWeaponV2 && // a stale/forged certificate never falls back to phantom equipment damage
     (isTacticsV2(state) || Boolean(attack.elementalCommandWord)) &&
     attack.extraDamage &&
     target.hp > -10 &&

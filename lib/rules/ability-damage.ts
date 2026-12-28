@@ -366,6 +366,7 @@ export interface MultiDrBypassContext {
   damageType?: DamageType;
   material?: WeaponMaterial;
   attackKind?: AttackKind;
+  weaponAlignmentTags?: readonly ("good"|"evil"|"lawful"|"chaotic")[];
 }
 
 export function bypassesDrClause(
@@ -380,6 +381,8 @@ export function bypassesDrClause(
     alternative.split(/\s+and\s+/).every((raw) => {
       const token = raw.trim();
       if (token === "magic") return Boolean(options?.magical);
+      if (token === "good" || token === "evil" || token === "lawful" || token === "chaotic")
+        return options?.weaponAlignmentTags?.includes(token) === true;
       if (token === "bludgeoning" || token === "slashing" || token === "piercing") {
         return options?.damageType === token;
       }

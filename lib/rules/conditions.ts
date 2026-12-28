@@ -403,6 +403,7 @@ export interface DamageOptions {
   material?: WeaponMaterial;
   /** Modalidade de ataque (usado por Proteção contra Flechas: RD 10/mágico apenas para `ranged`). */
   attackKind?: AttackProfile["kind"];
+  weaponAlignmentTags?: readonly ("good"|"evil"|"lawful"|"chaotic")[];
 }
 
 const DR_BYPASS_PT: Record<string, string> = {

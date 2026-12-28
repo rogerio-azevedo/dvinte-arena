@@ -1,0 +1,126 @@
+import {describe,expect,it} from "vitest";
+import {applyEconomyCommand} from "@/lib/server/economy";
+import {equipItemByInstance} from "@/lib/game/inventory";
+import {combatantFromBuild} from "@/lib/game/build-character";
+import {startCombat,applyAction,getLegalActions} from "@/lib/rules/combat/engine";
+import {makeCombatant} from "@/lib/rules/combat/factory";
+import {applyTransformationToCombatant,revertTransformationOnCombatant} from "@/lib/rules/transformation";
+import {validWeaponV2Certificate,resolveWeaponV2Hit,buildWeaponV2Certificate} from "./weapon-v2-runtime";
+import type {CharacterBuild,CombatState,Combatant} from "@/lib/rules/types";
+import {getCombatantEquipmentProfile} from "@/lib/rules/wild-shape-equipment";
+
+const propertyIds=["ability-weap-flaming","ability-weap-frost","ability-weap-shock","ability-weap-holy"];
+const base:CharacterBuild={id:"ramza-v2-synthetic",name:"Ramza sintético",raceId:"human",classId:"cleric",level:13,
+  alignment:"NB",baseScores:{str:18,dex:10,con:14,int:10,wis:17,cha:14},levelScores:{wis:3},
+  skillRanks:{concentration:16},feats:["toughness"],weaponId:"mace",armorId:"full-plate",shieldId:"heavy-steel",
+  gear:{},spells:["polymorph"],xp:78000,goldCp:15000000};
+function fixtureBuild(){
+  const bought=applyEconomyCommand(base,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:propertyIds});
+  if(!bought.ok||!bought.ledgerEntry?.instanceId)throw new Error(bought.ok?"missing fixture instance":bought.error);
+  const equipped=equipItemByInstance(bought.build,{instanceId:bought.ledgerEntry.instanceId,slot:"weapon"});
+  if(!equipped.ok)throw new Error(equipped.error);
+  return {build:equipped.build,instanceId:bought.ledgerEntry.instanceId};
+}
+function fixture(seed:number,build:CharacterBuild,overrides:Partial<Combatant>={},transformed=false){
+  const hero=combatantFromBuild(build,{x:2,y:2});
+  const target=makeCombatant({id:"evil-fixture",name:"Alvo",team:"monsters",position:{x:3,y:2},
+    hp:1000,bab:1,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},attacks:[]});
+  Object.assign(target,{alignment:"CM",damageReduction:15,damageReductionBypass:"good",...overrides});
+  const state=startCombat({seed,party:[hero],monsters:[target],map:{width:16,height:16,walls:[]},
+    rulesVersion:"tactics-v2",transformationAbilityVersion:"srd-ex-trigger-v1"});
+  const actor=state.combatants.find(c=>c.id===hero.id)!;
+  const enemy=state.combatants.find(c=>c.id===target.id)!;
+  state.turnIndex=state.initiative.findIndex(i=>i.id===actor.id);
+  if(transformed){
+    enemy.position={x:4,y:2};
+    const r=applyTransformationToCombatant(state,actor,{sourceKind:"polymorph",formId:"cave-troll",casterLevel:13,verifiedSpellSource:true});
+    if(!r.ok)throw new Error(r.error);
+  }
+  return {state,actor,enemy};
+}
+function attack(state:CombatState,actor:Combatant,enemy:Combatant,type:"attack"|"full-attack"="attack"){
+  const attackId=actor.weaponItemId!;
+  expect(getLegalActions(state,actor.id).some(a=>a.type===type&&a.attackId===attackId&&a.targetId===enemy.id)).toBe(true);
+  return applyAction(state,{type,actorId:actor.id,attackId,targetId:enemy.id});
+}
+const packets=(s:CombatState)=>s.log.filter(e=>e.type==="damage"&&e.tag?.startsWith("equipment-v2-"));
+
+describe("runtime V2 clava equipada de Ramza",()=>{
+  it("normal, três elementos independentes + Holy, RD Bem supera 15, resistência e imunidade por pacote",()=>{
+    const {build,instanceId}=fixtureBuild();
+    const {state,actor,enemy}=fixture(7001,build,{damageResistances:{fire:10},damageImmunities:["cold"]});
+    expect(actor.attacks[0]?.equipmentWeaponV2?.instanceId).toBe(instanceId);
+    expect(validWeaponV2Certificate(actor,actor.attacks[0]!)).toBeTruthy();
+    const result=attack(state,actor,enemy);
+    const damage=packets(result);
+    expect(damage.map(e=>e.tag)).toEqual(["equipment-v2-flaming","equipment-v2-frost","equipment-v2-shock","equipment-v2-holy"]);
+    expect(damage.map(e=>e.dice?.length)).toEqual([1,1,1,2]);
+    expect(damage[0]?.dealt).toBe(0);expect(damage[1]?.dealt).toBe(0);
+    expect(damage[2]?.dealt).toBe(damage[2]?.total);expect(damage[3]?.dealt).toBe(damage[3]?.total);
+    const baseDmg=result.log.find(e=>e.type==="damage"&&!e.tag)!;
+    expect(baseDmg.dealt).toBe(baseDmg.total);
+    expect(result.log.filter(e=>e.type==="damage")).toHaveLength(5);
+  });
+  it("Ataque Total aplica quatro pacotes por acerto, crítico sem multiplicar extras",()=>{
+    const {build}=fixtureBuild();
+    const f=fixture(7001,build);
+    const full=attack(f.state,f.actor,f.enemy,"full-attack");
+    const hits=full.log.filter(e=>e.type==="hit"&&e.actorId===f.actor.id).length;
+    expect(hits).toBe(1);expect(full.log.filter(e=>e.type==="miss")).toHaveLength(1);expect(packets(full)).toHaveLength(hits*4);
+    const second=fixture(7002,build);
+    const all=attack(second.state,second.actor,second.enemy,"full-attack");
+    expect(all.log.filter(e=>e.type==="hit")).toHaveLength(2);
+    expect(packets(all)).toHaveLength(8);
+    // Search a bounded set of deterministic seeds for a natural-20 confirmation.
+    let critical:CombatState|undefined;
+    for(let seed=1;seed<=100;seed++){
+      const x=fixture(seed,build);
+      const r=attack(x.state,x.actor,x.enemy);
+      if(r.log.some(e=>e.type==="crit")){critical=r;break;}
+    }
+    expect(critical).toBeDefined();
+    expect(packets(critical!).map(e=>e.dice?.length)).toEqual([1,1,1,2]);
+    expect(critical!.log.find(e=>e.type==="damage"&&!e.tag)?.dice?.length).toBe(2);
+  });
+  it("Holy condicional: neutro e desconhecido sem 2d6; subtipo explícito Mal ainda corresponde",()=>{
+    const {build}=fixtureBuild();
+    for(const alignment of ["N",undefined] as const){
+      const f=fixture(7001,build,{alignment});
+      expect(packets(attack(f.state,f.actor,f.enemy)).map(e=>e.tag)).toEqual(["equipment-v2-flaming","equipment-v2-frost","equipment-v2-shock"]);
+    }
+    const s=fixture(7001,build,{alignment:"N",creatureType:"Outsider (Evil)"});
+    expect(packets(attack(s.state,s.actor,s.enemy)).some(e=>e.tag==="equipment-v2-holy")).toBe(true);
+  });
+  it("certificado inexato, stale ou outro item não aplica nem pacote legado duplicado",()=>{
+    const {build}=fixtureBuild();
+    const f=fixture(7001,build);
+    expect(f.actor.attacks[0]?.equipmentWeaponV2).toBeTruthy();
+    f.actor.attacks[0]!.equipmentWeaponV2={...f.actor.attacks[0]!.equipmentWeaponV2!,instanceId:"wrong"};
+    expect(resolveWeaponV2Hit(f.actor,f.actor.attacks[0]!,f.enemy)).toBeNull();
+    expect(packets(attack(f.state,f.actor,f.enemy))).toEqual([]);
+    expect(buildWeaponV2Certificate({...build,inventoryInstances:build.inventoryInstances?.map(i=>({...i,boundSlot:undefined}))},build.weaponId,"melee")).toBeUndefined();
+  });
+  it("duplicata atestada não soma nem duplica; portador Mal não recebe Holy enquanto penalidade pendente",()=>{
+    const {build}=fixtureBuild();
+    const f=fixture(7001,build);
+    const profile=getCombatantEquipmentProfile(f.actor)!;
+    const proof=profile.items.find(i=>i.slot==="weapon")!.weaponV2Evidence!;
+    proof.propertyIds.push("ability-weap-flaming");
+    const old=f.actor.attacks[0]!.equipmentWeaponV2!;
+    f.actor.attacks[0]!.equipmentWeaponV2={...old,propertyIds:[...old.propertyIds,"ability-weap-flaming"]};
+    expect(packets(attack(f.state,f.actor,f.enemy)).map(e=>e.tag)).toEqual(["equipment-v2-frost","equipment-v2-shock","equipment-v2-holy"]);
+    const evil=fixture(7001,{...build,alignment:"CM"});
+    expect(resolveWeaponV2Hit(evil.actor,evil.actor.attacks[0]!,evil.enemy)?.alignmentBypass).toEqual([]);
+    expect(packets(attack(evil.state,evil.actor,evil.enemy)).map(e=>e.tag)).toEqual(["equipment-v2-flaming","equipment-v2-frost","equipment-v2-shock"]);
+  });
+  it("Cave Troll após transformação conserva certificado e aplica três elementos + Holy uma vez",()=>{
+    const {build}=fixtureBuild();
+    const f=fixture(7001,build,{},true);
+    expect(validWeaponV2Certificate(f.actor,f.actor.attacks[0]!)).toBeTruthy();
+    const r=attack(f.state,f.actor,f.enemy);
+    expect(packets(r).map(e=>e.tag)).toEqual(["equipment-v2-flaming","equipment-v2-frost","equipment-v2-shock","equipment-v2-holy"]);
+    const actor=r.combatants.find(c=>c.id===f.actor.id)!;
+    expect(revertTransformationOnCombatant(r,actor).reverted).toBe(true);
+    expect(validWeaponV2Certificate(actor,actor.attacks[0]!)).toBeTruthy();
+  });
+});

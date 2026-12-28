@@ -1130,6 +1130,8 @@ export interface AttackProfile {
   strMultiplier?: number;
   /** Dano elemental adicional da ficha (ex.: 1d4 ácido da Gelatina Ocre). */
   extraDamage?: ExtraDamageSpec;
+  /** Snapshot certificado de propriedades melee por instancia. */
+  equipmentWeaponV2?: import("./equipment-property-runtime/weapon-v2-runtime").EquipmentWeaponV2Certificate;
   /** Arma natural/desarmada para fins de agarrar. */
   unarmed?: boolean;
   /** Ataque mágico (+1 ou superior) que supera RD/mágico. */
