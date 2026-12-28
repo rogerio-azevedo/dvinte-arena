@@ -60,6 +60,8 @@ export function startArcaneEnlargeSelfFromRun(input:ArcaneEnlargePilotRunInput){
 export const stagedEnlargeCommandSchema=z.discriminatedUnion("type",[
   z.object({type:z.literal("gm_enlarge_self_opt_in"),enabled:z.boolean()}).strict(),
   z.object({type:z.literal("enlarge_self_cast_prepared"),actorId:z.string().min(1).max(180),preparedEntryId:z.literal("prep:cleric:1:dom:enlarge-person"),selfConsent:z.literal(true)}).strict(),
+  z.object({type:z.literal("enlarge_self_cancel"),actorId:z.string().min(1).max(180)}).strict(),
+  z.object({type:z.literal("enlarge_self_dismiss"),actorId:z.string().min(1).max(180),effectId:z.string().min(1).max(300)}).strict(),
 ]);
 /** Offer is a private owner-only attempt, NOT a geometry/threat oracle. */
 export function offerEnlargeSelfDomainAttempt(input:Omit<ArcaneEnlargePilotRunInput,"actionId"|"selfConsent"|"preparedEntryId"|"slotCircle">){

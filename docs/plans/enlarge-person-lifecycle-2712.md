@@ -251,3 +251,22 @@ segundo encontro publicado diferente, comprova novo spawn, continuidade,
 origem privada e opt-in novamente OFF. Ainda **sem rota pública/CTA**; C2-C
 precisa confirmar PG+TS/lint, cancelamento/dismiss explícitos, interações de
 AMF no meio de ação composta e arbitragem de reforço. Sem promoção de selo.
+
+### C2-C1 — cancelamento e dispensa `(D)` (staged)
+
+Comandos privados estritos `enlarge_self_cancel` / `enlarge_self_dismiss` usam
+mesma autorização simbólica, transação/lock, CAS/replay, ausência de leases,
+participação e dono do herói que já protegem D1. O HTTP continua a rejeitar
+ambos. Cancelar a canalização mantém a ação/slot gastos e arquiva apenas o
+pedido de Concentração correspondente, se existir, sem rolar, consumir RNG ou
+cancelar outro pedido. Se houver outra resolução obrigatória, falha fechada.
+Dispensa é ação padrão no turno do dono/conjurador, sem AoO, somente efeito
+finito comprovado, sem AMF/silêncio e com redução segura na posição atual. Não
+reembolsa D1, não recupera PV nem exige religar piloto em novo encontro. Não
+aceita instância inválida/efeito de terceiro ou estado de crescimento bloqueado.
+
+21 focais PASS; PG suite preparada para dispensar após a transição real com
+opt-in OFF e novo teste após descanso legítimo: conjura, cancela e conserva o
+espaço e ação de rodada completa gastos. A unidade testa cancelamento com P3
+pendente e ausência de rerrolagem, dispensa, dono incorreto e AMF. Cloud PG/TS
+pendentes. C2-C2 movimentação composta/AMF, reforço e CTA ainda não habilitados.

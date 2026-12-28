@@ -2,7 +2,7 @@ import {describe,expect,it} from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
 import {combatantFromBuild} from "@/lib/game/build-character";
 import {makeCombatant} from "../../combat/factory";
-import {applyAction,beginVerifiedArcaneEnlargeSelfCast,getLegalActions,startCombat,currentActor} from "../../combat/engine";
+import {applyAction,beginVerifiedArcaneEnlargeSelfCast,cancelVerifiedEnlargeSelfCast,dismissVerifiedEnlargeSelf,getLegalActions,startCombat,currentActor} from "../../combat/engine";
 import {createInteractiveRollsState} from "../../interactive-rolls/core";
 import {getSpellExecutionRoute} from "../runtime-contract";
 import type {AttackProfile,CharacterBuild} from "../../types";
@@ -200,6 +200,35 @@ describe("private host arcane self Enlarge Person",()=>{
     const expired=startEncounterFromRevision({revisionId:"next-rev",revision,heroes:[expiredHero],seed:10,verifiedEnlargeCarry:new Map([[actor.id,effect.id]])});
     expect(self(expired.combat).size).toBe("medium");expect(self(expired.combat).preparedEntries?.find(e=>e.entryId===f.intent.preparedEntryId)?.spent).toBe(true);
 
+  });
+  it("owner cancellation archives only own exact P3 concentration and never refunds D1",()=>{
+    const f=fixture("cleric");let state=attackDuringCast(f,100);
+    const req=state.interactiveRolls?.pending.find(r=>r.continuation.kind==="enlarge-self-concentration");if(!req)throw Error("Missing concentration");
+    const original=structuredClone(state);
+    expect(()=>cancelVerifiedEnlargeSelfCast(state,"caster","other",1011)).toThrow();
+    state=cancelVerifiedEnlargeSelfCast(state,"caster","owner",1011);
+    expect(self(state).pendingSpellCast).toBeUndefined();expect(self(state).preparedEntries?.filter(e=>e.spent)).toHaveLength(1);
+    expect(state.interactiveRolls?.pending.find(r=>r.id===req.id)).toBeUndefined();
+    expect(state.interactiveRolls?.recentResolved.find(r=>r.id===req.id)).toMatchObject({status:"cancelled",cancelReason:"enlarge-self-owner-cancel"});
+    expect(state.rngState).toBe(original.rngState);
+    expect(()=>cancelVerifiedEnlargeSelfCast(state,"caster","owner",1012)).toThrow();
+    state=end(state);expect(self(state).size).toBe("medium");
+  });
+  it("dismiss own completed domain effect as standard action, no AoO, no return to old position/refill",()=>{
+    const f=fixture("cleric");let state=beginVerifiedArcaneEnlargeSelfCast(f.state,f.intent,{...f.ctx,sourceRunId:"test-run"});
+    state=end(state);state=end(state);
+    const actor=self(state),effect=actor.activeEffects?.find(e=>e.effectSpecId==="spell:enlarge-person");if(!effect)throw Error("Missing effect");
+    actor.position={x:10,y:6};actor.hp-=5;const hp=actor.hp;
+    expect(()=>dismissVerifiedEnlargeSelf(state,"caster","other",effect.id)).toThrow();
+    const illegal=structuredClone(state);self(illegal).usedStandard=true;expect(()=>dismissVerifiedEnlargeSelf(illegal,"caster","owner",effect.id)).toThrow();
+    const amf=structuredClone(state);self(amf).activeEffects?.push({id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:2,conditions:[],antimagicFieldRadiusFeet:10});
+    expect(()=>dismissVerifiedEnlargeSelf(amf,"caster","owner",effect.id)).toThrow();
+    state=dismissVerifiedEnlargeSelf(state,"caster","owner",effect.id);
+    expect(self(state).size).toBe("medium");expect(self(state).position).toEqual({x:10,y:6});expect(self(state).reachFeet).toBe(5);
+    expect(self(state).hp).toBe(hp);expect(self(state).usedStandard).toBe(true);expect(state.pendingAoo).toBeUndefined();
+    expect(self(state).preparedEntries?.filter(e=>e.spent)).toHaveLength(1);
+    expect(self(state).activeEffects?.some(e=>e.id===effect.id)).toBeFalsy();
+    expect(()=>dismissVerifiedEnlargeSelf(state,"caster","owner",effect.id)).toThrow();
   });
   it("failed concentration genuinely interrupts without refund; AMF start blocked",()=>{
     const f=fixture();let state=attackDuringCast(f,-100);

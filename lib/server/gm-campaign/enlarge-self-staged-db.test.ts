@@ -13,7 +13,7 @@ test("Enlarge staged commands are exact and deliberately excluded from the publi
   expect(stagedEnlargeCommandSchema.safeParse(command).success).toBe(true);
   for(const invalid of [{...command,preparedEntryId:"prep:cleric:1:0:enlarge-person"},{...command,selfConsent:false},{...command,targetId:"other"}])
     expect(stagedEnlargeCommandSchema.safeParse(invalid).success).toBe(false);
-  for(const internal of [command,{type:"gm_enlarge_self_opt_in",enabled:true}])
+  for(const internal of [command,{type:"gm_enlarge_self_opt_in",enabled:true},{type:"enlarge_self_cancel",actorId:"cleric-qa"},{type:"enlarge_self_dismiss",actorId:"cleric-qa",effectId:"effect-qa"}])
     expect(sessionCommandEnvelopeSchema.safeParse({expectedRevision:1,idempotencyKey:"qa",command:internal}).success).toBe(false);
 });
 
@@ -52,7 +52,7 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     const playerView=async(uid:string)=>{const view=await snap(uid);if(view.viewerRole!=="player")throw Error("Expected player snapshot");return view;};
     type Command=Parameters<typeof store.executeGmSessionCommand>[3]["command"];
     const envelope=async(command:Command)=>({expectedRevision:(await snap()).revision,idempotencyKey:randomUUID(),command});
-    const send=(uid:string,e:Awaited<ReturnType<typeof envelope>>)=>["gm_enlarge_self_opt_in","enlarge_self_cast_prepared"].includes(e.command.type)?store.executeStagedEnlargeSelfCommand(uid,camp.id,sess.sessionId,e):store.executeGmSessionCommand(uid,camp.id,sess.sessionId,e);
+    const send=(uid:string,e:Awaited<ReturnType<typeof envelope>>)=>["gm_enlarge_self_opt_in","enlarge_self_cast_prepared","enlarge_self_cancel","enlarge_self_dismiss"].includes(e.command.type)?store.executeStagedEnlargeSelfCommand(uid,camp.id,sess.sessionId,e):store.executeGmSessionCommand(uid,camp.id,sess.sessionId,e);
     const cmd=async(uid:string,c:Command)=>send(uid,await envelope(c));
     const row=async()=>(await db.select().from(schema.gmEncounterRun).where(and(eq(schema.gmEncounterRun.sessionId,sess.sessionId),eq(schema.gmEncounterRun.status,"active"))))[0]!;
     const combat=async()=>(await row()).data.combat;
@@ -119,6 +119,32 @@ describe.skipIf(!QA_DB)("Enlarge Person — staged direct Mesa store, disposable
     expect(nextActor.hp).toBe((await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,w)))[0]!.vitals.currentHp);
     expect(nextRow.data.enlargeSelfPilotOptIn).toBeUndefined();
     for(const uid of [p.id,q.id,gm.id])expect(JSON.stringify(await snap(uid))).not.toContain("enlargeSelfCarryReceipt");
+    // Dismiss the carried effect after new initiative. No re-enable needed.
+    for(const r of (await combat()).interactiveRolls?.pending??[]){const uid=owners.get(r.actorId);if(!uid)throw Error("Unmapped actor");await cmd(uid,{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});}
+    const startedRow=await row(),started=structuredClone(startedRow.data);started.combat.turnIndex=started.combat.initiative.findIndex(i=>i.id===w);
+    await db.update(schema.gmEncounterRun).set({data:started}).where(eq(schema.gmEncounterRun.id,startedRow.id));
+    const dismiss=await envelope({type:"enlarge_self_dismiss",actorId:w,effectId:sourceEffect.id});
+    await expect(send(q.id,dismiss)).rejects.toThrow();await expect(send(gm.id,dismiss)).rejects.toThrow();
+    const dismissed=await send(p.id,dismiss);expect(await send(p.id,dismiss)).toEqual(dismissed);
+    const normal=await actor();expect(normal.size).toBe("medium");expect(normal.reachFeet).toBe(5);expect(normal.position).toEqual({x:8,y:2});
+    expect(normal.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);expect(normal.usedStandard).toBe(true);
+    expect(normal.activeEffects?.some(e=>e.id===sourceEffect.id)).toBeFalsy();
+    await cmd(gm.id,{type:"finish_encounter",outcome:"party_won",returnToScene:true});
+    await cmd(gm.id,{type:"rest_party",fullHeal:true});
+    await cmd(gm.id,{type:"start_encounter",revisionId:nextPublished.revisionId,seed:223});
+    for(const r of (await combat()).interactiveRolls?.pending??[]){const uid=owners.get(r.actorId);if(!uid)throw Error("Unmapped actor");await cmd(uid,{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});}
+    const thirdRow=await row(),third=structuredClone(thirdRow.data);third.combat.turnIndex=third.combat.initiative.findIndex(i=>i.id===w);
+    await db.update(schema.gmEncounterRun).set({data:third}).where(eq(schema.gmEncounterRun.id,thirdRow.id));
+    expect((await actor()).preparedEntries?.find(e=>e.entryId===entryId)?.spent).toBe(false);
+    await cmd(gm.id,{type:"gm_enlarge_self_opt_in",enabled:true});
+    await cmd(p.id,castCommand);
+    const cancel=await envelope({type:"enlarge_self_cancel",actorId:w});
+    await expect(send(q.id,cancel)).rejects.toThrow();
+    const cancelled=await send(p.id,cancel);expect(await send(p.id,cancel)).toEqual(cancelled);
+    const afterCancel=await actor();expect(afterCancel.pendingSpellCast).toBeUndefined();expect(afterCancel.size).toBe("medium");
+    expect(afterCancel.preparedEntries?.find(e=>e.entryId===entryId)?.spent).toBe(true);expect(afterCancel.usedFullRound).toBe(true);
+
+
 
     expect(await db.select().from(schema.character).where(eq(schema.character.id,cleric.id))).toEqual(globalBefore);
   },90_000);

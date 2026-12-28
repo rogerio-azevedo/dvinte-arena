@@ -799,6 +799,8 @@ export type GmSessionCommand =
   /** Staged internal commands. Intentionally absent from HTTP sessionCommandEnvelopeSchema. */
   | { type:"gm_enlarge_self_opt_in";enabled:boolean }
   | { type:"enlarge_self_cast_prepared";actorId:string;preparedEntryId:string;selfConsent:true }
+  | { type:"enlarge_self_cancel";actorId:string }
+  | { type:"enlarge_self_dismiss";actorId:string;effectId:string }
   | { type:"r4_cast_prepared";actorId:string;preparedEntryId:string;spellId:"dictum" }
   | { type:"r4_cancel_cast" }
   | { type:"gm_disable_r4_pilot" }

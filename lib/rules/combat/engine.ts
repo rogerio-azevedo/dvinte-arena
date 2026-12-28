@@ -7,7 +7,9 @@ import { actionTargetsHiddenWard, breakHideWardForActor, enqueueHideWardObserver
 import { prepareHideWard, settleHideWard } from "../spells/hide-from-undead/contract";
 import { isCombatantSilenced } from "../spells/p2-rules";
 import {verifyArcaneEnlargeSelfSource,enqueueNextEnlargeSelfConcentration,completeArcaneEnlargeSelf,type ArcaneEnlargeSelfHostIntent,type ArcaneEnlargeSelfHostContext} from "../spells/enlarge-person/arcane-self";
-import { reconcileEnlargePersonSuppression } from "../spells/enlarge-person/lifecycle";
+import { reconcileEnlargePersonSuppression,currentFootprintShrinkAnchor } from "../spells/enlarge-person/lifecycle";
+import { ENLARGE_SELF_D1,validCarryStructure } from "../spells/enlarge-person/carry";
+import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
@@ -15000,6 +15002,37 @@ export function beginVerifiedArcaneEnlargeSelfCast(state:CombatState,intent:Arca
   spendCastActionForSpell(actor,"enlarge-person");
   clearAttackSequence(actor);
   log(next,{type:"cast",actorId:actor.id,targetId:actor.id,message:`${actor.name} inicia Aumentar Pessoa (1 rodada inteira; espaço gasto).`});
+  return next;
+}
+
+/** Private trusted Mesa caller; cancel only the exact pending P3 check. */
+export function cancelVerifiedEnlargeSelfCast(state:CombatState,actorId:string,ownerUserId:string,nowMs:number):CombatState{
+  const next=cloneState(state),actor=next.combatants.find(c=>c.id===actorId&&c.ownerId===ownerUserId&&c.kind==="pc");
+  if(!actor||next.status!=="active"||next.endPolicy!=="manual-gm"||!Number.isFinite(nowMs)||!next.interactiveRolls?.enabled||next.interactiveRolls.phase!=="combat")throw Error("Conjuração indisponível.");
+  const pending=actor.pendingSpellCast,cast=pending?.arcaneEnlargeSelf,ir=next.interactiveRolls;
+  if(!cast||cast.ownerUserId!==ownerUserId||cast.listId!=="cleric"||cast.entryId!==ENLARGE_SELF_D1||!actor.preparedEntries?.some(e=>e.entryId===cast.entryId&&e.spent&&e.domainRestricted))throw Error("Conjuração indisponível.");
+  const roll=cast.pendingRollId?ir.pending.find(r=>r.id===cast.pendingRollId&&r.actorId===actor.id&&r.authorizedOwnerUserId===ownerUserId&&r.status==="pending"&&r.continuation.kind==="enlarge-self-concentration"&&r.continuation.castId===cast.actionId):undefined;
+  if(cast.pendingRollId&&!roll)throw Error("Conjuração indisponível.");
+  if(next.pendingAoo||next.pendingHellfireShield||ir.pendingR4Cast||Object.keys(ir.pendingSpellSrBatches??{}).length||ir.pending.some(r=>r.status==="pending"&&r.blocksTurnProgression&&r.id!==roll?.id))throw Error("Resolva a outra ação pendente.");
+  cancelPendingSpellCast(next,actor,"desistência do jogador; espaço permanece gasto");
+  if(roll)archiveResolvedRoll(ir,{...roll,status:"cancelled",cancelReason:"enlarge-self-owner-cancel",resolvedAtMs:nowMs,version:roll.version+1});
+  return next;
+}
+
+/** RAW dismissal (D): standard action, no attack of opportunity. Own proven
+ * finite domain effect only; suppressed/incompatible states fail closed. */
+export function dismissVerifiedEnlargeSelf(state:CombatState,actorId:string,ownerUserId:string,effectId:string):CombatState{
+  const next=cloneState(state),actor=next.combatants.find(c=>c.id===actorId&&c.ownerId===ownerUserId&&c.kind==="pc");
+  if(!actor||next.status!=="active"||next.endPolicy!=="manual-gm"||!next.interactiveRolls?.enabled||next.interactiveRolls.phase!=="combat"||
+     currentActor(next).id!==actor.id||!canAct(actor)||hasCondition(actor,"disabled")||!hasStandardAction(actor)||actor.pendingSpellCast||
+     hasBlockingPendingRolls(next)||hasPendingCombatResolution(next)||hasAntimagicSuppressionAt(next,actor)||isSpellBlockedBySilence(next,actor,getSpell("enlarge-person")))throw Error("Dissipação voluntária indisponível.");
+  const effect=actor.activeEffects?.find(e=>e.id===effectId&&validCarryStructure(e,actor.id)),snap=effect?.sizeGrowthSnapshot;
+  if(!effect||!snap||effect.enlargePersonCarryBlocked||actor.sizeGrowthRepairRequired||!actor.preparedEntries?.some(e=>e.entryId===ENLARGE_SELF_D1&&e.spent&&e.domainRestricted))throw Error("Dissipação voluntária indisponível.");
+  if(effect.enlargePersonSuppressed?actor.size!==snap.previousSize:actor.size!==snap.newSize||!currentFootprintShrinkAnchor(next,actor,snap.previousSize))throw Error("Dissipação voluntária indisponível.");
+  actor.activeEffects=actor.activeEffects?.filter(e=>e.id!==effect.id);
+  revertSizeGrowthEffectsOnCombatant(next,actor,[effect],ev=>log(next,ev));
+  syncLegacyCombatantBuffFields(actor);
+  spendStandardAction(actor);clearAttackSequence(actor);
   return next;
 }
 

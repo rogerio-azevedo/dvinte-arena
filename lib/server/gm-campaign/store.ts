@@ -1,5 +1,5 @@
 import {captureArcaneEnlargeSelfOrigins,startArcaneEnlargeSelfFromRun,offerEnlargeSelfDomainAttempt,stagedEnlargeCommandSchema,verifyEnlargeSelfCarriedOrigin} from "./enlarge-self-host-store";
-import { beginVerifiedHideWardSelfCast } from "@/lib/rules/combat/engine";
+import { beginVerifiedHideWardSelfCast,cancelVerifiedEnlargeSelfCast,dismissVerifiedEnlargeSelf } from "@/lib/rules/combat/engine";
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { cloneCompanionEquipmentState } from "@/lib/rules/companion-equipment";
 import {isR4PublicScene,startR4PilotFromRun,offerR4OwnerAttempt,hasR4PublicPilotPolicy} from "./r4-host-runtime-store";
@@ -3267,7 +3267,7 @@ export async function executeGmSessionCommand(
   },
   privateAuthority?:symbol,
 ) {
-  if((envelope.command.type==="gm_enlarge_self_opt_in"||envelope.command.type==="enlarge_self_cast_prepared")&&privateAuthority!==stagedEnlargeAuthority)
+  if((envelope.command.type==="gm_enlarge_self_opt_in"||envelope.command.type==="enlarge_self_cast_prepared"||envelope.command.type==="enlarge_self_cancel"||envelope.command.type==="enlarge_self_dismiss")&&privateAuthority!==stagedEnlargeAuthority)
     throw new GmCampaignError("Comando privado indisponível.",400);
   const payloadHash = stableHash(envelope.command);
 
@@ -5521,6 +5521,8 @@ export async function executeGmSessionCommand(
         await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
         break;
       }
+      case "enlarge_self_cancel":
+      case "enlarge_self_dismiss":
       case "enlarge_self_cast_prepared": {
         const unavailable=()=>new GmCampaignError("Conjuração indisponível para execução automática; consulte o Mestre.",400);
         if(!stagedEnlargeCommandSchema.safeParse(cmd).success||isGm||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||
@@ -5530,13 +5532,19 @@ export async function executeGmSessionCommand(
         const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId,activeRunId:activeRunRow.id,nowMs},{forUpdate:true});
         if(leases.some(l=>l.combatantId===cmd.actorId&&l.status==="active"&&l.expiresAtMs>nowMs)||peerLeases.some(l=>l.combatantId===cmd.actorId))throw unavailable();
         const run=structuredClone(activeRunRow.data);
-        if(!run.enlargeSelfPilotOptIn||!isR4PublicScene(run))throw unavailable();
         const prevLogLen=run.combat.log.length;
-        const combat=startArcaneEnlargeSelfFromRun({run,captured:run.enlargeSelfCapturedOrigins??[],campaignId,runId:activeRunRow.id,
-          context:{sessionId,currentRevision:sess.revision,nextRevision:sess.revision+1,nowMs},hero:ownHero,
-          actorId:cmd.actorId,requesterUserId:userId,actionId:stableHash({sessionId,runId:activeRunRow.id,userId,key:envelope.idempotencyKey}),
-          preparedEntryId:cmd.preparedEntryId,selfConsent:true,hostOwnerAuthorizationVerified:true,hostOptIn:true});
-        if(!combat)throw unavailable();
+        let combat;
+        if(cmd.type==="enlarge_self_cast_prepared"){
+          if(!run.enlargeSelfPilotOptIn||!isR4PublicScene(run))throw unavailable();
+          combat=startArcaneEnlargeSelfFromRun({run,captured:run.enlargeSelfCapturedOrigins??[],campaignId,runId:activeRunRow.id,
+            context:{sessionId,currentRevision:sess.revision,nextRevision:sess.revision+1,nowMs},hero:ownHero,
+            actorId:cmd.actorId,requesterUserId:userId,actionId:stableHash({sessionId,runId:activeRunRow.id,userId,key:envelope.idempotencyKey}),
+            preparedEntryId:cmd.preparedEntryId,selfConsent:true,hostOwnerAuthorizationVerified:true,hostOptIn:true});
+          if(!combat)throw unavailable();
+        }else try{
+          // A carried own effect remains dismissible after new-run opt-in reset.
+          combat=cmd.type==="enlarge_self_cancel"?cancelVerifiedEnlargeSelfCast(run.combat,cmd.actorId,userId,nowMs):dismissVerifiedEnlargeSelf(run.combat,cmd.actorId,userId,cmd.effectId);
+        }catch{throw unavailable();}
         run.combat=combat;
         const syncedRun=syncRunVisionMemory(run);
         await tx.update(gmEncounterRun).set({data:syncedRun,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
