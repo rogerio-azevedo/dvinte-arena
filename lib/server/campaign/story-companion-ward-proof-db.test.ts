@@ -3,7 +3,7 @@ import {eq} from "drizzle-orm";
 import {describe,expect,test} from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
 import {appendLedgerEntry,computeUnbuffedBaseMaxHp,createInitialJourneyResources} from "@/lib/campaign/journey-resources";
-import {getLegalActions} from "@/lib/rules/combat/engine";
+import {currentActor,getLegalActions} from "@/lib/rules/combat/engine";
 import type {CharacterBuild,HeroVitals} from "@/lib/rules/types";
 import type {StoryCompanionPoisonWard} from "@/lib/campaign/companion-poison-ward";
 import {storyWardLedgerKey} from "./companion-poison-ward";
@@ -33,15 +33,32 @@ describe.skipIf(!url)("Story Co-op ward proof C1a — disposable PostgreSQL",()=
   await exec(a,{type:"invite",userId:b});const invitation=await row(b);
   await store.executeCampaign(b,{campaignId:cid,sessionId:null,expectedRevision:invitation.revision,key:randomUUID(),command:{type:"accept",inviteId:invitation.inviteId!,characterId:ally.id}});
   await exec(a,{type:"open"});await exec(b,{type:"join"});await exec(a,{type:"roster",userIds:[a,b]});await exec(a,{type:"advance"});await exec(a,{type:"advance"});await exec(a,{type:"start"});
+  // Resolve authoritative P3 initiative through the actual owner's store command.
+  // Initial PG fixture failed "Ator atual não encontrado" because the initiative
+  // array is intentionally empty until these rolls settle.
+  let active=await restore();
+  for(let attempts=0;attempts<30;attempts++){
+    const pending=active.activeCombat?.interactiveRolls?.pending??[];
+    if(!pending.length)break;
+    const req=pending[0]!;
+    expect(req.kind).toBe("initiative");
+    if(req.availableAtMs>Date.now())await new Promise(r=>setTimeout(r,Math.min(11000,req.availableAtMs-Date.now()+30)));
+    await exec(req.authorizedOwnerUserId??a,{type:"act",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}});
+    active=await restore();
+  }
+  expect(active.phase).toBe("combat");expect(active.activeCombat?.status).toBe("active");
+  expect(active.activeCombat?.interactiveRolls?.pending??[]).toHaveLength(0);
+  const combat=structuredClone(active.activeCombat!);
   // Synthetic positions/current turn only; the actual cast uses real store/engine.
-  const active=await restore(),combat=structuredClone(active.activeCombat!);
   const hero=active.party.find(h=>h.ownerId===a)!,record=active.companions!.find(c=>c.ownerEntityId===hero.id)!;
   const actor=combat.combatants.find(c=>c.id===hero.id)!,dino=combat.combatants.find(c=>c.companionMeta?.companionId===record.id)!;
   const priorHp=dino.hp;
   combat.map={width:20,height:20,walls:[]};actor.position={x:3,y:3};dino.position={x:4,y:3};
   combat.combatants.find(c=>c.ownerId===b)!.position={x:3,y:5};
   combat.combatants.filter(c=>c.team==="monsters").forEach((c,i)=>{c.position={x:12,y:8+i};});
-  combat.turnIndex=combat.initiative.findIndex(i=>i.id===actor.id);combat.interactiveRolls=undefined;
+  const turnIndex=combat.initiative.findIndex(i=>i.id===actor.id);
+  expect(turnIndex).toBeGreaterThanOrEqual(0);combat.turnIndex=turnIndex;
+  expect(currentActor(combat).id).toBe(actor.id);
   await stage({...active,activeCombat:combat,activeCombatVision:null,revision:active.revision+1});
   const entry=actor.preparedEntries!.find(e=>e.spellId==="neutralize-poison")!;
   const action=getLegalActions(combat,actor.id).find(x=>x.type==="cast"&&x.spellId==="neutralize-poison"&&x.targetId===dino.id&&!x.defensive)!;
@@ -81,5 +98,5 @@ describe.skipIf(!url)("Story Co-op ward proof C1a — disposable PostgreSQL",()=
   await exec(a,{type:"close"});
   expect((await raw()).snapshot.progress.companions?.find(c=>c.id===record.id)?.storyPoisonWard).toBeUndefined();
   expect(await global()).toEqual(original);
- },60000);
+ },120000);
 });
