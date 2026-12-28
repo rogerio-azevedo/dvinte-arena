@@ -817,6 +817,7 @@ export interface HeroVitals {
   negativeLevels?: number;
   /** Delta efetivo de PV já contabilizado por arma de tendência empunhada. Reavaliado por instância. */
   weaponAlignmentHpDelta?: number;
+  weaponAlignmentSources?: import("./equipment-property-runtime/weapon-property-state").WeaponAlignmentSource[];
   weaponElementCommands?: import("./equipment-property-runtime/weapon-property-state").WeaponElementCommand[];
   /** Níveis de experiência drenados permanentemente (elegíveis a Restauração / Restauração Maior dentro da janela temporal). */
   drainedLevels?: number;

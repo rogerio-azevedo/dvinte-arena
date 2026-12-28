@@ -1,4 +1,4 @@
-import {sanitizeWeaponAlignmentHpDelta} from "@/lib/rules/equipment-property-runtime/weapon-property-state";
+import {weaponAlignmentVitalsHpDelta} from "@/lib/rules/equipment-property-runtime/weapon-property-state";
 import { resetArmorDailyChargesOnLegitimateRest } from "@/lib/rules/armor-dragonshape";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { advanceHeroVitalsGameTime, initialHeroVitals } from "@/lib/game/gm-campaign/engine";
@@ -475,7 +475,7 @@ export function previewJourneyRest(
     const nat = heroNaturalHealAmount(hero, vitals, plan.mode, false, isCareProvider);
     const hpAfter = dead
       ? vitals.currentHp
-      : Math.min(Math.max(1,baseMax+sanitizeWeaponAlignmentHpDelta(vitals.weaponAlignmentHpDelta)), vitals.currentHp + nat.hpHealed);
+      : Math.min(Math.max(1,baseMax+weaponAlignmentVitalsHpDelta(vitals)), vitals.currentHp + nat.hpHealed);
     const actualHeal = Math.max(0, hpAfter - vitals.currentHp);
     const recharge = evaluateHeroSpellRecharge({
       hero,
@@ -501,7 +501,7 @@ export function previewJourneyRest(
       level: hero.level,
       hpBefore: vitals.currentHp,
       hpAfter,
-      maxHp: Math.max(1,baseMax+sanitizeWeaponAlignmentHpDelta(vitals.weaponAlignmentHpDelta)),
+      maxHp: Math.max(1,baseMax+weaponAlignmentVitalsHpDelta(vitals)),
       hpHealed: actualHeal,
       dead,
       ...(nat.blockedReason ? { blockedHealingReason: nat.blockedReason } : {}),
@@ -762,7 +762,7 @@ export function applyCompletedJourneyRest(
     const nat = heroNaturalHealAmount(hero, afterTime, plan.mode, careApplies, isCareProvider);
     const healedHp = dead
       ? afterTime.currentHp
-      : Math.min(Math.max(1,baseMax+sanitizeWeaponAlignmentHpDelta(afterTime.weaponAlignmentHpDelta)), afterTime.currentHp + nat.hpHealed);
+      : Math.min(Math.max(1,baseMax+weaponAlignmentVitalsHpDelta(afterTime)), afterTime.currentHp + nat.hpHealed);
 
     // Cura dano temporário de atributo (nunca toca dreno permanente `abilityDrain`)
     let nextAbilityDamage: HeroVitals["abilityDamage"];

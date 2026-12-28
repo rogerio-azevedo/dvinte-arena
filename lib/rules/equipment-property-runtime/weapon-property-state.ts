@@ -34,6 +34,24 @@ export function weaponElementIsArmed(actor:{weaponPropertyRuntimeVersion?:typeof
   // receipts then remain until an opposite command; neither AMF nor swap resets it.
   return sanitizeWeaponElementCommands(actor.weaponElementCommands).find(c=>c.instanceId===instanceId&&c.propertyId===propertyId)?.armed??true;
 }
+/** One certified primary instance, distinct alignment properties only. */
+export function sanitizeWeaponAlignmentSources(raw:unknown):WeaponAlignmentSource[] {
+  if(!Array.isArray(raw)||raw.length>4)return [];
+  const result:WeaponAlignmentSource[]=[];
+  for(const item of raw){
+    if(!item||typeof item.instanceId!=="string"||!item.instanceId||item.instanceId.length>160||
+       !["holy","unholy","axiomatic","anarchic"].includes(item.property)||
+       (result.length>0&&result[0]!.instanceId!==item.instanceId)||result.some(r=>r.property===item.property))return [];
+    result.push({instanceId:item.instanceId,property:item.property});
+  }
+  return result;
+}
+/** Never refund a bare unexplained delta on hydration/import. The authoritative
+ * prior instance receipt must account for the entire capped reduction. */
+export function weaponAlignmentVitalsHpDelta(vitals:{weaponAlignmentHpDelta?:number;weaponAlignmentSources?:WeaponAlignmentSource[]}):number {
+  const delta=sanitizeWeaponAlignmentHpDelta(vitals.weaponAlignmentHpDelta);
+  return delta>=-5*sanitizeWeaponAlignmentSources(vitals.weaponAlignmentSources).length?delta:0;
+}
 export function sanitizeWeaponAlignmentHpDelta(raw:unknown):number {
   return typeof raw==="number"&&Number.isInteger(raw)&&raw<=0&&raw>=-20?raw:0;
 }

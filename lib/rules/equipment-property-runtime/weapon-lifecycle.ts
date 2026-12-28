@@ -5,7 +5,7 @@ import { activeNegativeLevels } from "../negative-levels";
 import { hasAntimagicSuppressionAt } from "../flight";
 import { evaluateAlignmentWielding,type WeaponProperty } from "./weapon-v2";
 import { alignmentTags,validWeaponV2Certificate } from "./weapon-v2-runtime";
-import { ELEMENT_COMMAND_LABEL,WEAPON_PROPERTY_RUNTIME_VERSION,elementCommandEnergy,isElementCommandProperty,sanitizeWeaponAlignmentHpDelta,sanitizeWeaponElementCommands,weaponElementIsArmed,type ElementCommandProperty,type WeaponAlignmentSource } from "./weapon-property-state";
+import { ELEMENT_COMMAND_LABEL,WEAPON_PROPERTY_RUNTIME_VERSION,elementCommandEnergy,isElementCommandProperty,sanitizeWeaponAlignmentHpDelta,sanitizeWeaponElementCommands,weaponAlignmentVitalsHpDelta,weaponElementIsArmed,type ElementCommandProperty,type WeaponAlignmentSource } from "./weapon-property-state";
 
 const aligned = {"ability-weap-holy":"holy","ability-weap-unholy":"unholy","ability-weap-axiomatic":"axiomatic","ability-weap-anarchic":"anarchic"} as const;
 function equippedCertificate(actor:Combatant) {
@@ -52,19 +52,20 @@ export function reconcileWeaponAlignmentInCombat(state:Pick<CombatState,"map"|"c
  * once. Base/spell levels and death conditions remain separate. */
 export function hydrateWeaponPropertyVitals(actor:Combatant,vitals:HeroVitals):void {
   const commands=sanitizeWeaponElementCommands(vitals.weaponElementCommands);
+  const priorDelta=weaponAlignmentVitalsHpDelta(vitals);
   if(actor.weaponPropertyRuntimeVersion!==WEAPON_PROPERTY_RUNTIME_VERSION){
-    if(!vitals.weaponAlignmentHpDelta&&!commands.length)return;
+    if(!priorDelta&&!commands.length)return;
     // Carry explicit state through an unequipped encounter; it cannot invent
     // an eligible weapon. A later exact instance reacquires its prior command.
     actor.weaponPropertyRuntimeVersion=WEAPON_PROPERTY_RUNTIME_VERSION;
   }
   if(commands.length)actor.weaponElementCommands=commands;
   else delete actor.weaponElementCommands;
-  if(!vitals.weaponAlignmentHpDelta&&!actor.weaponAlignmentHpDeltaApplied&&!currentSources(actor,false).length)return;
+  if(!priorDelta&&!actor.weaponAlignmentHpDeltaApplied&&!currentSources(actor,false).length)return;
   // Establish the correct starting HP BEFORE reconciliation, to avoid a
   // transient false death when reloading an already-penalized dying creature.
   if(!hasCondition(actor,"dead")&&vitals.currentHp>-10){
-    actor.hp=Math.min(actor.maxHp,vitals.currentHp-sanitizeWeaponAlignmentHpDelta(vitals.weaponAlignmentHpDelta)+sanitizeWeaponAlignmentHpDelta(actor.weaponAlignmentHpDeltaApplied));
+    actor.hp=Math.min(actor.maxHp,vitals.currentHp-priorDelta+sanitizeWeaponAlignmentHpDelta(actor.weaponAlignmentHpDeltaApplied));
   }
   reconcileWeaponAlignmentSources(actor,false);
   if(!hasCondition(actor,"dead"))syncVitalConditions(actor);

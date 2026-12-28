@@ -13,7 +13,7 @@ export { combatantVisionObserver } from "@/lib/rules/combat-vision";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { syncConHpFromAbilityShift } from "@/lib/rules/ability-damage";
 import { hydrateWeaponPropertyVitals } from "@/lib/rules/equipment-property-runtime/weapon-lifecycle";
-import { sanitizeWeaponAlignmentHpDelta,sanitizeWeaponElementCommands } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
+import { sanitizeWeaponAlignmentHpDelta,sanitizeWeaponAlignmentSources,sanitizeWeaponElementCommands } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
 import { syncNegativeLevelHpShift } from "@/lib/rules/spells/p1b-rules";
 import { resolveSavingThrow } from "@/lib/rules/checks";
 import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
@@ -263,7 +263,7 @@ export function extractHeroVitals(
     ...(abilityDamage ? { abilityDamage } : {}),
     ...(abilityDrain ? { abilityDrain } : {}),
     ...((combatant.negativeLevels ?? 0) > 0 ? { negativeLevels: Math.floor(combatant.negativeLevels!) } : {}),
-    ...(sanitizeWeaponAlignmentHpDelta(combatant.weaponAlignmentHpDeltaApplied) ? {weaponAlignmentHpDelta:sanitizeWeaponAlignmentHpDelta(combatant.weaponAlignmentHpDeltaApplied)} : {}),
+    ...(sanitizeWeaponAlignmentHpDelta(combatant.weaponAlignmentHpDeltaApplied)&&sanitizeWeaponAlignmentSources(combatant.weaponAlignmentSources).length ? {weaponAlignmentHpDelta:sanitizeWeaponAlignmentHpDelta(combatant.weaponAlignmentHpDeltaApplied),weaponAlignmentSources:sanitizeWeaponAlignmentSources(combatant.weaponAlignmentSources)} : {}),
     ...(combatant.weaponElementCommands?.length ? {weaponElementCommands:sanitizeWeaponElementCommands(combatant.weaponElementCommands)} : {}),
     ...((combatant.drainedLevels ?? 0) > 0 ? { drainedLevels: Math.floor(combatant.drainedLevels!) } : {}),
     ...(combatant.drainedLevelAgeDays !== undefined && (combatant.drainedLevels ?? 0) > 0

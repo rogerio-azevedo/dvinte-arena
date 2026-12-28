@@ -110,12 +110,18 @@ describe("Fontes de tendência de arma, separadas do dreno",()=>{
  it("ficha/novo encontro: saldo de PV idempotente após hidratar duas vezes",()=>{
   const f=fixture(props); f.actor.hp-=8;
   const vitals=extractHeroVitals(f.actor,"2026-12-28T00:00:00Z");
-  expect(vitals.weaponAlignmentHpDelta).toBe(-10);expect(vitals.negativeLevels).toBeUndefined();
+  expect(vitals.weaponAlignmentHpDelta).toBe(-10);expect(vitals.weaponAlignmentSources).toEqual(f.actor.weaponAlignmentSources);expect(vitals.negativeLevels).toBeUndefined();
   const fresh=combatantFromBuild(f.build,{x:2,y:2});applyHeroVitalsToCombatant(fresh,vitals);
   expect(fresh.hp).toBe(f.actor.hp);expect(fresh.maxHp).toBe(f.actor.maxHp);
   applyHeroVitalsToCombatant(fresh,vitals);expect(fresh.hp).toBe(f.actor.hp);expect(fresh.maxHp).toBe(f.actor.maxHp);
   const without=combatantFromBuild({...f.build,weaponId:"dagger",inventoryInstances:[]},{x:2,y:2});applyHeroVitalsToCombatant(without,vitals);
   expect(without.hp).toBe(f.actor.hp+10);expect(activeNegativeLevels(without)).toBe(0);
+  const forged=combatantFromBuild({...f.build,weaponId:"dagger",inventoryInstances:[]},{x:2,y:2});
+  applyHeroVitalsToCombatant(forged,{...vitals,weaponAlignmentSources:undefined});
+  expect(forged.hp).toBe(f.actor.hp); // never credit an unexplained delta
+  const mismatched=combatantFromBuild({...f.build,weaponId:"dagger",inventoryInstances:[]},{x:2,y:2});
+  applyHeroVitalsToCombatant(mismatched,{...vitals,weaponAlignmentSources:[vitals.weaponAlignmentSources![0]!]});
+  expect(mismatched.hp).toBe(f.actor.hp); // claimed delta exceeds certified source count
  });
  it("sem prova, mortos-vivos/construtos e versões legadas não inventam nível negativo",()=>{
   const legacy=fixture(props,{},true);expect(activeNegativeLevels(legacy.actor)).toBe(0);
