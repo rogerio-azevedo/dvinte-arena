@@ -14,7 +14,7 @@ const qaDb=process.env.SPELL_STORAGE_QA_DATABASE_URL?.trim();
 describe("Spell Storing private synthetic restriction",()=>{
  it("never exposes private commands or enables production/nonlocal/wrong campaign",()=>{
   const cmd={type:"private_spell_storage_request",actorId:"actor",preparedEntryId:"entry",instanceId:"weapon"};
-  expect(sessionCommandEnvelopeSchema.safeParse({expectedRevision:1,idempotencyKey:"private",command:cmd}).success).toBe(false);
+  for(const command of [cmd,{type:"private_spell_storage_strike",actorId:"actor",instanceId:"weapon",targetId:"target"},{type:"private_spell_storage_strike_decide",instanceId:"weapon",hitId:"hit",approve:true}])expect(sessionCommandEnvelopeSchema.safeParse({expectedRevision:1,idempotencyKey:"private",command}).success).toBe(false);
   const env={NODE_ENV:"test",GM_CAMPAIGN_ENABLED:"true",GM_SPELL_STORAGE_TEST_PILOT_ENABLED:"true",GM_SPELL_STORAGE_TEST_CAMPAIGN_ID:"camp",DATABASE_URL:"postgresql://127.0.0.1/dvinte_spell_storage_qa"};
   expect(isSpellStorageSyntheticPilotEnabled("camp",env)).toBe(true);
   expect(isSpellStorageSyntheticPilotEnabled("other",env)).toBe(false);
@@ -114,5 +114,61 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   await send(gm.id,{type:"rest_party",fullHeal:true,clearConditions:false});
   expect((await storage())?.state).toEqual(saved?.state);
   expect(await db.select().from(schema.character).where(eq(schema.character.id,global.id))).toEqual(globalBefore);
- },60_000);
+  // Fresh encounter after the real retreat+rest. Charge is tied to the same
+  // physical instance and survives the new run. Test only fixtures position,
+  // turn and monster HP, never hit/damage/slot ledger.
+  await send(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:805,fromCurrentScene:true});
+  for(const r of (await run()).data.combat.interactiveRolls?.pending??[])await send(r.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});
+  const prepareNextStrike=async()=>{
+    const row=await run(),data=structuredClone(row.data),a=data.combat.combatants.find(c=>c.id===heroId)!,t=data.combat.combatants.find(c=>c.id===targetId)!;
+    data.combat.turnIndex=data.combat.initiative.findIndex(i=>i.id===heroId);data.combat.round++;
+    a.position={x:2,y:4};a.usedStandard=false;a.usedFullRound=false;a.usedMove=false;
+    t.position={x:3,y:4};t.hp=200;t.maxHp=200;
+    await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
+  };
+  const strikeCmd:PrivateSpellStorageCommand={type:"private_spell_storage_strike",actorId:heroId,instanceId,targetId};
+  const getOffer=async()=>{
+    for(let i=0;i<10;i++){
+      await prepareNextStrike();
+      const e=await envelope(strikeCmd),res=await privSend(owner.id,e);
+      expect(await privSend(owner.id,e)).toEqual(res);
+      const pending=(await storage())?.state.pending;
+      if(pending)return pending;
+    }
+    throw Error("Expected actual damaging hit");
+  };
+  await prepareNextStrike();
+  await expect(priv(gm.id,strikeCmd)).rejects.toThrow();await expect(priv(other.id,strikeCmd)).rejects.toThrow();
+  await expect(store.executeGmSessionCommand(owner.id,camp.id,session.sessionId,await envelope(strikeCmd as never))).rejects.toThrow();
+  const offer=await getOffer(),decision:PrivateSpellStorageCommand={type:"private_spell_storage_strike_decide",instanceId,hitId:offer.hitId,approve:false};
+  const beforeDecline=(await run()).data.combat;
+  await expect(send(gm.id,{type:"finish_encounter",outcome:"retreat",returnToScene:true})).rejects.toThrow();
+  await expect(send(owner.id,{type:"combat_action",action:{type:"end-turn",actorId:heroId}})).rejects.toThrow();
+  await expect(priv(gm.id,decision)).rejects.toThrow();await expect(priv(other.id,decision)).rejects.toThrow();
+  await expect(priv(owner.id,{...decision,hitId:"wrong"})).rejects.toThrow();
+  const declined=await envelope(decision),declineReceipt=await privSend(owner.id,declined);
+  expect(await privSend(owner.id,declined)).toEqual(declineReceipt);
+  expect((await storage())?.state.charge).toEqual(saved?.state.charge);expect((await storage())?.state.pending).toBeNull();
+  expect((await run()).data.combat).toEqual(beforeDecline);
+  const acceptedOffer=await getOffer(),accept=await envelope<PrivateSpellStorageCommand>({type:"private_spell_storage_strike_decide",instanceId,hitId:acceptedOffer.hitId,approve:true});
+  const beforeCharge=await storage(),beforeDischarge=(await run()).data.combat,revisionBefore=(await snap()).revision;
+  await db.execute(sql`create function qa_abort_discharge_commit() returns trigger language plpgsql as $$ begin if new.state->'charge' = 'null'::jsonb and old.state->'charge' <> 'null'::jsonb then raise exception 'synthetic discharge rollback'; end if; return new; end $$`);
+  await db.execute(sql`create trigger qa_abort_discharge_commit before update on gm_weapon_spell_storage for each row execute function qa_abort_discharge_commit()`);
+  try{await expect(privSend(owner.id,accept)).rejects.toThrow();}finally{
+    await db.execute(sql`drop trigger qa_abort_discharge_commit on gm_weapon_spell_storage`);
+    await db.execute(sql`drop function qa_abort_discharge_commit()`);
+  }
+  expect(await storage()).toEqual(beforeCharge);expect((await run()).data.combat).toEqual(beforeDischarge);expect((await snap()).revision).toBe(revisionBefore);
+  const acceptReceipt=await privSend(owner.id,accept);
+  expect(await privSend(owner.id,accept)).toEqual(acceptReceipt);
+  await expect(privSend(owner.id,{...accept,idempotencyKey:randomUUID()})).rejects.toThrow();
+  const settled=(await run()).data.combat,settledActor=settled.combatants.find(c=>c.id===heroId)!;
+  expect((await storage())?.state.charge).toBeNull();expect((await storage())?.state.pending).toBeNull();
+  const damage=settled.log.slice(beforeDischarge.log.length).find(e=>e.tag==="equipment-spell-storage-discharge");
+  expect(damage?.dice).toHaveLength(5);
+  expect(settled.log.filter(e=>e.type==="hit")).toEqual(beforeDischarge.log.filter(e=>e.type==="hit"));
+  expect(settledActor.preparedEntries).toEqual(beforeDischarge.combatants.find(c=>c.id===heroId)?.preparedEntries);
+  expect(settled.combatants.find(c=>c.id===targetId)?.hp).toBe(beforeDischarge.combatants.find(c=>c.id===targetId)!.hp-damage!.dealt!);
+  expect(await db.select().from(schema.character).where(eq(schema.character.id,global.id))).toEqual(globalBefore);
+ },90_000);
 });

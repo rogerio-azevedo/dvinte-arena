@@ -1,4 +1,4 @@
-import {beginVerifiedSpellStorageLoad} from "@/lib/rules/combat/engine";
+import {beginVerifiedSpellStorageLoad,beginVerifiedSpellStorageStrike,decideVerifiedSpellStorageStrike} from "@/lib/rules/combat/engine";
 import {openEmptySpellStoragePreview,projectSpellStoragePreviewForOwner,settleSpellStorageLoad,SpellStoragePreviewSchema,type SpellStorageAuthority} from "@/lib/rules/equipment-property-runtime/spell-storing-contract";
 import {privateSpellStorageCommandSchema,isSpellStorageSyntheticPilotEnabled,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
 import {captureSnaMesaOrigins,projectSnaMesaPilotOffers,authorSnaMesaFacts,canEnableSnaMesaPublicPolicy,prepareSnaMesaStart,prepareSnaMesaCompletion,prepareSnaMesaSystemStep,prepareSnaMesaGmAbandonCast,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,prepareSnaMesaEncounterClose,prepareSnaMesaAuthorizedCombatAction,permitsSnaMesaPilotCombatAction,isSnaMesaPublicBrightFlatScene,type SnaMesaLockedSnapshot} from "./sna-host-pilot";
@@ -3300,7 +3300,7 @@ export async function executePrivateSpellStorageCommand(userId:string,campaignId
   return executeGmSessionCommandInternal(userId,campaignId,sessionId,envelope,privateSpellStorageAuthority);
 }
 async function executeGmSessionCommandInternal(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<GmSessionCommand|PrivatePurgeCommand|PrivateSpellStorageCommand>,authority?:symbol){
-  if((envelope.command.type==="private_spell_storage_request"||envelope.command.type==="private_spell_storage_decide")&&
+  if(envelope.command.type.startsWith("private_spell_storage_")&&
     (authority!==privateSpellStorageAuthority||!isSpellStorageSyntheticPilotEnabled(campaignId)||!privateSpellStorageCommandSchema.safeParse(envelope.command).success))throw new GmCampaignError("Piloto privado indisponível.",403);
   if(envelope.command.type==="private_invisibility_purge_cast_self"&&authority!==privatePurgeAuthority)throw new GmCampaignError("Conjuração indisponível.",403);
   if((envelope.command.type==="gm_enlarge_self_opt_in"||envelope.command.type==="enlarge_self_cast_prepared"||envelope.command.type==="enlarge_self_cancel"||envelope.command.type==="enlarge_self_dismiss")&&authority!==stagedEnlargeAuthority)
@@ -3362,6 +3362,16 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
     }
 
     const cmd = envelope.command;
+    // A private item offer suspends all other session commands until the
+    // authenticated owner decides. Only the disposable synthetic campaign
+    // ever queries this private migration/table.
+    if(isSpellStorageSyntheticPilotEnabled(campaignId)){
+      const held=await tx.select({instanceId:gmWeaponSpellStorage.instanceId}).from(gmWeaponSpellStorage).where(and(
+        eq(gmWeaponSpellStorage.campaignId,campaignId),
+        sql`${gmWeaponSpellStorage.state}->'pending' <> 'null'::jsonb`));
+      if(held.length&&(cmd.type!=="private_spell_storage_strike_decide"||held.length!==1||held[0]?.instanceId!==cmd.instanceId))
+        throw new GmCampaignError("Aguardando decisão privada de arma armazenadora.",409,sess.revision);
+    }
     if(isSnaMesaPilotCommand(cmd.type)&&!snaTestEnabled)throw new GmCampaignError("Piloto de invocação indisponível.",403);
     if((cmd.type==="gm_set_sna_scene_facts"||cmd.type==="sna_host_step"||cmd.type==="sna_gm_abandon_cast")&&!isGm)
       throw new GmCampaignError("Apenas o mestre pode adjudicar a invocação.",403);
@@ -5827,6 +5837,48 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
           if(rows.length!==1)throw unavailable();
           for(const ev of synced.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:ownerId,summary:ev.message,payload:buildCombatRollEventPayload(ev,synced.combat)});
         }
+        break;
+      }
+      case "private_spell_storage_strike":
+      case "private_spell_storage_strike_decide": {
+        const unavailable=()=>new GmCampaignError("Arma armazenadora: ataque ou decisão indisponível.",409,sess.revision);
+        if(authority!==privateSpellStorageAuthority||!isSpellStorageSyntheticPilotEnabled(campaignId)||isGm||sess.phase!=="combat"||
+          !activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||activeDelegation||!isR4PublicScene(activeRunRow.data))throw unavailable();
+        const run=structuredClone(activeRunRow.data);
+        const [stored]=await tx.select().from(gmWeaponSpellStorage).where(and(eq(gmWeaponSpellStorage.campaignId,campaignId),
+          eq(gmWeaponSpellStorage.instanceId,cmd.instanceId),eq(gmWeaponSpellStorage.ownerId,userId)));
+        if(!stored||stored.requestId||!SpellStoragePreviewSchema.safeParse(stored.state).success||stored.revision!==stored.state.revision||
+          (cmd.type==="private_spell_storage_strike"&&stored.heroId!==cmd.actorId)||
+          excludedHeroIdSet.has(stored.heroId)||!effectiveHeroes.some(h=>h.heroId===stored.heroId&&h.userId===userId))throw unavailable();
+        const actorId=stored.heroId;
+        const [hero]=await tx.select().from(gmHero).where(and(eq(gmHero.id,actorId),eq(gmHero.campaignId,campaignId),eq(gmHero.ownerId,userId),
+          eq(gmHero.status,"active"),isNull(gmHero.archivedAt))).for("update");
+        if(!hero||hero.wizardDowntimeHoldId||!hero.build.inventoryInstances?.length)throw unavailable();
+        const [locked]=await tx.select().from(gmWeaponSpellStorage).where(eq(gmWeaponSpellStorage.id,stored.id)).for("update");
+        if(!locked||locked.revision!==stored.revision||locked.updatedAt.getTime()!==stored.updatedAt.getTime())throw unavailable();
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId,encounterRunId:activeRunRow.id},{forUpdate:true});
+        const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId,activeRunId:activeRunRow.id,nowMs},{forUpdate:true});
+        if(leases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs)||peerLeases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+        const authorization:SpellStorageAuthority={scopeId:campaignId,authenticatedUserId:userId,actorId,gmPilotEnabled:true,isolatedMesaPreview:true};
+        const opId=stableHash({sessionId,runId:activeRunRow.id,userId,key:envelope.idempotencyKey,command:cmd.type});
+        const prevLogLen=run.combat.log.length;
+        let result:ReturnType<typeof beginVerifiedSpellStorageStrike>;
+        try{
+          result=cmd.type==="private_spell_storage_strike"?
+            beginVerifiedSpellStorageStrike(run.combat,authorization,locked.state,hero.build.inventoryInstances,{runId:activeRunRow.id,hitId:opId,targetId:cmd.targetId,nowMs}):
+            decideVerifiedSpellStorageStrike(run.combat,authorization,locked.state,hero.build.inventoryInstances,{runId:activeRunRow.id,hitId:cmd.hitId,opId,approve:cmd.approve});
+        }catch{throw unavailable();}
+        run.combat=result.combat;
+        const synced=syncRunVisionMemory(run);
+        await tx.update(gmEncounterRun).set({data:synced,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        await syncCombatHeroVitals(tx,campaignId,synced,nowIso);
+        const rows=await tx.update(gmWeaponSpellStorage).set({revision:result.ledger.revision,state:result.ledger,updatedAt:now})
+          .where(and(eq(gmWeaponSpellStorage.id,stored.id),eq(gmWeaponSpellStorage.revision,stored.revision))).returning({id:gmWeaponSpellStorage.id});
+        if(rows.length!==1)throw unavailable();
+        // Opaque pending id only to authenticated holder in private direct-store
+        // receipt; no payload or projected target/charge/slot proof in snapshots.
+        extraReceipt={spellStorageHitId:result.ledger.pending?.hitId??null};
+        for(const ev of synced.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:userId,summary:ev.message,payload:buildCombatRollEventPayload(ev,synced.combat)});
         break;
       }
       case "private_invisibility_purge_cast_self": {

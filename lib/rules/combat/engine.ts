@@ -1,3 +1,4 @@
+import {SPELL_STORING_ID,projectSpellStoragePreviewForOwner,offerSpellStorageDischarge,declineSpellStorageDischarge,planSpellStorageDischarge,settleSpellStorageDischarge,type SpellStoragePreview,type SpellStorageAuthority,type InstanceEvidence,type SettledItemCast} from "../equipment-property-runtime/spell-storing-contract";
 import {GHOST_TOUCH_ID,SEEKING_ID,incorporealTarget,incorporealWeaponGate,isVersionedManufacturedPhysical,validWeaponV11Certificate} from "../equipment-property-runtime/weapon-v11-riders";
 import { availableThrow,dropOrLaunch,markThrownMovement,settleReturningAtTurnStart } from "../equipment-property-runtime/weapon-v12-throwing";
 import { BRILLIANT_ENERGY_ID, MIGHTY_CLEAVING_ID, brilliantEnergyTarget, validWeaponV10Certificate } from "../equipment-property-runtime/weapon-v10-riders";
@@ -3897,6 +3898,9 @@ function seekingActionAllowed(state:CombatState,actor:Combatant,action:CombatAct
   });
 }
 
+/** Unexposed one-strike observer, installed only by the private storage bridge.
+ * Never use combat log or HP reconstruction as proof of a landed hit. */
+let storageStrikeWitness: ((actorId:string,targetId:string,attackId:string,dealt:number)=>void)|undefined;
 function resolveAttack(
   state: CombatState,
   attacker: Combatant,
@@ -4651,6 +4655,10 @@ function resolveAttack(
       ...(drLabel ? { drLabel } : {}),
       message: damageText({ name: target.name, amount: damage, dealt, drLabel, hp: listedHp(target) }),
     });
+  }
+
+  if(!spellHitOnly&&!nonlethal&&!opts.aoo&&!opts.charge&&dealt>0){
+    storageStrikeWitness?.(attacker.id,target.id,attack.id,dealt);
   }
 
   if(weaponV7?.propertyIds.includes("ability-weap-wounding")&&!nonlethal){
@@ -15630,6 +15638,98 @@ export function beginVerifiedSpellStorageLoad(state:CombatState,input:{actorId:s
   syncMoveFlag(caster);
   log(next,{type:"cast",actorId:caster.id,message:`${caster.name} carrega uma magia em sua arma.`});
   return next;
+}
+
+/** Private detached first strike/discharge bridge, no public action or route.
+ * Exact C1 Toque Chocante only, CL>=5 so both item CL12 and stored CL
+ * give the same capped 5d6. No target SR in this first bridge: the manual
+ * item RM continuation must be modelled before other targets are admitted.
+ * Caller must hold campaign+run+ledger lock, disallow other actions when
+ * pending, derive evidence internally and commit run+ledger together. */
+function storageBridgeEvidence(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"]){
+  const actor=state.combatants.find(x=>x.id===auth.actorId);
+  const item=items.find(x=>x.instanceId===ledger.instanceId);
+  if(state.status!=="active"||state.endPolicy!=="manual-gm"||state.interactiveRolls?.phase!=="combat"||
+    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||!actor||state.initiative[state.turnIndex]?.id!==actor.id||
+    !canAct(actor)||hasCondition(actor,"disabled")||actor.attackSequence||actor.activeTransformation||actor.meldedEquipment||
+    hasAntimagicSuppressionAt(state,actor)||!item||item.composition?.specialAbilityIds.length!==1||
+    item.composition.specialAbilityIds[0]!==SPELL_STORING_ID||!ledger.charge||ledger.charge.loadCasterLevel<5||
+    hasFeat(actor,"cleave")||hasFeat(actor,"great-cleave")||actor.pendingSpellCast)throw Error("Arma armazenadora indisponível.");
+  const source={actor,items};
+  if(!projectSpellStoragePreviewForOwner(ledger,auth,source))throw Error("Arma armazenadora indisponível.");
+  return source;
+}
+function storageTarget(state:CombatState,source:Combatant,targetId:string){
+  const target=state.combatants.find(x=>x.id===targetId);
+  // Ownerless visible target. Incorporeal creatures, SR and effects
+  // that can prompt a check during the strike remain manual.
+  if(!target||target.ownerId||target.team===source.team||target.kind==="pc"||target.hp<=0||
+    !isTargetableEnemy(target)||incorporealTarget(target)||target.pendingSpellCast||
+    hasAntimagicSuppressionAt(state,target)||effectiveSpellResistance(target,{inAntimagic:false})>0||
+    !seekingTargetPerceived(state,source,target))throw Error("Alvo indisponível.");
+  return target;
+}
+export function beginVerifiedSpellStorageStrike(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;targetId:string;nowMs:number}){
+  const source=storageBridgeEvidence(state,auth,ledger,items);
+  const actor=source.actor,target=storageTarget(state,actor,input.targetId),attack=actor.attacks.find(a=>a.id===actor.weaponItemId);
+  if(ledger.pending||actor.usedStandard||actor.usedFullRound||!hasStandardAction(actor)||!attack||attack.kind!=="melee"||attack.unarmed||
+    canStartFullAttack(actor).allowed&&buildCanonicalAttackSequenceSlots(state,actor,attack).slots.length>1||
+    state.actionLog.some(a=>a.actionId===input.hitId)||storageStrikeWitness)throw Error("Ataque indisponível.");
+  let witness=0;
+  try{
+    storageStrikeWitness=(actorId,targetId,attackId,dealt)=>{
+      if(actorId===actor.id&&targetId===target.id&&attackId===attack.id){
+        if(witness)throw Error("Múltiplos golpes não homologados.");
+        witness=dealt;
+      }
+    };
+    const next=applyAction(state,{type:"attack",actorId:actor.id,targetId:target.id,attackId:attack.id,actionId:input.hitId,damageMode:"lethal"},{nowMs:input.nowMs});
+    if(!witness)return {combat:next,ledger};
+    // If a strike ended combat, incapacitated the target or generated a
+    // different continuation, do not silently consume an item or invent
+    // another strike. This first bridge refuses to offer and keeps charge.
+    const afterActor=next.combatants.find(x=>x.id===actor.id),afterTarget=next.combatants.find(x=>x.id===target.id);
+    if(next.status!=="active"||next.round!==state.round||next.turnIndex!==state.turnIndex||!afterActor||!afterTarget||
+      afterTarget.hp<=0||!canAct(afterActor)||hasPendingCombatResolution(next)||hasBlockingPendingRolls(next)||afterActor.attackSequence)return {combat:next,ledger};
+    const offered=offerSpellStorageDischarge(ledger,auth,{actor:afterActor,items},{opId:input.hitId,expectedRevision:ledger.revision},{
+      hitId:input.hitId,runId:input.runId,targetId:target.id,weaponInstanceId:ledger.instanceId,attackProfileId:attack.id,actorId:actor.id,landed:true,
+      damageAfterMitigation:witness,actualCreature:true,targetEligibleAfterHit:true,antimagicSuppressed:false,continuationHeld:true});
+    if(!offered.ok)throw Error("Arma armazenadora indisponível.");
+    return {combat:next,ledger:offered.state};
+  }finally{storageStrikeWitness=undefined;}
+}
+export function decideVerifiedSpellStorageStrike(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;opId:string;approve:boolean}){
+  const source=storageBridgeEvidence(state,auth,ledger,items),actor=source.actor;
+  const pending=ledger.pending;
+  const latest=state.actionLog.at(-1);
+  if(!pending||pending.runId!==input.runId||pending.hitId!==input.hitId||!latest||latest.type!=="attack"||
+    latest.actionId!==input.hitId||latest.actorId!==actor.id||latest.targetId!==pending.targetId||latest.attackId!==pending.attackProfileId||
+    !actor.usedStandard)throw Error("Decisão de arma armazenadora indisponível.");
+  const op={opId:input.opId,expectedRevision:ledger.revision};
+  if(!input.approve){
+    const declined=declineSpellStorageDischarge(ledger,auth,source,op,input.hitId);
+    if(!declined.ok)throw Error("Decisão de arma armazenadora indisponível.");
+    return {combat:state,ledger:declined.state};
+  }
+  const target=storageTarget(state,actor,pending.targetId);
+  const plan=planSpellStorageDischarge(ledger,auth,source,op,input.hitId,true,false);
+  if(!plan.ok)throw Error("Decisão de arma armazenadora indisponível.");
+  const next=cloneState(state),victim=next.combatants.find(x=>x.id===target.id)!,rng=restoreRng(next.rngState);
+  // Shocking Grasp's weapon-delivered spell needs no touch roll or second
+  // slot/standard action. Damage is strictly independent of weapon critical.
+  const immune=hasSpellImmunityAgainst(victim,plan.spellId);
+  const rolled=immune?{total:0,rolls:[]}:rollDice(rng,"5d6");
+  const dealt=immune?0:hurt(next,victim,rolled.total,{damageType:"electricity",ignoreDr:true});
+  log(next,{type:"damage",tag:"equipment-spell-storage-discharge",actorId:actor.id,targetId:victim.id,dice:diceFromRolls(6,rolled.rolls),total:rolled.total,dealt,
+    message:damageText({name:victim.name,amount:dealt,source:"Arma armazenadora — Toque Chocante",hp:listedHp(victim)})});
+  if(hasBlockingPendingRolls(next)||hasPendingCombatResolution(next))throw Error("Descarga exige continuação ainda não homologada.");
+  const receipt:SettledItemCast={hitId:plan.hitId,runId:plan.runId,targetId:plan.targetId,instanceId:plan.instanceId,castId:plan.castId,spellId:plan.spellId,
+    attemptedAsItem:true,actionCost:"free",additionalAttackRoll:false,sourceSlotSpent:false,hostCasterLevelPolicySettled:true,
+    spellResistanceAndMitigationSettled:true,outcome:immune||victim.damageImmunities?.includes("electricity")?"immune":"applied"};
+  const settled=settleSpellStorageDischarge(ledger,auth,source,op,receipt,true,false);
+  if(!settled.ok)throw Error("Decisão de arma armazenadora indisponível.");
+  next.rngState=rng.state();checkEnd(next);
+  return {combat:next,ledger:settled.state};
 }
 
 /** Pure eligibility shared by the private Mesa pilot projection and execution. */
