@@ -4,7 +4,7 @@ import {
   startArenaCombat,
   startTacticalScenarioCombat,
 } from "@/lib/game/arena-session";
-import { segmentByTurn, stageSummary } from "@/lib/game/dice-feed";
+import { segmentByTurn, stageSummary, logUsesExplicitSeq, unseenEventsForPlayback } from "@/lib/game/dice-feed";
 import { startEncounterFromRevision } from "@/lib/game/gm-campaign/engine";
 import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
@@ -27,6 +27,7 @@ import {
   applyAction,
   currentActor,
   getLegalActions,
+  previewMoveTo,
   startCombat,
 } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
@@ -40,6 +41,12 @@ import { combatantAcFast } from "@/lib/rules/stat-breakdowns";
 import type { ArenaMap, CharacterBuild, Combatant, CombatState } from "@/lib/rules/types";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { detectTamperedCombatActionPayload } from "@/lib/rules/interactive-rolls/core";
+import { emptyPrivatePounceGrapple,preparePrivatePounceGrapple,settlePrivateAiPounceGrapple,reconcilePrivatePounceOverlap } from "@/lib/rules/combat/fleshraker-pounce-grapple-private";
+import { canShareCell,releaseHold } from "@/lib/rules/combat/maneuvers";
+import { canOccupySpace3D } from "@/lib/rules/flight";
+import { isPounceOverlapThreat,isCombatantThreatenedBy } from "@/lib/rules/terrain";
+import { stripPrivateSummonFields } from "@/lib/rules/spells/p3b-summoning/state-projection";
+
 
 const OPEN_MAP: ArenaMap = { width: 10, height: 10, walls: [] };
 
@@ -1537,5 +1544,268 @@ describe("Fleshraker P1A — Derrubar do Bote em treino isolado",()=>{
     expect(startArenaCombat({builds:[summit],companions:[rec],seed:4201,stage:1,autoMonsters:false}).combat.fleshrakerPounceTripPractice).toBeUndefined();
     expect(startTacticalScenarioCombat({...input,fleshrakerPounceTripPractice:true}).combat.fleshrakerPounceTripPractice).toBe(true);
     expect(detectTamperedCombatActionPayload({type:"charge",actorId:"x",fleshrakerPounceTripPractice:true})).toContain("fleshrakerPounceTripPractice");
+  });
+});
+
+describe("Fleshraker P1B private contract — exact grip, pin and failed-grip overlap",()=>{
+  function witness(opts:{defenderBab?:number;human?:boolean}={}){
+    const source=makeDinoCombatant(makeSummitBuild(),{x:1,y:2});
+    source.bab=25;source.abilities.str=50;
+    if(!opts.human){source.companionMeta=undefined;source.ownerId=undefined;source.kind="monster";source.templateId="fleshraker";source.team="monsters";}
+    const target=makeSyntheticTarget({fort:0,dex:2,hp:5000,position:{x:5,y:2},poisonImmune:true});
+    target.abilities.str=2;target.bab=opts.defenderBab??0;if(!opts.human)target.team="party";
+    let s=startCombat({seed:95,party:opts.human?[source]:[target],monsters:opts.human?[target]:[source],map:OPEN_MAP,rulesVersion:"checks-v3",
+      transformationAbilityVersion:"srd-ex-trigger-v1",fleshrakerPounceTripPractice:true,interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
+    s=resolveAllPendingInit(s);s=advanceToActor(s,source.id);
+    const charge=getLegalActions(s).find(a=>a.type==="charge"&&a.targetId===target.id&&a.attackId==="claw-left")!;
+    expect(charge).toBeDefined();const beforeCharge=structuredClone(s);s=applyAction(s,charge,{nowMs:3000});
+    if(opts.human){
+      const req=s.interactiveRolls!.pending.find(r=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel==="fleshraker-leaping-pounce:trip")!;
+      expect(req).toBeDefined();s=applyAction(s,{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},{nowMs:3500});
+    }
+    expect(s.log.some(e=>e.tag==="fleshraker-leaping-pounce:trip"&&e.type==="trip")).toBe(true);
+    expect(s.combatants.find(c=>c.id===target.id)!.conditions).toContain("prone");
+    return {envelope:emptyPrivatePounceGrapple(beforeCharge,s),sourceId:source.id,targetId:target.id};
+  }
+  function prepare(f:ReturnType<typeof witness>){
+    const plan=preparePrivatePounceGrapple(f.envelope);if(!plan.ok)throw Error(plan.reason);return plan.plan;
+  }
+  function settle(f:ReturnType<typeof witness>){
+    const p=prepare(f);const result=settlePrivateAiPounceGrapple(f.envelope,p);if(!result.ok)throw Error(result.reason);return {p,...result};
+  }
+  test("real charge→trip witness: one canonical opposed grapple pins without additional touch, AoO, unarmed damage, or action cost",()=>{
+    const f=witness();const before=structuredClone(f.envelope),r=settle(f);
+    expect(f.envelope).toEqual(before);expect(r.receipt.outcome).toBe("pinned");
+    expect(r.next.combat.rngState).not.toBe(before.combat.rngState);
+    expect(r.next.ledger.leases).toHaveLength(0);expect(r.next.ledger.receipts).toHaveLength(1);
+    const h=r.next.combat.holds![0]!;expect(h).toMatchObject({grapplerId:f.sourceId,targetId:f.targetId,mode:"normal",pinned:true,anchor:r.p.anchor,escapeSquare:r.p.targetPreviousPosition});
+    const a=r.next.combat.combatants.find(c=>c.id===f.sourceId)!,t=r.next.combat.combatants.find(c=>c.id===f.targetId)!;
+    expect(t.position).toEqual(a.position);expect(t.conditions).toEqual(expect.arrayContaining(["prone","grappled","pinned"]));
+    expect(a.conditions).toContain("grappled");expect(a.usedFullRound).toBe(true);
+    expect(t.hp).toBe(before.combat.combatants.find(c=>c.id===f.targetId)!.hp);
+    expect(r.next.combat.actionLog).toEqual(before.combat.actionLog);
+    const ev=r.next.combat.log.slice(before.combat.log.length);expect(ev).toHaveLength(1);expect(ev[0]).toMatchObject({type:"grapple-pin",opposed:{kind:"grapple",winner:"actor"}});
+    expect(canShareCell(r.next.combat,a.id,t.id)).toBe(true);
+    // Existing canonical hold release returns the actual victim to the
+    // certified starting square; no fake failed-grapple hold.
+    const released=releaseHold(r.next.combat,h.id);
+    expect(released.movedId).toBe(t.id);expect(t.position).toEqual(r.p.targetPreviousPosition);
+    expect(t.conditions).not.toContain("pinned");expect(t.conditions).not.toContain("grappled");expect(t.conditions).toContain("prone");
+  });
+  test("failed grapple leaves victim prone in source square with a distinct lease, no grappled/pinned conditions",()=>{
+    const f=witness({defenderBab:100}),r=settle(f);
+    expect(r.receipt.outcome).toBe("prone-overlap");expect(r.next.combat.holds??[]).toHaveLength(0);
+    expect(r.next.ledger.leases).toHaveLength(1);
+    const a=r.next.combat.combatants.find(c=>c.id===f.sourceId)!,t=r.next.combat.combatants.find(c=>c.id===f.targetId)!;
+    expect(t.position).toEqual(a.position);expect(t.conditions).toContain("prone");
+    for(const c of [a,t]){expect(c.conditions).not.toContain("grappled");expect(c.conditions).not.toContain("pinned");}
+    expect(canShareCell(r.next.combat,a.id,t.id)).toBe(false); // not a fake Hold
+    expect(r.next.ledger.leases[0]).toMatchObject({sourceId:a.id,targetId:t.id,anchor:a.position,targetPreviousPosition:r.p.targetPreviousPosition});
+    expect(r.next.combat.log.at(-1)).toMatchObject({type:"grapple-fail",opposed:{kind:"grapple",winner:"target"}});
+    const restored=JSON.parse(JSON.stringify(r.next));const reconciled=reconcilePrivatePounceOverlap(restored);
+    expect(reconciled.ok&&reconciled.next.ledger.leases).toHaveLength(1);
+    expect(settlePrivateAiPounceGrapple(restored,r.p).ok).toBe(false);
+    expect(preparePrivatePounceGrapple(restored).ok).toBe(false);
+    // Distinct lease only clears when normal geometry is restored.
+    const afterExit=structuredClone(restored),victim=afterExit.combat.combatants.find((c:Combatant)=>c.id===t.id)!;
+    expect(canOccupySpace3D(afterExit.combat,victim,r.p.targetPreviousPosition,r.p.elevationFeet).ok).toBe(true);
+    victim.position={...r.p.targetPreviousPosition};
+    const reconciledExit=reconcilePrivatePounceOverlap(afterExit);
+    expect(reconciledExit.ok&&reconciledExit.next.ledger.leases).toHaveLength(0);
+    expect(reconciledExit.ok&&reconciledExit.next.ledger.receipts).toHaveLength(1);
+    expect(preparePrivatePounceGrapple(reconciledExit.ok?reconciledExit.next:afterExit).ok).toBe(false);
+  });
+  test("human companion cannot be auto-rolled even after real manual P1A success",()=>{
+    const f=witness({human:true}),p=prepare(f),before=structuredClone(f.envelope);
+    expect(settlePrivateAiPounceGrapple(f.envelope,p)).toEqual({ok:false,reason:"p3-required"});
+    expect(f.envelope).toEqual(before);
+  });
+  test("stale receipt, prior unrelated action, no witness, freedom of movement, and third-party collision fail closed",()=>{
+    const f=witness(),p=prepare(f);
+    const stale=structuredClone(f.envelope);stale.combat.combatants.find(c=>c.id===f.sourceId)!.abilities.str=48;
+    expect(settlePrivateAiPounceGrapple(stale,p)).toEqual({ok:false,reason:"stale-plan"});
+    const foreign=structuredClone(f.envelope);foreign.combat.actionLog.push({type:"end-turn",actorId:f.sourceId});
+    expect(preparePrivatePounceGrapple(foreign).ok).toBe(false);
+    const oldProof=structuredClone(f.envelope);oldProof.ledger.witness!.logStart=oldProof.combat.log.length;
+    expect(preparePrivatePounceGrapple(oldProof).ok).toBe(false);
+    const noProof=structuredClone(f.envelope);noProof.combat.log=noProof.combat.log.filter(e=>e.tag!=="fleshraker-leaping-pounce:trip");
+    expect(preparePrivatePounceGrapple(noProof).ok).toBe(false);
+    const ward=structuredClone(f.envelope);ward.combat.combatants.find(c=>c.id===f.targetId)!.freedomOfMovement=true;
+    expect(preparePrivatePounceGrapple(ward)).toEqual({ok:false,reason:"freedom-of-movement"});
+    const blocker=structuredClone(f.envelope);
+    blocker.combat.combatants.push(makeSyntheticTarget({id:"third",fort:0,position:{...p.anchor}}));
+    expect(preparePrivatePounceGrapple(blocker)).toEqual({ok:false,reason:"geometry"});
+    const wall=structuredClone(f.envelope);wall.combat.map.walls.push(`${p.anchor.x},${p.anchor.y}`);
+    expect(preparePrivatePounceGrapple(wall)).toEqual({ok:false,reason:"geometry"});
+    expect(f.envelope.combat.rngState).toBe(p.rngState);
+  });
+  test("overlap changed by transformation/terrain/third creature cannot silently remove lease or teleport a body; death/final scene ends lease",()=>{
+    const f=witness({defenderBab:100}),r=settle(f);
+    const changed=structuredClone(r.next);changed.combat.combatants.find(c=>c.id===f.sourceId)!.size="large";
+    const prior=structuredClone(changed);expect(reconcilePrivatePounceOverlap(changed)).toEqual({ok:false,reason:"overlap-adjudication-required"});expect(changed).toEqual(prior);
+    const collision=structuredClone(r.next);collision.combat.combatants.push(makeSyntheticTarget({id:"third",fort:0,position:{...r.p.anchor}}));
+    expect(reconcilePrivatePounceOverlap(collision)).toEqual({ok:false,reason:"overlap-adjudication-required"});
+    const illegal=structuredClone(r.next);illegal.combat.combatants.find(c=>c.id===f.targetId)!.position={x:-1,y:-1};
+    expect(reconcilePrivatePounceOverlap(illegal)).toEqual({ok:false,reason:"illegal-separation"});
+    const dead=structuredClone(r.next);dead.combat.combatants.find(c=>c.id===f.sourceId)!.hp=-10;
+    const settled=reconcilePrivatePounceOverlap(dead);expect(settled.ok&&settled.next.ledger.leases).toHaveLength(0);
+    const ended=structuredClone(r.next);ended.combat.status="party_lost";
+    const final=reconcilePrivatePounceOverlap(ended);expect(final.ok&&final.next.ledger.leases).toHaveLength(0);
+  });
+});
+
+describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle",()=>{
+  const gripTag="fleshraker-leaping-pounce:grapple",tripTag="fleshraker-leaping-pounce:trip";
+  function pendingLabel(s:CombatState,label:string){return s.interactiveRolls?.pending.find(r=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel===label);}
+  function roll(s:CombatState,label:string,mode:"manual"|"timeout"="manual"){
+    const req=pendingLabel(s,label);if(!req) throw Error("Missing "+label);
+    return applyAction(JSON.parse(JSON.stringify(s)),{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},
+      {nowMs:mode==="timeout"?req.deadlineAtMs!+1:Math.max(3500,req.availableAtMs),rollResolutionSource:mode});
+  }
+  function fixture(opts:{defenderBab?:number;sourceAi?:boolean;targetHuman?:boolean;pilot?:boolean;targetSize?:"small"|"medium";sourceHp?:number;pendingGeometry?:boolean;sourceReflexes?:boolean}={}){
+    const a=makeDinoCombatant(makeSummitBuild(),{x:1,y:2});
+    a.bab=25;a.abilities.str=50;if(opts.sourceHp)a.hp=opts.sourceHp;
+    if(opts.sourceReflexes)a.feats=[...a.feats,"combat-reflexes"];
+    if(opts.sourceAi){a.companionMeta=undefined;a.ownerId=undefined;a.kind="monster";a.templateId="fleshraker";a.team="monsters";}
+    const t=makeSyntheticTarget({fort:0,dex:2,hp:5000,position:{x:5,y:2},poisonImmune:true,
+      ...(opts.targetHuman?{kind:"pc",ownerId:"target-human"}:{})});
+    t.abilities.str=2;t.bab=opts.defenderBab??0;t.size=opts.targetSize??"medium";if(opts.sourceAi)t.team="party";
+    if(opts.sourceHp)t.attacks[0]!.damageBonus=30;
+    let s=startCombat({seed:95,party:opts.sourceAi?[t]:[a],monsters:opts.sourceAi?[a]:[t],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1",
+      fleshrakerPounceTripPractice:true,...(opts.pilot!==false?{fleshrakerPounceGrapplePractice:true as const}:{}),interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
+    s=resolveAllPendingInit(s);s=advanceToActor(s,a.id);
+    if(opts.pendingGeometry){const caster=makeSyntheticTarget({id:"geometry-caster",fort:0,position:{x:8,y:8}});
+      caster.pendingSpellCast={spellId:"enlarge-person",targetId:t.id,casterLevel:5,spellAbility:"int",spellLevel:1,startedRound:s.round,lastChanneledRound:s.round,roundsTotal:1,roundsCompleted:0};
+      s.combatants.push(caster);}
+    const action=getLegalActions(s).find(x=>x.type==="charge"&&x.targetId===t.id&&x.attackId==="claw-left")!;
+    expect(action).toBeDefined();s=applyAction(s,action,{nowMs:3000});
+    return {s,aId:a.id,tId:t.id};
+  }
+  function settleTrip(s:CombatState){
+    for(let i=0;i<2&&pendingLabel(s,tripTag);i++)s=roll(s,tripTag);
+    return s;
+  }
+  const gripEvents=(s:CombatState)=>s.log.filter(e=>e.tag==="fleshraker-pounce-private-grapple");
+  test("Dino humano→NPC: P3 Derrubar, depois P3 Agarrar; sucesso pin real, sem dano extra ou ação adicional; timeout e reload iguais",()=>{
+    const f=fixture(),afterTrip=settleTrip(f.s);
+    const req=pendingLabel(afterTrip,gripTag)!;
+    expect(req.actorId).toBe(f.aId);expect(req.continuation).toMatchObject({kind:"opposed-dual-human-initiator",autoResolveDefender:true});
+    expect(afterTrip.holds??[]).toHaveLength(0);expect(gripEvents(afterTrip)).toHaveLength(0);
+    expect(afterTrip.combatants.find(c=>c.id===f.tId)!.conditions).toContain("prone");
+    expect(()=>applyAction(afterTrip,{type:"end-turn",actorId:f.aId})).toThrow(/rolagem pendente/);
+    const manual=roll(afterTrip,gripTag),timeout=roll(afterTrip,gripTag,"timeout");
+    expect(manual.rngState).toBe(timeout.rngState);
+    for(const result of [manual,timeout]){
+      expect(gripEvents(result)).toHaveLength(1);expect(result.holds).toHaveLength(1);
+      expect(result.holds![0]).toMatchObject({grapplerId:f.aId,targetId:f.tId,pinned:true,mode:"normal",sourceAbilityId:"fleshraker-leaping-pounce"});
+      expect(result.combatants.find(c=>c.id===f.tId)!.conditions).toEqual(expect.arrayContaining(["prone","pinned","grappled"]));
+      expect(result.combatants.find(c=>c.id===f.tId)!.hp).toBe(afterTrip.combatants.find(c=>c.id===f.tId)!.hp);
+      expect(result.combatants.find(c=>c.id===f.aId)!.usedFullRound).toBe(true);
+      expect(result.fleshrakerPounceGrappleLedger?.receipts).toHaveLength(1);
+      expect(result.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
+    }
+    let s=advanceToActor(manual,f.tId);expect(getLegalActions(s).some(a=>a.type==="grapple-escape")).toBe(true);
+    s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    const release=getLegalActions(s).find(a=>a.type==="grapple-release")!;expect(release).toBeDefined();
+    const released=applyAction(s,release);expect(released.holds??[]).toHaveLength(0);
+    expect(released.combatants.find(c=>c.id===f.tId)!.conditions).not.toContain("pinned");
+    expect(released.combatants.find(c=>c.id===f.tId)!.position).not.toEqual(released.combatants.find(c=>c.id===f.aId)!.position);
+  });
+  test("falha do Agarrar: lease distinta sobrevive reload, permite levantar e deslocamento normal sem congelar turno; quilha após separação",()=>{
+    const f=fixture({defenderBab:100}),afterTrip=settleTrip(f.s),failed=roll(afterTrip,gripTag);
+    expect(gripEvents(failed)).toHaveLength(1);expect(failed.holds??[]).toHaveLength(0);
+    expect(logUsesExplicitSeq(failed.log)).toBe(false);
+    expect(unseenEventsForPlayback(failed.log,afterTrip.log.length,0).some(e=>e.tag==="fleshraker-pounce-private-grapple")).toBe(true);
+    const ledger=failed.fleshrakerPounceGrappleLedger!;expect(ledger.leases).toHaveLength(1);
+    const target=failed.combatants.find(c=>c.id===f.tId)!,source=failed.combatants.find(c=>c.id===f.aId)!;
+    expect(target.position).toEqual(source.position);expect(target.conditions).toContain("prone");
+    expect(target.conditions).not.toContain("grappled");expect(target.conditions).not.toContain("pinned");
+    let s=advanceToActor(JSON.parse(JSON.stringify(failed)),f.tId);
+    const stand=getLegalActions(s).find(a=>a.type==="stand-up")!;expect(stand).toBeDefined();
+    s=applyAction(s,stand,{aooMode:"auto"});expect(s.combatants.find(c=>c.id===f.tId)!.conditions).not.toContain("prone");
+    expect(s.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
+    expect(getLegalActions(s).some(a=>a.type==="end-turn")).toBe(true);
+    const walk=getLegalActions(s).find(a=>a.type==="move"&&a.destination?.x===ledger.leases[0]!.targetPreviousPosition.x&&a.destination?.y===ledger.leases[0]!.targetPreviousPosition.y)!;
+    expect(walk).toBeDefined();const walked=applyAction(s,walk,{aooMode:"auto"});
+    expect(walked.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);expect(walked.fleshrakerPounceGrappleLedger?.receipts).toHaveLength(1);
+    expect(walked.combatants.find(c=>c.id===f.tId)!.position).toEqual(walk.destination);
+    expect(gripEvents(walked)).toHaveLength(1);
+  });
+  test("same-square threat limited to certified pair: stand-up and departure provoke real AoO, preview agrees, unrelated pair unchanged",()=>{
+    const f=fixture({defenderBab:100,sourceReflexes:true}),failed=roll(settleTrip(f.s),gripTag);
+    const lease=failed.fleshrakerPounceGrappleLedger!.leases[0]!;
+    let s=advanceToActor(failed,f.tId);
+    const source=s.combatants.find(c=>c.id===f.aId)!,victim=s.combatants.find(c=>c.id===f.tId)!;
+    expect(isCombatantThreatenedBy(s,victim,source,5)).toBe(true);
+    expect(isCombatantThreatenedBy(s,{...victim,id:"unrelated"},source,5)).toBe(false);
+    expect(isPounceOverlapThreat(s,victim.id,source.id,victim.position,source.position,0)).toBe(false);
+    expect(isPounceOverlapThreat(s,victim.id,source.id,victim.position,source.position,5,0,5)).toBe(false);
+    const stand=getLegalActions(s).find(a=>a.type==="stand-up")!;
+    s=applyAction(s,stand,{aooMode:"prompt"});
+    expect(s.pendingAoo).toMatchObject({reactorId:f.aId,moverId:f.tId,reason:"levantar"});
+    expect(s.combatants.find(c=>c.id===f.tId)!.conditions).toContain("prone");
+    s=applyAction(s,getLegalActions(s,f.aId).find(a=>a.type==="aoo")!,{aooMode:"prompt"});
+    expect(s.pendingAoo).toBeUndefined();expect(s.combatants.find(c=>c.id===f.tId)!.conditions).not.toContain("prone");
+    expect(s.log.some(e=>e.type==="aoo"&&e.actorId===f.aId&&e.targetId===f.tId)).toBe(true);
+    // Third ordinary threat covers both endpoints, but the new special
+    // departure rule cannot create an AoO for that unrelated pair.
+    const third=makeSyntheticTarget({id:"adjacent-third",team:"party",fort:0,position:{x:lease.anchor.x,y:lease.anchor.y+1}});
+    third.aooRemaining=1;third.flatFooted=false;s.combatants.push(third);
+    const preview=previewMoveTo(s,f.tId,lease.targetPreviousPosition)!;
+    expect(preview.active.aooTriggers).toHaveLength(1);expect(preview.active.aooTriggers[0]!.reactors.map(r=>r.id)).toEqual([f.aId]);
+    const walk=getLegalActions(s).find(a=>a.type==="move"&&a.destination?.x===lease.targetPreviousPosition.x&&a.destination?.y===lease.targetPreviousPosition.y)!;
+    expect(walk).toBeDefined();
+    s=applyAction(s,walk,{aooMode:"prompt"});
+    expect(s.pendingAoo).toMatchObject({reactorId:f.aId,moverId:f.tId,reason:"saiu de quadrado ameaçado"});
+    s=applyAction(s,getLegalActions(s,f.aId).find(a=>a.type==="aoo")!,{aooMode:"prompt"});
+    expect(s.pendingAoo).toBeUndefined();expect(s.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
+    expect(s.log.filter(e=>e.type==="aoo"&&e.actorId===f.aId&&e.targetId===f.tId)).toHaveLength(2);
+    expect(s.log.some(e=>e.type==="aoo"&&e.actorId===third.id)).toBe(false);
+  });
+  test("NPC source human defender and two humans use P3 independently",()=>{
+    for(const opts of [{sourceAi:true,targetHuman:true},{targetHuman:true}]){
+      const f=fixture(opts);let s=settleTrip(f.s);const req=pendingLabel(s,gripTag)!;
+      expect(req.actorId).toBe(opts.sourceAi?f.tId:f.aId);
+      if(!opts.sourceAi){s=roll(s,gripTag);expect(pendingLabel(s,gripTag)?.actorId).toBe(f.tId);expect(s.holds??[]).toHaveLength(0);}
+      s=roll(s,gripTag,"timeout");expect(s.holds?.[0]?.pinned).toBe(true);expect(gripEvents(s)).toHaveLength(1);
+    }
+  });
+  test("morte real extingue lease e DTO nunca expõe recibo/flag; ação inválida permanece atômica",()=>{
+    const f=fixture({defenderBab:100,sourceHp:1}),failed=roll(settleTrip(f.s),gripTag);
+    expect(failed.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
+    const projected=stripPrivateSummonFields(failed);
+    expect(projected.fleshrakerPounceGrappleLedger).toBeUndefined();expect(projected.fleshrakerPounceGrapplePractice).toBeUndefined();
+    const viewer=projectCombatForPlayer(failed,DEFAULT_GM_CAMPAIGN_SETTINGS,new Set(),[f.aId],"user-jardel");
+    expect(viewer.combat.fleshrakerPounceGrappleLedger).toBeUndefined();expect(viewer.combat.fleshrakerPounceGrapplePractice).toBeUndefined();
+    let s=advanceToActor(failed,f.tId);
+    s=applyAction(s,getLegalActions(s).find(a=>a.type==="stand-up")!,{aooMode:"auto"});
+    const before=structuredClone(s);
+    expect(()=>applyAction(s,{type:"transform",actorId:f.tId,formId:"fleshraker",transformationSource:"wild-shape"})).toThrow(/espaço compartilhado/);
+    expect(s).toEqual(before);
+    const attack=getLegalActions(s).find(a=>a.type==="attack"&&a.targetId===f.aId&&!a.style)!;expect(attack).toBeDefined();
+    const killed=applyAction(s,attack);
+    expect(killed.combatants.find(c=>c.id===f.aId)!.hp).toBeLessThanOrEqual(-10);
+    expect(killed.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);expect(gripEvents(killed)).toHaveLength(1);
+  });
+  test("IA/IA liquida uma vez; revalidação de bônus após P3 não concede pin indevido",()=>{
+    const both=fixture({sourceAi:true});expect(both.s.holds?.[0]?.pinned).toBe(true);expect(gripEvents(both.s)).toHaveLength(1);
+    const f=fixture(),after=settleTrip(f.s),stale=structuredClone(after);
+    stale.combatants.find(c=>c.id===f.aId)!.abilities.str=48;
+    const result=roll(stale,gripTag);
+    expect(result.holds??[]).toHaveLength(0);expect(result.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);expect(gripEvents(result)).toHaveLength(0);
+    expect(pendingLabel(result,gripTag)).toBeUndefined();
+  });
+  test("conjuração anterior de crescimento de terceiro bloqueia lease sem desperdiçar rolagem de Agarrar",()=>{
+    const f=fixture({pendingGeometry:true});const after=settleTrip(f.s);
+    expect(after.combatants.find(c=>c.id===f.tId)!.conditions).toContain("prone");
+    expect(pendingLabel(after,gripTag)).toBeUndefined();expect(after.holds??[]).toHaveLength(0);
+    expect(after.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
+    expect(after.log.some(e=>e.tag==="fleshraker-grapple-chain-manual"&&e.manualAdjudication)).toBe(true);
+  });
+  test("old pilot unchanged; no client field or global constructor marker",()=>{
+    const f=fixture({pilot:false});const s=settleTrip(f.s);expect(pendingLabel(s,gripTag)).toBeUndefined();expect(s.fleshrakerPounceGrappleLedger).toBeUndefined();
+    expect(detectTamperedCombatActionPayload({type:"charge",actorId:"x",fleshrakerPounceGrappleLedger:{}})).toContain("fleshrakerPounceGrappleLedger");
+    const summit=makeSummitBuild(8,0),rec=makeDinoRecord(summit.id);
+    expect(startArenaCombat({builds:[summit],companions:[rec],seed:4201,stage:1,autoMonsters:false}).combat.fleshrakerPounceGrapplePractice).toBeUndefined();
   });
 });

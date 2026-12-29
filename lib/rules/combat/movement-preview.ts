@@ -3,6 +3,7 @@ import {
   elevationAt,
   evaluateWalkStep,
   isCombatThreatenedBy,
+  isPounceOverlapThreat,
   occupiedTerrainKeys,
   terrainPathCostFeet,
   roughTerrainAt,
@@ -331,12 +332,15 @@ export function computeReachableMoveRoutes(
       let addedAoo = 0;
       let nextTriggered = current.triggeredMask;
       const skipFirstStepAoo = Boolean(options.firstStepSafe && current.steps === 1);
-      if (fromThreat && !skipFirstStepAoo && fromThreat.hasLeave) {
-        const toThreat = threatAt(next);
-        if (leavesAnyThreat(fromThreat.leaveMask, toThreat.leaveMask)) {
-          const merged = countAndMergeNewReactors(fromThreat.reactMask, current.triggeredMask);
-          addedAoo = merged.added;
-          nextTriggered = merged.next;
+      if (fromThreat && !skipFirstStepAoo) {
+        const ordinaryLeave=fromThreat.hasLeave&&leavesAnyThreat(fromThreat.leaveMask,threatAt(next).leaveMask);
+        const leaseIndex=activeThreats.findIndex(enemy=>!enemy.springExempt&&enemy.canReact&&
+          isPounceOverlapThreat(state,actor.id,enemy.id,current.pos,enemy.position,enemy.reachFeet,elevationAt(state.map,current.pos),enemy.elevationFeet));
+        if(ordinaryLeave||leaseIndex>=0){
+          const reactMask=ordinaryLeave?[...fromThreat.reactMask]:new Array<number>(wordCount).fill(0);
+          if(leaseIndex>=0)reactMask[Math.floor(leaseIndex/30)]!|=1<<(leaseIndex%30);
+          const merged=countAndMergeNewReactors(reactMask,current.triggeredMask);
+          addedAoo=merged.added;nextTriggered=merged.next;
         }
       }
 
@@ -437,13 +441,14 @@ export function analyzeMovePathAoo(
           enemy.elevationFeet ?? elevationAt(state.map, enemy.position),
         ),
     );
-    if (!leavesThreat) continue;
+    const leaseReactor=threats.find(enemy=>!enemy.springExempt&&isPounceOverlapThreat(state,actor.id,enemy.id,from,enemy.position,enemy.reachFeet,elevationAt(state.map,from),enemy.elevationFeet));
+    if (!leavesThreat&&!leaseReactor) continue;
 
     const reactors: { id: string; name: string }[] = [];
     for (const enemy of threats) {
-      if (!enemy.canReact || triggeredIds.has(enemy.id)) continue;
+      if (!enemy.canReact || triggeredIds.has(enemy.id) || (!leavesThreat&&enemy.id!==leaseReactor?.id)) continue;
       if (
-        !isCombatThreatenedBy(
+        enemy.id!==leaseReactor?.id&&!isCombatThreatenedBy(
           state,
           from,
           actor.size,

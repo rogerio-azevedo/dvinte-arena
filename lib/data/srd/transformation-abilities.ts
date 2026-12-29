@@ -2130,7 +2130,7 @@ export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventory
         mechanicKind: "leaping-pounce",
         triggerPt: "Investida legal: full attack natural e um Rasgar. Acerto e dano contra alvo igual/menor autorizam cadeia trip/grapple/pin. Derrubar em piloto de treino local.",
         allowedAttackIds: [],
-        limitsPt: "Não combinar mordida e cauda contra o mesmo oponente na rodada. Trip sem AoO/contra-trip, somente em treino local isolado sem reações/rolagens pendentes; grapple/pin ainda manuais.",
+        limitsPt: "Não combinar mordida e cauda contra o mesmo oponente na rodada. Trip sem AoO/contra-trip, somente em treino local isolado sem reações/rolagens pendentes; grapple/pin nesta fase só entre corpos originais de uma célula (forma selvagem continua manual).",
         scalingFormula: "none",
         scalingFormulaPt: "Ataques derivados da ficha real e geometria canônica da investida.",
         grantedByWildShape: true,
@@ -2138,7 +2138,7 @@ export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventory
         runtimeStatus: "data-supported-pending-phase-b",
         sourceRef: "MM III p. 40, fotografia primária fornecida pelo Mestre",
         sourceAvailableLocally: false,
-        gapNotePt: "Carga + rake; P3 Derrubar em piloto de treino local. Agarrar/Imobilizar, posição sobreposta, demais modos e dano automático contra alvo pinned pendentes.",
+        gapNotePt: "Carga + rake; P3 Derrubar em treino local. Agarrar/Imobilizar e sobreposição em piloto local de corpos originais, não forma selvagem. Demais modos e dano subsequente contra alvo pinned pendentes.",
       },
       {
         id: "fleshraker-rake",

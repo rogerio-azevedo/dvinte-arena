@@ -1412,8 +1412,21 @@ export function canMeleeReach(
   return ray.los && ray.loe && !ray.meleeBlocked;
 }
 
+/** Exact overlap exception for a failed Fleshraker pounce only. Reach-zero
+ * creatures still threaten no squares. Ordinary same-XY behavior is unchanged. */
+export function isPounceOverlapThreat(
+  state:Pick<CombatState,"map">&Partial<Pick<CombatState,"fleshrakerPounceGrapplePractice"|"fleshrakerPounceGrappleLedger">>,
+  targetId:string|undefined,attackerId:string|undefined,targetPos:Position,attackerPos:Position,reachFeet:number,
+  targetElevationFeet?:number,attackerElevationFeet?:number,
+):boolean{
+  if(!state.fleshrakerPounceGrapplePractice||!targetId||!attackerId||reachFeet<5||targetPos.x!==attackerPos.x||targetPos.y!==attackerPos.y)return false;
+  const t=targetElevationFeet??elevationAt(state.map,targetPos),a=attackerElevationFeet??elevationAt(state.map,attackerPos);
+  return !!state.fleshrakerPounceGrappleLedger?.leases.some(l=>l.anchor.x===targetPos.x&&l.anchor.y===targetPos.y&&l.elevationFeet===t&&l.elevationFeet===a&&
+    ((l.sourceId===attackerId&&l.targetId===targetId)||(l.sourceId===targetId&&l.targetId===attackerId)));
+}
+
 export function isCombatThreatenedBy(
-  state: Pick<CombatState, "map">,
+  state: Pick<CombatState, "map"> & Partial<Pick<CombatState,"fleshrakerPounceGrapplePractice"|"fleshrakerPounceGrappleLedger">>,
   targetPos: Position,
   targetSize: Size,
   attackerPos: Position,
@@ -1421,12 +1434,13 @@ export function isCombatThreatenedBy(
   reachFeet: number,
   targetElevationFeet?: number,
   attackerElevationFeet?: number,
+  pouncePair?:{targetId?:string;attackerId?:string},
 ): boolean {
   const tElev = targetElevationFeet ?? elevationAt(state.map, targetPos);
   const aElev = attackerElevationFeet ?? elevationAt(state.map, attackerPos);
   const dz = verticalSquareGap(aElev, attackerSize, tElev, targetSize);
   // Só ignora mesma célula XY quando também ocupam a mesma camada vertical (dz === 0).
-  if (attackerPos.x === targetPos.x && attackerPos.y === targetPos.y && dz === 0) return false;
+  if (attackerPos.x === targetPos.x && attackerPos.y === targetPos.y && dz === 0) return isPounceOverlapThreat(state,pouncePair?.targetId,pouncePair?.attackerId,targetPos,attackerPos,reachFeet,tElev,aElev);
   return canMeleeReach(
     state,
     attackerPos,
@@ -1514,16 +1528,16 @@ export function canCombatantMeleeReach(
 
 /** Fachada 3D direta por Combatant para ameaça corpo a corpo (inclui ameaça vertical na mesma coluna XY). */
 export function isCombatantThreatenedBy(
-  state: Pick<CombatState, "map">,
-  target: Pick<Combatant, "position" | "size" | "flight">,
-  attacker: Pick<Combatant, "position" | "size" | "flight">,
+  state: Pick<CombatState, "map"> & Partial<Pick<CombatState,"fleshrakerPounceGrapplePractice"|"fleshrakerPounceGrappleLedger">>,
+  target: Pick<Combatant, "position" | "size" | "flight"> & Partial<Pick<Combatant,"id">>,
+  attacker: Pick<Combatant, "position" | "size" | "flight"> & Partial<Pick<Combatant,"id">>,
   reachFeet: number,
   opts?: { targetPos?: Position; targetElevationFeet?: number },
 ): boolean {
   const tPos = opts?.targetPos ?? target.position;
   const tElev = opts?.targetElevationFeet ?? combatantElevationFeet(state.map, target);
   const aElev = combatantElevationFeet(state.map, attacker);
-  return isCombatThreatenedBy(state, tPos, target.size, attacker.position, attacker.size, reachFeet, tElev, aElev);
+  return isCombatThreatenedBy(state, tPos, target.size, attacker.position, attacker.size, reachFeet, tElev, aElev,{targetId:target.id,attackerId:attacker.id});
 }
 
 /** Fachada 3D direta por Combatant para Linha de Visão. */
