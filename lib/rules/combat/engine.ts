@@ -1,3 +1,4 @@
+import {exactCombatConsumable} from "../spells/spell-trigger-authorization";
 import {kiStrikeDrQualifiers} from "../equipment-property-runtime/ki-strike-runtime";
 import {beginDancing,planDancingRound,settleDancingRound,retrieveDancing,cancelDancingPractice,dancingHandDoesNotHold,type DancingLedger} from "../equipment-property-runtime/dancing-contract";
 import {makeCombatant} from "./factory";
@@ -11931,15 +11932,18 @@ function findConsumableForAction(
   action: CombatAction,
 ): { instance?: CombatConsumable; legacyIndex?: number; resolved: CombatConsumable } | null {
   const instances = actor.consumableInstances ?? [];
-  if (action.consumableInstanceId) {
-    const inst = instances.find(
-      (c) => c.instanceId === action.consumableInstanceId && c.charges > 0,
-    );
-    if (inst) return { instance: inst, resolved: inst };
+  if (action.consumableInstanceId !== undefined) {
+    const inst = exactCombatConsumable(instances, action.consumableInstanceId, action.itemId);
+    return inst ? { instance: inst, resolved: inst } : null;
   }
   if (action.itemId) {
-    const inst = instances.find((c) => c.itemId === action.itemId && c.charges > 0);
-    if (inst) return { instance: inst, resolved: inst };
+    const matching = instances.filter((c) => c.itemId === action.itemId);
+    // A represented inventory item is not a second legacy copy. Fail closed
+    // on depleted/corrupt snapshots, or when the caller omitted its identity.
+    if (matching.length) {
+      const inst = matching.find(c => c.instanceId === undefined && c.charges > 0);
+      return inst ? { instance: inst, resolved: inst } : null;
+    }
     const bag = actor.consumables ?? [];
     const idx = bag.indexOf(action.itemId);
     if (idx >= 0) {
@@ -13371,10 +13375,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
       const instanceItemIds = new Set<string>();
       for (const inst of actor.consumableInstances ?? []) {
-        if (inst.charges > 0) {
-          instanceItemIds.add(inst.itemId);
-          pushConsumableActions(inst);
-        }
+        instanceItemIds.add(inst.itemId);
+        if (inst.charges <= 0) continue;
+        if (inst.instanceId !== undefined && !exactCombatConsumable(actor.consumableInstances ?? [], inst.instanceId, inst.itemId)) continue;
+        pushConsumableActions(inst);
       }
       for (const itemId of actor.consumables ?? []) {
         if (instanceItemIds.has(itemId)) continue;
