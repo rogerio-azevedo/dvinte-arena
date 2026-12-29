@@ -670,6 +670,12 @@ export function arenaPayload(
       ? projectPvpCombatForViewer(record.combat, you)
       : projectPveCombatForViewer(record.combat, you);
   const combat = stripPrivateSummonFields(projected.combat);
+  // A held/flying item receipt and exact landing coordinate are owner-only.
+  // Other players retain ordinary public combat events, not custody payload.
+  if(combat.weaponThrowingArena){
+    combat.combatants=combat.combatants.map(c=>c.ownerId===you?c:{...c,weaponInFlight:undefined,
+      droppedWeapons:c.droppedWeapons?.filter(w=>w.throwingInstanceId===undefined)});
+  }
   // The base projection spreads CombatState; remove the authoritative journal
   // before returning anything to a viewer (including PvP or old contexts).
   const cloakContext = progressionPolicy === "sandbox" && record.mode === "multiplayer"

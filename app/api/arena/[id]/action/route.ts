@@ -1,3 +1,4 @@
+import {arenaThrowingScopeMatches,validateArenaThrowingCustody} from "@/lib/server/arena-sandbox/throwing";
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { areCombatActionsIdempotentMatch, currentActor } from "@/lib/rules/combat/engine";
 import {
@@ -156,6 +157,7 @@ export async function POST(
     sandbox: found.progressionPolicy === "sandbox", multiplayer: found.mode === "multiplayer" })) {
     return Response.json({ error: "Comando do manto não corresponde a esta etapa do treino." }, { status: 409 });
   }
+  if(action.type==="throw-weapon"&&!arenaThrowingScopeMatches(found,found.combat))return Response.json({error:"Arremesso indisponível nesta arena."},{status:409});
   if (action.actionId) {
     const recordedByActionId = found.combat.actionLog.find(
       (prev) => prev.actionId === action.actionId,
@@ -365,6 +367,7 @@ export async function POST(
       { status: 400 },
     );
   }
+  if(!validateArenaThrowingCustody(found,found.combat,found.builds))return Response.json({error:"Recupere a arma arremessada antes de alterar sua forma ou custódia."},{status:409});
   const saved = await saveArena(found);
   if (!saved.ok) {
     return Response.json({ error: "A arena mudou, recarregue" }, { status: 409 });
