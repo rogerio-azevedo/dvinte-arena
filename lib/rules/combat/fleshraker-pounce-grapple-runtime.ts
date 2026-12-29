@@ -1,3 +1,4 @@
+import {isFleshrakerTripEnabled} from "./fleshraker-pounce-trip";
 import {pounceOverlapPairs} from "./fleshraker-overlap-view";
 /** Local isolated P1B host. No server/Arena Online/Story/Mesa ingress. */
 import type {CombatAction,CombatState,Combatant,OpposedCheckSummary} from "../types";
@@ -75,7 +76,7 @@ export function reconcileLocalPounceLeases(s:CombatState):void{
 /** Called once per applied action, including resolve-roll and timeout.
  * Capture only real before/after charge; pending P1A rolls may resume it. */
 export function advanceLocalPounceGrapple(before:CombatState,s:CombatState,action:CombatAction,nowMs?:number):void{
-  if(s.fleshrakerPounceGrapplePractice!==true||s.fleshrakerPounceTripPractice!==true)return;
+  if(s.fleshrakerPounceGrapplePractice!==true||!isFleshrakerTripEnabled(s))return;
   reconcileLocalPounceLeases(s);
   if(s.status!=="active"){if(s.fleshrakerPounceGrappleLedger){s.fleshrakerPounceGrappleLedger.witness=null;delete s.fleshrakerPounceGrappleLedger.pendingPlan;}return;}
   let l=s.fleshrakerPounceGrappleLedger;

@@ -1,3 +1,4 @@
+import {isFleshrakerTripEnabled} from "./fleshraker-pounce-trip";
 /** P1B domain contract; runtime adapter is limited to isolated local training.
  * Monster Manual III pp.40–41: after a successful free trip during Leaping
  * Pounce, one opposed grapple either pins the foe or leaves it prone in the
@@ -100,7 +101,7 @@ export function emptyPrivatePounceGrapple(beforeCharge:CombatState,combat:Combat
 export function preparePrivatePounceGrapple(envelope:PrivatePounceGrappleEnvelope):{ok:true;plan:PounceGrapplePlan}|Failure{
   const {combat:s,ledger}=envelope;
   const witness=ledger.witness;
-  if(ledger.version!=="fleshraker-pounce-grapple-v1"||s.fleshrakerPounceTripPractice!==true||s.status!=="active"||
+  if(ledger.version!=="fleshraker-pounce-grapple-v1"||!isFleshrakerTripEnabled(s)||s.status!=="active"||
     !s.interactiveRolls?.enabled||hasBlockingPendingRolls(s)||s.pendingAoo||s.pendingHellfireShield)return fail("host-or-pending");
   if(!witness||witness.seed!==s.seed||witness.round!==s.round||witness.turnIndex!==s.turnIndex)return fail("charge-witness");
   // Last non-roll action is the original charge; do not accept an old trip

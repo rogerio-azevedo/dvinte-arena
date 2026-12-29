@@ -13,12 +13,14 @@ import {
   computeAnimalCompanionSheet,
   type AnimalCompanionRecord,
 } from "@/lib/rules/companions";
+import { createInitialSessionVisionState } from "@/lib/rules/vision";
 import { canAct, hasCondition } from "@/lib/rules/conditions";
 import { keyOf } from "@/lib/rules/grid";
 import { footprintCells } from "@/lib/rules/terrain";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import {
   cloneHeroForCoop,
+  expireCoopPendingRolls,
   initialSave,
   projectCoopStateForPlayer,
   restore,
@@ -1169,4 +1171,117 @@ test("Story authoritative main P1A: actual charge by Dino, owner P3 ACL/reload, 
   expect(result.activeCombat!.combatants.find(c=>c.id===target.id)!.conditions).toContain("prone");
   expect(result.activeCombat!.holds??[]).toHaveLength(0);
   expect(result.activeCombat!.log.filter(e=>e.tag==="fleshraker-leaping-pounce:trip"&&e.type==="trip")).toHaveLength(1);
+});
+
+test("Story P1B internal opt-in only: real companion charge, P3 trip→grapple success/failure, projected geometry and ACL",()=>{
+  const owner=cloneHeroForCoop(makeSyntheticSummit("source-a","u1"),"u1","summit-story");
+  const other=cloneHeroForCoop(makeSyntheticRamza("source-b","u2"),"u2","ramza-story");
+  const companion=createStoryCompanionSnapshot({sourceCompanion:makeSyntheticFleshrakerRecord("source-dino","source-a","u1"),ownerHero:owner,ownerUserId:"u1",timestamp:NOW})!;
+  let pre=initialSave(owner,{version:1,difficulty:"adventurer",startingLevel:13},NOW);
+  pre={...pre,phase:"chapter_intro",party:[owner,other],companions:[companion],companionSources:{[owner.id]:"source-a"}};
+  const config={interactiveRolls:{enabled:true as const,defaultTimeoutMs:10000,nowMs:Date.parse(NOW)}};
+  expect(transition(pre,"u1",true,{type:"start"},NOW,config).activeCombat!.fleshrakerPounceGrapplePractice).toBeUndefined();
+  const started=transition(pre,"u1",true,{type:"start"},NOW,{...config,storyPounceGrappleQa:true});
+  expect(started.activeCombat!.fleshrakerStoryTrip).toBe(true);
+  expect(started.activeCombat!.fleshrakerPounceGrapplePractice).toBe(true);
+  expect(started.activeCombat!.fleshrakerPounceTripPractice).toBeUndefined();
+  expect(started.activeCombat!.fleshrakerPoisonPractice).toBeUndefined();
+  expect(started.activeCombat!.fleshrakerPinnedRakePractice).toBeUndefined();
+  let ready=started.activeCombat!;
+  while(ready.interactiveRolls?.phase==="initiative"){
+    const r=ready.interactiveRolls.pending[0]!;
+    ready=applyAction(ready,{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id},{nowMs:Date.parse(NOW)});
+  }
+  const dino=ready.combatants.find(c=>c.companionMeta?.speciesId==="fleshraker")!,target=ready.combatants.find(c=>c.team==="monsters")!;
+  ready.map={width:12,height:12,walls:[]};ready.combatants.forEach((c,i)=>{c.position={x:9,y:i+1};});
+  dino.position={x:1,y:2};dino.bab=40;dino.abilities.str=50;dino.usedStandard=false;dino.usedMove=false;dino.usedFullRound=false;
+  target.position={x:5,y:2};target.size="medium";target.hp=5000;target.maxHp=5000;target.abilities.str=2;target.abilities.dex=2;target.poisonImmune=true;
+  ready.turnIndex=ready.initiative.findIndex(i=>i.id===dino.id);
+  const action=getLegalActions(ready,dino.id).find(a=>a.type==="charge"&&a.targetId===target.id&&a.attackId==="tail")!;
+  expect(action).toBeDefined();
+  for(const win of [true,false]){
+    const combat=structuredClone(ready);combat.combatants.find(c=>c.id===target.id)!.bab=win?0:1000;
+    let s=transition({...started,activeCombat:combat,activeCombatVision:undefined},"u1",false,{type:"act",action},NOW,config);
+    const settle=(tag:string)=>{
+      const r=s.activeCombat!.interactiveRolls!.pending.find(r=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel===tag)!;
+      expect(r.actorId).toBe(dino.id);
+      const roll={type:"resolve-roll" as const,actorId:r.actorId,rollRequestId:r.id};
+      expect(()=>transition(s,"u2",false,{type:"act",action:roll},new Date(r.availableAtMs+1).toISOString(),config)).toThrow("denied");
+      s=restore(snapshot(s),s.revision,s.party.map(h=>({userId:h.ownerId!,hero:h,classId:h.classId})));
+      if(!win&&tag.endsWith(":grapple")){
+        const at=r.deadlineAtMs!+1;
+        const expired=expireCoopPendingRolls(s,at,new Date(at).toISOString(),config);
+        expect(expired.changed).toBe(true);s=expired.save;
+        expect(s.activeCombat!.interactiveRolls!.recentResolved.find(x=>x.id===r.id)?.resolutionSource).toBe("timeout");
+        expect(expireCoopPendingRolls(s,at,new Date(at).toISOString(),config).changed).toBe(false);
+      }else s=transition(s,"u1",false,{type:"act",action:roll},new Date(r.availableAtMs+1).toISOString(),config);
+    };
+    settle("fleshraker-leaping-pounce:trip");
+    const afterTrip=s.activeCombat!;expect(afterTrip.holds??[]).toHaveLength(0);
+    const hp=afterTrip.combatants.find(c=>c.id===target.id)!.hp;
+    settle("fleshraker-leaping-pounce:grapple");
+    const result=s.activeCombat!,a=result.combatants.find(c=>c.id===dino.id)!,t=result.combatants.find(c=>c.id===target.id)!;
+    expect(t.position).toEqual(a.position);expect(t.hp).toBe(hp);expect(t.conditions).toContain("prone");
+    expect(result.fleshrakerPounceGrappleLedger?.receipts).toHaveLength(1);
+    const both=[projectCoopStateForPlayer(s,"u1"),projectCoopStateForPlayer(s,"u2")].map(p=>p.progress.activeCombat!);
+    expect(both.every(p=>!p.fleshrakerPounceGrappleLedger&&!p.fleshrakerStoryTrip)).toBe(true);
+    if(win){expect(result.holds![0]!.pinned).toBe(true);expect(both.every(p=>p.holds?.[0]?.pinned)).toBe(true);expect(both.every(p=>!p.fleshrakerOverlapView)).toBe(true);}
+    else{
+      expect(result.holds??[]).toHaveLength(0);expect(t.conditions).not.toContain("grappled");expect(t.conditions).not.toContain("pinned");
+      expect(both.every(p=>p.fleshrakerOverlapView?.length===1)).toBe(true);
+      expect(result.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
+    }
+    expect(result.combatants.find(c=>c.id===dino.id)!.usedFullRound).toBe(true);
+  }
+});
+
+test("Story P1B internal NPC→human failed grapple: actual Fog movement, stand/exit and exact AoO",()=>{
+  const owner=cloneHeroForCoop(makeSyntheticSummit("source-a","u1"),"u1","summit-story");
+  const other=cloneHeroForCoop(makeSyntheticRamza("source-b","u2"),"u2","ramza-story");
+  const companion=createStoryCompanionSnapshot({sourceCompanion:makeSyntheticFleshrakerRecord("source-dino","source-a","u1"),ownerHero:owner,ownerUserId:"u1",timestamp:NOW})!;
+  let pre=initialSave(owner,{version:1,difficulty:"adventurer",startingLevel:13},NOW);
+  pre={...pre,phase:"chapter_intro",party:[owner,other],companions:[companion],companionSources:{[owner.id]:"source-a"}};
+  const config={interactiveRolls:{enabled:true as const,defaultTimeoutMs:10000,nowMs:Date.parse(NOW)}};
+  const started=transition(pre,"u1",true,{type:"start"},NOW,{...config,storyPounceGrappleQa:true});
+  let ready=started.activeCombat!;
+  while(ready.interactiveRolls?.phase==="initiative"){
+    const r=ready.interactiveRolls.pending[0]!;
+    ready=applyAction(ready,{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id},{nowMs:Date.parse(NOW)});
+  }
+  const dino=ready.combatants.find(c=>c.companionMeta?.speciesId==="fleshraker")!,victim=ready.combatants.find(c=>c.id===other.id)!;
+  const attacker={...structuredClone(dino),id:"qa-npc-fleshraker",name:"Fleshraker QA",team:"monsters" as const,kind:"monster" as const,templateId:"fleshraker",ownerId:undefined,companionMeta:undefined};
+  attacker.bab=40;attacker.abilities.str=50;attacker.feats=[...attacker.feats,"combat-reflexes"];attacker.usedStandard=attacker.usedMove=attacker.usedFullRound=false;
+  ready.map={width:40,height:40,walls:[]};ready.combatants.forEach((c,i)=>{c.position={x:30,y:20+i};});
+  ready.combatants.push(attacker);attacker.position={x:1,y:2};
+  victim.position={x:5,y:2};victim.size="medium";victim.hp=5000;victim.maxHp=5000;victim.abilities.str=2;victim.abilities.dex=2;victim.bab=1000;victim.poisonImmune=true;
+  const lead=ready.initiative.find(i=>i.id===owner.id)!,v=ready.initiative.find(i=>i.id===victim.id)!;
+  ready.initiative=[lead,{id:attacker.id,total:lead.total-1,dex:10},v,...ready.initiative.filter(i=>i.id!==lead.id&&i.id!==v.id)];
+  ready.turnIndex=0;
+  const vision=createInitialSessionVisionState({enabled:true,mode:"individual",ambientLight:"bright"});
+  let s=transition({...started,activeCombat:ready,activeCombatVision:vision},"u1",false,{type:"act",action:{type:"end-turn",actorId:owner.id}},NOW,config);
+  const roll=(tag:string)=>{
+    const r=s.activeCombat!.interactiveRolls!.pending.find(r=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel===tag)!;
+    expect(r?.actorId).toBe(victim.id);
+    const at=new Date(r.availableAtMs+1).toISOString();
+    const a={type:"resolve-roll" as const,actorId:r.actorId,rollRequestId:r.id};
+    expect(()=>transition(s,"u1",false,{type:"act",action:a},at,config)).toThrow("denied");
+    s=transition(s,"u2",false,{type:"act",action:a},at,config);
+  };
+  roll("fleshraker-leaping-pounce:trip");roll("fleshraker-leaping-pounce:grapple");
+  expect(s.activeCombat!.holds??[]).toHaveLength(0);
+  expect(s.activeCombat!.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
+  expect(currentActor(s.activeCombat!).id).toBe(victim.id);
+  const before=s.activeCombat!,lease=before.fleshrakerPounceGrappleLedger!.leases[0]!;
+  expect(projectCoopStateForPlayer(s,"u2").progress.activeCombat!.fleshrakerOverlapView).toHaveLength(1);
+  const stand=getLegalActions(before,victim.id).find(a=>a.type==="stand-up")!;
+  s=transition(s,"u2",false,{type:"act",action:stand},NOW,config);
+  expect(s.activeCombat!.combatants.find(c=>c.id===victim.id)!.conditions).not.toContain("prone");
+  expect(s.activeCombat!.log.some(e=>e.type==="aoo"&&e.actorId===attacker.id&&e.targetId===victim.id)).toBe(true);
+  const move=getLegalActions(s.activeCombat!,victim.id).find(a=>a.type==="move"&&a.destination?.x===lease.targetPreviousPosition.x&&a.destination?.y===lease.targetPreviousPosition.y)!;
+  expect(move).toBeDefined();
+  s=transition(s,"u2",false,{type:"act",action:move},NOW,config);
+  expect(s.activeCombat!.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
+  expect(s.activeCombat!.combatants.find(c=>c.id===victim.id)!.position).toEqual(lease.targetPreviousPosition);
+  expect(projectCoopStateForPlayer(s,"u2").progress.activeCombat!.fleshrakerOverlapView).toBeUndefined();
+  expect(s.activeCombat!.log.filter(e=>e.type==="aoo"&&e.actorId===attacker.id&&e.targetId===victim.id)).toHaveLength(2);
 });
