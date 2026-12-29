@@ -146,3 +146,25 @@ describe("V12 isolated ownership",()=>{
   expect(actorIn(next).weaponItemId).toBe("unarmed-strike");
  });
 });
+
+describe("V11/V12 serial integration",()=>{
+ it("throwing a magic weapon at an incorporeal target keeps the independent V11 avoidance and ownership receipt",()=>{
+  let found=false;
+  for(let seed=1;seed<=90&&!found;seed++){
+   const f=fixture(equip("longsword",[THROWING_ID,RETURNING_ID],2),{creatureType:"Undead (incorporeal)",incorporeal:true,undead:true},seed);
+   expect(f.actor.attacks[0]?.weaponPhysicalV11Version).toBe("manufactured-primary-incorporeal-v11");
+   const next=launch(f),avoid=next.log.find(e=>e.tag==="equipment-v11-incorporeal-avoidance"&&e.type==="miss");
+   if(!avoid)continue;
+   expect(avoid.dc).toBe(50);expect(enemyIn(next).hp).toBe(f.enemy.hp);
+   expect(actorIn(next).weaponInFlight?.instanceId).toBe(f.actor.attacks[0]!.equipmentWeaponV12!.instanceId);
+   expect(actorIn(next).weaponThrownEmptyHand).toBe(true);found=true;
+  }
+  expect(found).toBe(true);
+ });
+ it("an uncertified mixed Ghost Touch/Throwing composition cannot launch in the practice pilot",()=>{
+  const f=fixture(equip("longsword",[THROWING_ID,"ability-weap-ghost-touch"],2));
+  expect(f.actor.attacks[0]?.equipmentWeaponV11?.propertyIds).toContain("ability-weap-ghost-touch");
+  expect(f.actor.attacks[0]?.equipmentWeaponV12).toBeUndefined();
+  expect(getLegalActions(f.state,f.actor.id).some(a=>a.type==="throw-weapon")).toBe(false);
+ });
+});
