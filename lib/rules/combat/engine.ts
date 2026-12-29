@@ -28,6 +28,7 @@ import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,require
 import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {clearFleshrakerTrainingDosesAtFreshEncounter,recordFleshrakerSecondaryPoisonDose,takeDueFleshrakerSecondaryPoisonDose,FLESHRAKER_SECONDARY_POISON_ID,FLESHRAKER_SECONDARY_POISON_LABEL} from "./fleshraker-secondary-poison";
+import {FLESHRAKER_POUNCE_TRIP_SOURCE,tryTrainingPounceTrip,logPounceGrappleAdjudication} from "./fleshraker-pounce-trip";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
@@ -1331,6 +1332,7 @@ export function startCombat(input: {
   transformationAbilityVersion?: CombatState["transformationAbilityVersion"];
   catalogRevision?: string;
   fleshrakerPoisonPractice?: true;
+  fleshrakerPounceTripPractice?: true;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
   fallImpactEnabled?: boolean;
@@ -1376,6 +1378,7 @@ export function startCombat(input: {
     ...(input.transformationAbilityVersion ? { transformationAbilityVersion: input.transformationAbilityVersion } : {}),
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
     ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
+    ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
     ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
@@ -15101,7 +15104,8 @@ function finishInterruptedAction(
            canCombatantMeleeReach(state,actor,target,effectiveAttackReachFeet(actor,rake))){
           resolveAttack(state,actor,target,rake,rng,{charge:true,skipProvoke:true,forbidExtraAttacks:true,grabIntent:"off",damageMode:action.damageMode});
         }
-        if(state.status==="active"&&canAct(actor)&&action.grabIntent!=="off"&&hasFleshrakerPostChargeTripWitness(state,actor,target,mark)){
+        if(state.status==="active"&&canAct(actor)&&action.grabIntent!=="off"&&hasFleshrakerPostChargeTripWitness(state,actor,target,mark)&&
+          !tryTrainingPounceTrip(state,actor,target,rng,ev=>log(state,ev),activeActionOptions?.nowMs)){
           log(state,{type:"monster-ability",actorId:actor.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:"fleshraker-trip-chain-manual",
             message:"Bote Saltador: Derrubar, depois Agarrar/Imobilizar, exigem adjudicação do Mestre; nenhum teste foi rolado automaticamente."});
         }
@@ -18320,6 +18324,7 @@ function interactiveHooks(): InteractiveCombatHooks {
           spendStandardAction(attacker);
           syncMoveFlag(attacker);
         } else if (cont.maneuverKind === "trip") {
+          const pounceTrip=state.fleshrakerPounceTripPractice===true&&cont.sourceLabel===FLESHRAKER_POUNCE_TRIP_SOURCE;
           const summary = formatOpposedCheck({
             actorName: attacker.name,
             targetName: defender.name,
@@ -18335,6 +18340,7 @@ function interactiveHooks(): InteractiveCombatHooks {
             addCondition(defender, "prone");
             log(state, {
               type: "trip",
+              ...(pounceTrip?{tag:FLESHRAKER_POUNCE_TRIP_SOURCE,sourceAbilityId:FLESHRAKER_POUNCE_ID}:{}),
               actorId: attacker.id,
               targetId: defender.id,
               dice: [{ sides: 20, value: check.targetRoll! }],
@@ -18343,9 +18349,11 @@ function interactiveHooks(): InteractiveCombatHooks {
               opposed: check,
               message: `${defender.name} foi derrubado (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
             });
+            if(pounceTrip)logPounceGrappleAdjudication(attacker,defender,ev=>log(state,ev));
           } else {
             log(state, {
               type: "trip-fail",
+              ...(pounceTrip?{tag:FLESHRAKER_POUNCE_TRIP_SOURCE,sourceAbilityId:FLESHRAKER_POUNCE_ID}:{}),
               actorId: attacker.id,
               targetId: defender.id,
               dice: [{ sides: 20, value: check.targetRoll! }],
@@ -18697,6 +18705,7 @@ export function replayCombat(input: {
   transformationAbilityVersion?: CombatState["transformationAbilityVersion"];
   catalogRevision?: string;
   fleshrakerPoisonPractice?: true;
+  fleshrakerPounceTripPractice?: true;
   aiDifficulty?: AiDifficulty;
   fallImpactEnabled?: boolean;
 }): CombatState {

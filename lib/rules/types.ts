@@ -2201,6 +2201,8 @@ export interface CombatState {
   weaponThrowingPractice?: true;
   /** Only fresh isolated local training encounters; never carried across encounters. */
   fleshrakerPoisonPractice?: true;
+  /** First opposed trip of MM III Bote, in newly created isolated practice only. */
+  fleshrakerPounceTripPractice?: true;
   /** Local isolated journal only; never initialized or accepted by server modes. */
   localDancingPractice?: import("../game/local-dancing-practice").LocalDancingPracticeHost;
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;

@@ -1120,7 +1120,7 @@ const OVERLAYS: readonly CuratedMonsterOverlay[] = [
         id: "fleshraker-pounce-rake",
         label: "Bote Saltador e Rasgar (Ext) — parcial (MM III p.40)",
         status: "partial",
-        detail: "Investida legal: ataque total + um Rasgar, sem mordida e cauda contra o mesmo alvo na rodada. Derrubar/agarrar/imobilizar ainda exigem adjudicação; veneno secundário em piloto somente de treino local.",
+        detail: "Investida legal: ataque total + um Rasgar, sem mordida e cauda contra o mesmo alvo na rodada. Derrubar e veneno secundário em piloto de treino local. Agarrar/imobilizar e posição sobreposta ainda exigem adjudicação. Demais modos mantêm cadeia manual.",
       },
     ],
   },

@@ -39,7 +39,7 @@ const FORBIDDEN_CLIENT_HOST_ACTION_FIELDS = new Set([
   "alignWeaponMesaOwner","alignWeaponMesaRunId","alignWeaponMesaVerifiedEffects","mesaAlignWeaponCarry",
   "majorCloakMesaOwner",
   "weaponThrowingPractice","weaponInFlight","weaponThrownEmptyHand","weaponPropertyRuntimeVersion","weaponDefendingAllocation","weaponElementCommands","weaponAlignmentSources","weaponAlignmentHpDeltaApplied",
-  "fleshrakerPoisonPractice","fleshrakerPoisonExposureTurnIndex","fleshrakerSecondary",
+  "fleshrakerPoisonPractice","fleshrakerPounceTripPractice","fleshrakerPoisonExposureTurnIndex","fleshrakerSecondary",
   "hostOrigin",
   "perception",
   "perceivedCombatantIds",

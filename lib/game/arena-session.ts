@@ -200,6 +200,7 @@ export function startTacticalScenarioCombat(input: {
   roundItemContext?: CombatState["roundItemContext"];
   weaponThrowingPractice?: true;
   fleshrakerPoisonPractice?: true;
+  fleshrakerPounceTripPractice?: true;
   previousWeaponCommandCombat?: CombatState;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
@@ -339,6 +340,7 @@ export function startTacticalScenarioCombat(input: {
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",
     ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
+    ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
     seed: input.seed,
     party: fullParty,
     monsters,
@@ -380,6 +382,7 @@ export function startArenaCombat(input: {
   roundItemContext?: CombatState["roundItemContext"];
   weaponThrowingPractice?: true;
   fleshrakerPoisonPractice?: true;
+  fleshrakerPounceTripPractice?: true;
   previousWeaponCommandCombat?: CombatState;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const difficulty = input.difficulty ?? "adventurer";
@@ -434,6 +437,7 @@ export function startArenaCombat(input: {
     sleepAllocationVersion: "srd-hd-wake-v2",
     transformationAbilityVersion: "srd-ex-trigger-v1",
     ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
+    ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
     seed: input.seed,
     party: fullParty,
     monsters: encounter.monsters,
