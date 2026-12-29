@@ -170,6 +170,7 @@ function redactEnemyCombatant(
         weaponAlignmentSources: undefined,
         weaponAlignmentHpDeltaApplied: undefined,
         weaponElementCommands: undefined,
+        weaponDefendingAllocation: undefined,
         saveParts: undefined,
         activeEffects: [],
       },

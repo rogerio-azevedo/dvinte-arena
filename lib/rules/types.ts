@@ -1154,6 +1154,7 @@ export interface AttackProfile {
   extraDamage?: ExtraDamageSpec;
   /** Snapshot certificado de propriedades melee por instancia. */
   equipmentWeaponV2?: import("./equipment-property-runtime/weapon-v2-runtime").EquipmentWeaponV2Certificate;
+  equipmentWeaponV9?: import("./equipment-property-runtime/weapon-v9-runtime").WeaponV9Certificate;
   equipmentWeaponV7?: import("./equipment-property-runtime/weapon-v7-riders").EquipmentWeaponV7Certificate;
   /** Certificado independente Vicious / Disruption. */
   equipmentWeaponV8?: import("./equipment-property-runtime/weapon-v8-riders").EquipmentWeaponV8Certificate;
@@ -1275,6 +1276,7 @@ export type CombatActionType =
   | "swap-weapon"
   | "use-item"
   | "major-cloak-command"
+  | "weapon-defending-allocation"
   | "weapon-element-command"
   | "grapple-start"
   | "grapple-pin"
@@ -1978,6 +1980,7 @@ export interface Combatant {
   spellFocusSchool?: string;
   spellPenetration?: number;
   concentration?: number;
+  weaponDefendingAllocation?: import("./equipment-property-runtime/weapon-v9-runtime").DefendingAllocation;
   powerAttack?: number;
   combatExpertise?: number;
   cleavesUsed?: number;

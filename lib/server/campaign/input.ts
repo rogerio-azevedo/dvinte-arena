@@ -72,6 +72,7 @@ const action = z.strictObject({
     "stand-up",
     "face",
     "swap-weapon",
+    "weapon-defending-allocation",
     "weapon-element-command",
     "use-item",
     "grapple-start",

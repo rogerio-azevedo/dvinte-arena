@@ -29,6 +29,7 @@ import { effectiveSpellCasterLevel } from "./spell-cast-metrics";
 import { getWildShapeEquipmentState } from "../wild-shape-equipment";
 import { weaponAlignmentNegativeLevels } from "../negative-levels";
 import { executeWeaponElementCommand,reconcileWeaponAlignmentInCombat,weaponElementCommandOptions } from "../equipment-property-runtime/weapon-lifecycle";
+import { allocateDefending,defendingInstance,defendingOptions,defendingValue,mercifulActive } from "../equipment-property-runtime/weapon-v9-runtime";
 import { activeWeaponV7,applyWounding,applyThunderingDeafness,canThunderingDeafen,sonicBlocked,weaponMaximumRangeFeet,distanceAttackPenalty,isDistanceScoped } from "../equipment-property-runtime/weapon-v7-riders";
 import { hasCertifiedWeaponSpeed, hasConfirmedWeaponRider, resolveCertifiedWeaponBane, resolveWeaponV2Hit, validWeaponV2Certificate, vorpalOutcome } from "../equipment-property-runtime/weapon-v2-runtime";
 import { majorCloakCommandOptions,executeMajorCloakCommand,tickMajorCloakAtOwnerTurn,suspendMajorCloakIfIncompatible } from "../equipment-property-runtime/major-cloak-runtime";
@@ -841,6 +842,7 @@ function resetTurnFlags(c: Combatant): void {
       ? Math.max(0, abilityModifier(c.abilities.dex))
       : 0);
   c.aooMovementFrom = [];
+  delete c.weaponDefendingAllocation;
   c.powerAttack = 0;
   c.combatExpertise = 0;
   c.cleavesUsed = 0;
@@ -3898,14 +3900,16 @@ function resolveAttack(
   if (spellHitOnly && attack.kind !== "ranged-touch" && attack.kind !== "touch") throw new Error("Ataque mágico sem dano deve ser toque");
   if (!isTargetableEnemy(target)||(!spellHitOnly && !canUseFleshrakerSecondary(state,attacker,attack.id,target.id))) return;
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
+  const merciful=!spellHitOnly&&mercifulActive(attacker,attack,state,target);
+  const defending=defendingValue(attacker,state,attack);
   const effectiveDamageMode: "lethal" | "nonlethal" =
-    opts.damageMode ?? (attack.defaultNonlethal ? "nonlethal" : "lethal");
+    merciful?"nonlethal":opts.damageMode ?? (attack.defaultNonlethal ? "nonlethal" : "lethal");
   const nonlethal =
-    effectiveDamageMode === "nonlethal" && !ranged && attack.kind !== "touch";
+    merciful || (effectiveDamageMode === "nonlethal" && !ranged && attack.kind !== "touch");
   const sobCustodia =
     nonlethal && attack.kind === "melee" && (attacker.justiciarLevel ?? 0) >= 1;
   const nonlethalPenalty =
-    nonlethal && !attack.defaultNonlethal && !sobCustodia
+    nonlethal && !merciful && !attack.defaultNonlethal && !sobCustodia
       ? -4
       : !nonlethal && Boolean(attack.defaultNonlethal)
         ? -4
@@ -4020,7 +4024,7 @@ function resolveAttack(
     effectiveBab(attacker) + negativeLevelPenalty +
     ability +
     sizeMod +
-    attack.attackBonus + baneDelta + distancePenalty +
+    attack.attackBonus + baneDelta + distancePenalty - defending +
     flank +
     higherGround +
     charge +
@@ -4051,6 +4055,7 @@ function resolveAttack(
     bless,
   });
   if(distancePenalty)modifiers.push({label:"incremento de distância",value:distancePenalty});
+  if(defending)modifiers.push({label:"Defensora (transferido para CA)",value:-defending});
   if (baneDelta) modifiers.push({label:"Inimigo Predileto (arma)",value:baneDelta});
   if (negativeLevelPenalty) modifiers.push({label:"níveis negativos",value:negativeLevelPenalty});
   if (targetGlarePenalty) modifiers.push({ label: "brilho (Armadura Luminosa)", value: targetGlarePenalty });
@@ -4352,7 +4357,7 @@ function resolveAttack(
     damage += Math.max(
       1,
       rolled.total +
-        attack.damageBonus + baneDelta +
+        attack.damageBonus + baneDelta - defending +
         effectiveStrDamage +
         pointBlank +
         favoredDamage +
@@ -4372,9 +4377,10 @@ function resolveAttack(
     damageDice.push(...diceFromRolls(6,baneDamage.rolls));
     log(state,{type:"info",tag:"equipment-v5-bane",actorId:attacker.id,targetId:target.id,dice:diceFromRolls(6,baneDamage.rolls),total:baneDamage.total,message:"Inimigo Predileto: dano adicional 2d6 (na mesma aplicação de RD)."});
   }
+  if(merciful){const mercy=rollDice(rng,"1d6");damage+=mercy.total;damageDice.push(...diceFromRolls(6,mercy.rolls));log(state,{type:"info",tag:"equipment-v9-merciful",actorId:attacker.id,targetId:target.id,total:mercy.total,dice:diceFromRolls(6,mercy.rolls),message:"Misericordiosa: +1d6 e todo o dano do golpe é não letal."});}
   const deniedDex = isTargetDeniedDex(target, attacker, state) || (invisibleAttacker && !target.uncannyDodge);
   const exposed = flank > 0 || deniedDex;
-  const sneakAllowedInMode = !nonlethal || Boolean(attack.defaultNonlethal) || Boolean(attack.unarmed);
+  const sneakAllowedInMode = !nonlethal || merciful || Boolean(attack.defaultNonlethal) || Boolean(attack.unarmed);
   const sneakImmunity = isImmuneToCriticalHits(target);
   const sneakBlock:
     | { reason: "undead" | "construct" | "immune" | "concealment" | "range" | "position"; reasonPt?: string; tag?: string }
@@ -12978,6 +12984,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
     }
   }
+  if(!disabledOnly&&!globallyGrappled){for(const amount of defendingOptions(actor,state))actions.push({type:"weapon-defending-allocation",actorId:actor.id,itemId:defendingInstance(actor),amount});}
   if (canStandard && hasFeat(actor, "power-attack") && !actor.usedFullRound) {
     for (let amount = 0; amount <= effectiveBab(actor); amount++) {
       actions.push({ type: "power-attack", actorId: actor.id, amount });
@@ -16993,6 +17000,9 @@ function applyActionImpl(
     } else {
       resolveSwap(next, actor, action);
     }
+  } else if (action.type === "weapon-defending-allocation") {
+    if(!chosen.itemId||typeof chosen.amount!=="number"||!allocateDefending(actor,next,chosen.itemId,chosen.amount))throw new Error("Alocação Defensora indisponível.");
+    log(next,{type:"buff",actorId:actor.id,targetId:actor.id,tag:"weapon-v9-defending",message:`Defensora: transfere +${chosen.amount} à CA (–${chosen.amount} ataque/dano) até o próximo turno.`});
   } else if (action.type === "weapon-element-command") {
     if(!chosen.itemId||!chosen.abilityId||typeof chosen.armed!=="boolean" || hasAntimagicSuppressionAt(next,actor)||isSonicDamageBlockedBySilence(next,actor))throw new Error("Comando de arma indisponível.");
     const message=executeWeaponElementCommand(actor,chosen.itemId,chosen.abilityId,chosen.armed);
