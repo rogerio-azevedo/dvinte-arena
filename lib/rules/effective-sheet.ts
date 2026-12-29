@@ -830,6 +830,7 @@ export function sanitizeActiveEffectsForViewer(
     // Internal clock carries caster/tied initiative IDs and cannot be exposed
     // in a player-facing sheet or fog projection; remaining seconds suffice.
     delete cloned.conditionClock;
+    delete cloned.fleshrakerPoisonExposureTurnIndex;
     delete cloned.hideWardPrivate;
     delete cloned.enlargeSelfCarryReceipt;
     delete cloned.mesaAlignWeaponCarry;

@@ -381,6 +381,8 @@ export type RollContinuation =
     }
   | {
       kind: "monster-poison-save";
+      /** Canonical second-stage dose; no new poison marker on resolution. */
+      fleshrakerSecondary?: true;
       casterId: string;
       targetId: string;
       abilityId: string;
