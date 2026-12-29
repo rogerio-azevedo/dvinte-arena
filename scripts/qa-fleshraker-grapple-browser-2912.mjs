@@ -5,10 +5,12 @@ import {createRequire} from "node:module";
 import {readFileSync,writeFileSync} from "node:fs";
 import {setTimeout as sleep} from "node:timers/promises";
 const require=createRequire(import.meta.url);
-assert.equal(process.env.DATABASE_URL,"postgresql://postgres@127.0.0.1:54933/dvinte_fleshraker_grapple_qa");
-const origin="http://127.0.0.1:39433";assert.equal(process.env.BETTER_AUTH_URL,origin);
+const db=new URL(process.env.DATABASE_URL??"");
+assert.equal(db.protocol,"postgresql:");assert.equal(db.hostname,"127.0.0.1");assert.equal(db.pathname,"/dvinte_fleshraker_grapple_qa");
+const web=new URL(process.env.BETTER_AUTH_URL??"");assert.equal(web.protocol,"http:");assert.equal(web.hostname,"127.0.0.1");const origin=web.origin;
 assert(process.env.BETTER_AUTH_SECRET?.includes("fleshraker-grapple-qa"));
-const file="/tmp/dvinte-fleshraker-grapple-qa/fixture.json",key="dvinte.localArena.activeRun.v1";
+const file=process.env.GRAPPLE_QA_FIXTURE??"/tmp/dvinte-fleshraker-grapple-qa/fixture.json",key="dvinte.localArena.activeRun.v1";
+assert(file.startsWith("/tmp/")&&file.endsWith(".json")&&!file.includes(".."));
 const tripTag="fleshraker-leaping-pounce:trip";
 const gripTag="fleshraker-leaping-pounce:grapple";
 if(process.argv[2]==="seed"){

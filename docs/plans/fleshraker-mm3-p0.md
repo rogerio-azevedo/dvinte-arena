@@ -78,3 +78,30 @@ Teste real adicional: falha do agarrar → levantar solicita janela AoO real ao 
 - PostgreSQL loopback novo 40 migrações; Next local no Chrome real desktop 1280×900 e mobile 390×900. **6/6 casos** (três por tamanho) com zero pageerrors no gate final: entrada real Treino Tático → demo → Matilha ativa marca P1B; fixture de investida certificada do jogador via ActionBar (Bote Cauda) → P3 Derrubar → P3 Agarrar, sucesso cria pin sem outro golpe; fixture certificada de Fleshraker NPC pela escolha real IA → P3 de defesa Derrubar → P3 de defesa Agarrar, falha cria lease sem Hold; IA passa turno naturalmente, alvo usa botão Levantar e ocorre AoO real do NPC. Desktop D20 manual e mobile reload/timeout 10s no Agarrar; recarga posterior preserva um único recibo. Deslocamento/saída e reação exata de par homologados pelo teste motor/P3 e prévia reais, não por clique de destino no Chrome.
 - Gate inicial detectou travamento visual da IA: o contrato privado imprimia um único campo seq em log local por índices. O playback detecta qualquer seq como log de projeção de Fog e ficava com apresentação pendente. Removido seq isolado para usar log canônico local; teste focal protege `logUsesExplicitSeq` e novos eventos de reprodução. Gate final confirmou IA volta a passar turno normalmente, sem reload obrigatório. Não houve corrupção de dados. Next/PG encerrados, fixture removida; nenhuma ficha real ou produção alterada.
 - 62/62 focais terreno/prévia/Dino no checkpoint AoO; oito casos P1B-local 8/8 após correção final de reprodução. 102/102 das cinco suítes antes dos dois testes de proteção posteriores, TSC/lint/diff verdes no checkpoint AoO. Integração serial/full/build ainda separada. Limitação continua expressa: formas ativas, tamanho/voo/veneno pendente e demais hosts manuais; dano garra+Rasgar nas rodadas posteriores não implementado.
+
+##### P1B gate integrado em 154b544d (29/12)
+
+Merge `c6b61c86` de `420900dd` sobre `154b544d`, sem conflitos.
+Ancestralidade preserva A1, P1A e A3 (Infusão Infernal opt-in).
+Somente P1B local, sem migração, sem Spell Storing ou flags externas.
+O harness agora aceita portas e fixture efêmeras por ambiente, mantendo
+localização loopback, banco específico de QA e segredo sintético.
+
+- **94/94 focais** em 7 suítes (Dino, Infusão, A1, phase5, terreno,
+  prévia de movimento e rolagens P3). **4.142 testes, 523 suítes** no
+  Vitest completo; 191 testes/83 suítes condicionais skipped. Typegen,
+  TSC integral, lint com 0 erros/32 warnings pré-existentes e build
+  de produção Next verde.
+- Chrome real integrado, Next start, **6/6** (3 desktop 1280 + 3 mobile
+  390), dois PostgreSQL efêmeros loopback com 40 migrações cada;
+  banco e sessão separados por viewport, sem relaxar rate-limiter.
+  Os casos de caminho real Treino Tático, sucesso do Bote com P3 manual
+  (desktop)/timeout (mobile), falha com lease/stand-up AoO e reload único
+  passaram. Zero pageerrors, smoke cinco rotas HTTP200 por ambiente.
+  Ação/movimento de saída e reação exata seguem homologados pelo gate
+  motor/P3/prévia, sem clique final de destino no Chrome.
+- Sem mudanças em banco real, campanha, fichas, flags ou deploy. Next/PG
+  encerrados e fixtures removidas. Nenhuma alteração de produto além
+  do merge P1B; não promove cadeia em Arena comum/Online/História/Mesa.
+  Formas transformadas, voo, tamanho e veneno pendente seguem adjudicados
+  conservadoramente; garra/Rasgar em rodadas posteriores continua futuro.
