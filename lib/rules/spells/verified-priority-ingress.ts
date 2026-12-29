@@ -15,7 +15,7 @@ export const PRIORITY_VERIFIED_SPELL_IDS = [
   "finger-of-death", "power-word-kill", "draconic-polymorph",
 ] as const;
 export type PriorityVerifiedSpellId = typeof PRIORITY_VERIFIED_SPELL_IDS[number];
-export type VerifiedPrioritySurface = "arenaOnline" | "arenaPvp" | "arenaLocal" | "storySolo" | "storyCoop";
+export type VerifiedPrioritySurface = "arenaOnline" | "arenaPvp" | "arenaLocal" | "storySolo" | "storyCoop" | "gmMesaCombat";
 export const PRIORITY_VERIFIED_INGRESS: Readonly<Record<PriorityVerifiedSpellId, readonly VerifiedPrioritySurface[]>> = {
   "magic-fang-greater": ["arenaOnline", "arenaLocal"],
   longstrider: ["arenaOnline", "arenaLocal", "storySolo", "storyCoop"],
@@ -36,7 +36,7 @@ export const PRIORITY_VERIFIED_INGRESS: Readonly<Record<PriorityVerifiedSpellId,
   "dispel-magic-greater": ["arenaOnline"],
   "spell-immunity": ["arenaOnline"],
   "restoration-lesser": ["arenaOnline"],
-  "remove-paralysis": ["arenaOnline"],
+  "remove-paralysis": ["arenaOnline", "gmMesaCombat"],
   "remove-disease": ["arenaOnline"],
   "magic-weapon": ["arenaOnline"],
   "protection-from-evil": ["arenaOnline"],
@@ -90,6 +90,7 @@ export function priorityVerifiedLimitationsPt(spellId: string): string | null {
   if (!surfaces) return null;
   const local = surfaces.includes("arenaLocal") ? ", Arena Local" : "";
   const story = surfaces.includes("storySolo") ? ", História Solo/Co-op (mobile)" : "";
+  const mesa = surfaces.includes("gmMesaCombat") ? ", Mesa GM (desktop/mobile)" : "";
   const instantaneous = ["cure-light-wounds-mass", "cure-moderate-wounds-mass", "cure-serious-wounds-mass", "cure-critical-wounds-mass", "dispel-magic-greater", "remove-paralysis", "remove-disease", "remove-blindness-deafness", "heal-mass"].includes(spellId);
   const note = spellId === "dispel-magic-greater"
     ? " Modos direcionado/área validados com testes de dissipação automáticos autoritativos; rolagem manual individual P3 ainda não homologada."
@@ -98,7 +99,7 @@ export function priorityVerifiedLimitationsPt(spellId: string): string | null {
       : spellId === "remove-disease"
         ? " Doença normal verificada; doenças especiais e testes de NC ainda exigem homologação."
         : spellId === "remove-paralysis"
-          ? " Um alvo paralisado/lento verificado; novos TRs de 2–4 alvos ainda exigem homologação."
+          ? " Um alvo paralisado/lento verificado na Arena Online; Mesa GM: dois alvos, C2 exato, novo TR P3 do próprio jogador (+4 resistência não cumulativa), manual e timeout após reload. Quatro alvos (+2) em regressão de motor; efeitos sem CD/tipo original exigem arbitragem. Outros hosts, 3–4 alvos em navegador e condições especiais pendentes."
           : spellId === "spell-immunity"
             ? " Seleção de Imobilizar Pessoa verificada; múltiplas imunidades e interação com outras magias ainda exigem homologação."
             : spellId === "invisibility"
@@ -138,5 +139,5 @@ export function priorityVerifiedLimitationsPt(spellId: string): string | null {
                                               : spellId === "charm-person"
                                                 ? " Somente humanoide NPC em Arena Online: Vontade automática e efeito de amizade/decisão tática verificados; não autoriza controle de PC, que permanece sujeito a consentimento/adjudicação."
                                                 : "";
-  return `Suporte parcial: conjuração, espaço e ${instantaneous ? "efeito instantâneo" : "efeito/duração"} verificados em Arena Online${surfaces.includes("arenaPvp") ? surfaces.includes("arenaOnline") ? " (PvE/PvP)" : " PvP" : ""} (desktop/mobile)${local}${story}. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.${note}`;
+  return `Suporte parcial: conjuração, espaço e ${instantaneous ? "efeito instantâneo" : "efeito/duração"} verificados em Arena Online${surfaces.includes("arenaPvp") ? surfaces.includes("arenaOnline") ? " (PvE/PvP)" : " PvP" : ""} (desktop/mobile)${local}${story}${mesa}. Não equivale à automação integral: demais superfícies e variantes SRD ainda exigem homologação.${note}`;
 }

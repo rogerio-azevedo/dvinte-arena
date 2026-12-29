@@ -8772,6 +8772,7 @@ function resolveSpellEffect(
   }
 
   const buildP1bHooks = (): P1bResolutionHooks => ({
+    nowMs: activeActionOptions?.nowMs,
     logFn: (ev) => log(state, ev),
     spellResistedFn: (st, cActor, tgt, r, incl, sid) => spellResisted(st, cActor, tgt, r, incl, sid),
     spellSaveFn: (st, cActor, tgt, lvl, save, r, school, ctx) => spellSave(st, cActor, tgt, lvl, save, r, school, ctx),
