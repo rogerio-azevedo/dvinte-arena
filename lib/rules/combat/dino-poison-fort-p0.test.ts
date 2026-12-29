@@ -1231,3 +1231,182 @@ test("Neutralizar Veneno remove apenas efeitos temporários de veneno e protege 
   expect(immunityReasonForSave(protectedVictim,ctx)).toBeNull();expect(protectedVictim.abilityDamage?.dex).toBe(2);
   protectedVictim.poisonImmune=true;expect(immunityReasonForSave(protectedVictim,{...ctx,poisonWardSuppressed:true})).toContain("Corpo Divino");
 });
+
+const secondaryPoisonId = "fleshraker-poison-secondary";
+function secondaryPoisonDoses(target: Combatant) { return (target.activeEffects ?? []).filter(e => e.effectSpecId.startsWith("poison:fleshraker-secondary:")); }
+function secondaryFixture(seed: number, opts: { interactive?: boolean; practice?: boolean; immune?: boolean; targetDr?: boolean } = {}) {
+  const dino = makeDinoCombatant(); dino.bab = 20;
+  const victim = makeSyntheticTarget({ id: "secondary-target", fort: 30, dex: 28, hp: 2000, poisonImmune: opts.immune,
+    ...(opts.interactive ? { kind: "pc", ownerId: "victim-human" } : {}) });
+  if (opts.targetDr) { victim.damageReduction = 1000; victim.damageReductionBypass = "magic"; }
+  let state = startCombat({ seed, party: [dino], monsters: [victim], map: OPEN_MAP, rulesVersion: "checks-v3",
+    transformationAbilityVersion: "srd-ex-trigger-v1", ...(opts.practice !== false ? { fleshrakerPoisonPractice: true as const } : {}),
+    ...(opts.interactive ? { interactiveRolls: { enabled: true, defaultTimeoutMs: 10000, nowMs: 1000 } } : {}) });
+  if (opts.interactive) state = resolveAllPendingInit(state);
+  state = advanceToActor(state, dino.id);
+  return { state, actorId: dino.id, targetId: victim.id };
+}
+function settleSecondaryHit(seed: number, opts: { interactive?: boolean; practice?: boolean; immune?: boolean; targetDr?: boolean } = {}) {
+  const fixture = secondaryFixture(seed, opts);
+  const { state, actorId, targetId } = fixture;
+  let after = applyAction(state, { type: "attack", actorId, targetId, attackId: "claw-left" }, { nowMs: 2500 });
+  const initial = after.interactiveRolls?.pending.find(r => r.continuation.kind === "monster-poison-save");
+  if (initial) after = applyAction(after, { type: "resolve-roll", actorId: initial.actorId, rollRequestId: initial.id }, { nowMs: 2600 });
+  return { ...fixture, after, initialSave: after.log.slice(state.log.length).find(e => e.type === "save" && e.sourceAbilityId === "fleshraker-poison") };
+}
+function findSecondaryExposure(opts: { interactive?: boolean; practice?: boolean; immune?: boolean; targetDr?: boolean } = {}) {
+  for (let seed = 1; seed <= 100; seed++) {
+    const f = settleSecondaryHit(seed, opts);
+    if (f.initialSave?.check?.status === "success") return f;
+  }
+  throw Error("Sem seed com sucesso inicial.");
+}
+function nextSecondaryTurn(state: CombatState) { return applyAction(state, { type: "end-turn", actorId: currentActor(state).id }, { nowMs: 3000 }); }
+function advanceBeforeSecondary(state: CombatState, exposure: { round: number; turnIndex: number }) {
+  let s = state;
+  for (let i = 0; i < 80 && (s.round < exposure.round + 9 || (s.round === exposure.round + 9 && s.turnIndex < exposure.turnIndex)); i++) s = nextSecondaryTurn(s);
+  expect(s.round).toBe(exposure.round + 9);
+  expect(s.log.some(e => e.sourceAbilityId === secondaryPoisonId)).toBe(false);
+  return s;
+}
+
+describe("Fleshraker P2 — dose secundária independente, opt-in treino isolado", () => {
+  test("Fort inicial aprovado ainda cria dose; dez rodadas no cursor original, CD congelada e apenas um segundo dano", () => {
+    const f = findSecondaryExposure();
+    const victim = f.after.combatants.find(c => c.id === f.targetId)!;
+    const dose = secondaryPoisonDoses(victim)[0]!;
+    expect(dose).toMatchObject({ dc: f.initialSave!.dc, remainingRounds: 10, appliedRound: f.state.round, fleshrakerPoisonExposureTurnIndex: f.state.turnIndex });
+    expect(victim.abilityDamage?.dex ?? 0).toBe(0);
+    const fresh = startCombat({seed:9,party:[f.after.combatants.find(c=>c.id===f.actorId)!],monsters:[victim],map:OPEN_MAP,rulesVersion:"checks-v3"});
+    expect(secondaryPoisonDoses(fresh.combatants.find(c=>c.id===f.targetId)!)).toHaveLength(0);
+    expect(secondaryPoisonDoses(victim)).toHaveLength(1); // original save unchanged
+    let s = advanceBeforeSecondary(f.after, f.state);
+    // Fixture: Fortitude e CON do autor já mudaram depois do acerto. A CD
+    // gravada continua idêntica; Fortitude atual é consultada ao resolver.
+    s.combatants.find(c => c.id === f.targetId)!.saves.fort = -100;
+    s.combatants.find(c => c.id === f.actorId)!.abilities.con = 8;
+    s = JSON.parse(JSON.stringify(s));
+    for (let i = 0; i < 8 && !s.log.some(e => e.sourceAbilityId === secondaryPoisonId); i++) s = nextSecondaryTurn(s);
+    expect(s.round).toBe(f.state.round + 10);
+    expect(s.turnIndex).toBe(f.state.turnIndex);
+    const save = s.log.find(e => e.sourceAbilityId === secondaryPoisonId && e.type === "save")!;
+    expect(save.dc).toBe(dose.dc); expect(save.saveType).toBe("fort");
+    const damage = s.log.filter(e => e.sourceAbilityId === secondaryPoisonId && e.type === "condition");
+    expect(save.check?.status).toBe("fail");
+    expect(damage).toHaveLength(1); expect(damage[0]!.dice?.[0]?.sides).toBe(6);
+    expect(s.combatants.find(c => c.id === f.targetId)!.abilityDamage?.dex).toBe(damage[0]!.total);
+    expect(secondaryPoisonDoses(s.combatants.find(c => c.id === f.targetId)!)).toHaveLength(0);
+    const saveCount = s.log.filter(e => e.sourceAbilityId === secondaryPoisonId && e.type === "save").length;
+    for (let i = 0; i < 6; i++) s = nextSecondaryTurn(s);
+    expect(s.log.filter(e => e.sourceAbilityId === secondaryPoisonId && e.type === "save")).toHaveLength(saveCount);
+  });
+  test("dois ferimentos reais no mesmo alvo mantêm doses independentes da mesma origem", () => {
+    let found = false;
+    for (let seed = 1; seed <= 60 && !found; seed++) {
+      const f = secondaryFixture(seed);
+      const full = getLegalActions(f.state).find(a => a.type === "full-attack" && a.targetId === f.targetId);
+      expect(full).toBeTruthy();
+      let s = applyAction(f.state, full!);
+      const doses = secondaryPoisonDoses(s.combatants.find(c => c.id === f.targetId)!);
+      if (doses.length < 2) continue;
+      expect(new Set(doses.map(d => d.id)).size).toBe(doses.length);
+      expect(new Set(doses.map(d => d.effectSpecId)).size).toBe(doses.length);
+      s = advanceBeforeSecondary(s, f.state);
+      for (let i = 0; i < 8 && !s.log.some(e => e.sourceAbilityId === secondaryPoisonId); i++) s = nextSecondaryTurn(s);
+      expect(s.log.filter(e => e.sourceAbilityId === secondaryPoisonId && e.type === "save")).toHaveLength(doses.length);
+      expect(secondaryPoisonDoses(s.combatants.find(c => c.id === f.targetId)!)).toHaveLength(0);
+      found = true;
+    }
+    expect(found).toBe(true);
+  });
+  test("vítima humana recebe pedido P3 no cursor devido, sem dano antecipado; reload/timeout resolvem exatamente uma vez", () => {
+    const f = findSecondaryExposure({ interactive: true });
+    let s = advanceBeforeSecondary(f.after, f.state);
+    s.combatants.find(c => c.id === f.targetId)!.saves.fort = -100;
+    for (let i = 0; i < 8 && !s.interactiveRolls?.pending.some(r => r.continuation.kind === "monster-poison-save" && r.continuation.fleshrakerSecondary); i++) s = nextSecondaryTurn(s);
+    const req = s.interactiveRolls!.pending.find(r => r.continuation.kind === "monster-poison-save" && r.continuation.fleshrakerSecondary)!;
+    expect(req.actorId).toBe(f.targetId); expect(req.dc).toBe(f.initialSave!.dc); expect(s.round).toBe(f.state.round + 10);
+    expect(s.log.some(e => e.sourceAbilityId === secondaryPoisonId)).toBe(false);
+    expect(() => nextSecondaryTurn(s)).toThrow(/rolagem pendente/);
+    const reload: CombatState = JSON.parse(JSON.stringify(s));
+    const manual = applyAction(reload, { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id }, { nowMs: 3100 });
+    const timeout = applyAction(reload, { type: "resolve-roll", actorId: req.actorId, rollRequestId: req.id }, { nowMs: req.deadlineAtMs! + 1, rollResolutionSource: "timeout" });
+    expect(manual.rngState).toBe(timeout.rngState);
+    for (const result of [manual, timeout]) {
+      expect(result.log.filter(e => e.sourceAbilityId === secondaryPoisonId && e.type === "save")).toHaveLength(1);
+      expect(result.log.filter(e => e.sourceAbilityId === secondaryPoisonId && e.type === "condition")).toHaveLength(1);
+      expect(result.interactiveRolls?.pending.some(r => r.id === req.id)).toBe(false);
+      expect(secondaryPoisonDoses(result.combatants.find(c => c.id === f.targetId)!)).toHaveLength(0);
+    }
+  });
+  test("sem piloto legado/online, sem dose; mordida e imunidade não geram dose", () => {
+    const prior = findSecondaryExposure({ practice: false });
+    expect(secondaryPoisonDoses(prior.after.combatants.find(c => c.id === prior.targetId)!)).toHaveLength(0);
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const f = settleSecondaryHit(seed, { immune: true });
+      expect(secondaryPoisonDoses(f.after.combatants.find(c => c.id === f.targetId)!)).toHaveLength(0);
+      const { state, actorId, targetId } = secondaryFixture(seed);
+      const after = applyAction(state, { type: "attack", actorId, targetId, attackId: "bite" });
+      expect(secondaryPoisonDoses(after.combatants.find(c => c.id === targetId)!)).toHaveLength(0);
+    }
+  });
+  test("RD que bloqueia todo dano de ferimento não agenda dose nem teste no piloto", () => {
+    let hit = false;
+    for (let seed = 1; seed <= 20 && !hit; seed++) {
+      const f = settleSecondaryHit(seed, { targetDr: true });
+      const log = f.after.log.slice(f.state.log.length);
+      if (!log.some(e => e.type === "hit" && e.actorId === f.actorId)) continue;
+      hit = true;
+      expect(log.find(e => e.type === "damage" && e.targetId === f.targetId)?.dealt).toBe(0);
+      expect(f.initialSave).toBeUndefined();
+      expect(secondaryPoisonDoses(f.after.combatants.find(c => c.id === f.targetId)!)).toHaveLength(0);
+    }
+    expect(hit).toBe(true);
+  });
+  test("Neutralizar Veneno real liquida dose de sucesso inicial sem inventar dano ou curar Destreza", () => {
+    const spellId = "neutralize-poison";
+    const caster = combatantFromBuild({...generateCharacter({classId:"druid",level:8,seed:913}),id:"cleanse-secondary-caster",
+      baseScores:{str:10,dex:10,con:14,int:10,wis:20,cha:10},grimoire:{preparedSpells:{"druid:3":[spellId]},revision:1}},{x:3,y:3});
+    const target = makeSyntheticTarget({id:"cleanse-secondary-target",team:"party",kind:"pc",fort:100,hp:500,position:{x:2,y:3}});
+    target.abilityDamage = {dex: 2};
+    const dino = makeDinoCombatant(undefined,{x:1,y:3}); dino.team="monsters"; dino.bab=20;
+    let found = false;
+    for(let seed=1;seed<=60&&!found;seed++){
+      let s=startCombat({seed,party:[caster,target],monsters:[dino],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1",fleshrakerPoisonPractice:true});
+      s=advanceToActor(s,dino.id);
+      s=applyAction(s,{type:"attack",actorId:dino.id,targetId:target.id,attackId:"claw-left"});
+      const poisoned=s.combatants.find(c=>c.id===target.id)!;
+      if(secondaryPoisonDoses(poisoned).length!==1||poisoned.abilityDamage?.dex!==2)continue;
+      s=advanceToActor(s,caster.id);
+      const cast=getLegalActions(s,caster.id).find(a=>a.type==="cast"&&a.spellId===spellId&&a.targetId===target.id);
+      expect(cast).toBeTruthy();
+      s=applyAction(s,cast!);
+      const clean=s.combatants.find(c=>c.id===target.id)!;
+      expect(secondaryPoisonDoses(clean)).toHaveLength(0);expect(clean.abilityDamage?.dex).toBe(2);
+      expect(clean.activeEffects?.some(e=>e.effectSpecId==="spell:neutralize-poison")).toBe(true);
+      for(let i=0;i<38;i++)s=nextSecondaryTurn(s);
+      expect(s.log.some(e=>e.sourceAbilityId===secondaryPoisonId)).toBe(false);
+      found=true;
+    }
+    expect(found).toBe(true);
+  });
+
+  test("entrada real Treino Tático/Sandbox só ativa o piloto quando o host declara nova partida", () => {
+    const summit=makeSummitBuild(8,0), rec=makeDinoRecord(summit.id);
+    const input={scenarioId:"wolf-pack" as const,builds:[summit],companions:[rec],seed:4201,autoMonsters:false};
+    expect(startTacticalScenarioCombat(input).combat.fleshrakerPoisonPractice).toBeUndefined();
+    expect(startArenaCombat({builds:[summit], companions:[rec], seed:4201, stage:1, autoMonsters:false}).combat.fleshrakerPoisonPractice).toBeUndefined();
+    let found=false;
+    for(let seed=4201;seed<4240&&!found;seed++){
+      let s=startTacticalScenarioCombat({...input,seed,fleshrakerPoisonPractice:true}).combat;
+      const source=s.combatants.find(c=>c.companionMeta?.speciesId==="fleshraker")!, target=s.combatants.find(c=>c.team==="monsters")!;
+      expect(s.fleshrakerPoisonPractice).toBe(true);s=advanceToActor(s,source.id);placeAdjacentFree(s,source.id,target.id);
+      s.combatants.find(c=>c.id===source.id)!.bab=20;s.combatants.find(c=>c.id===target.id)!.hp=500;
+      s=applyAction(s,{type:"attack",actorId:source.id,targetId:target.id,attackId:"claw-left"});
+      if(!secondaryPoisonDoses(s.combatants.find(c=>c.id===target.id)!).length)continue;
+      found=true;
+    }
+    expect(found).toBe(true);
+  });
+
+});

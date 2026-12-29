@@ -24,6 +24,7 @@ import { reconcileEnlargePersonSuppression,currentFootprintShrinkAnchor } from "
 import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,requiresEnlargeCompoundArbitration } from "../spells/enlarge-person/carry";
 import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
+import {clearFleshrakerTrainingDosesAtFreshEncounter,recordFleshrakerSecondaryPoisonDose,takeDueFleshrakerSecondaryPoisonDose,FLESHRAKER_SECONDARY_POISON_ID,FLESHRAKER_SECONDARY_POISON_LABEL} from "./fleshraker-secondary-poison";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
@@ -1324,6 +1325,7 @@ export function startCombat(input: {
   sleepAllocationVersion?: CombatState["sleepAllocationVersion"];
   transformationAbilityVersion?: CombatState["transformationAbilityVersion"];
   catalogRevision?: string;
+  fleshrakerPoisonPractice?: true;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
   fallImpactEnabled?: boolean;
@@ -1340,6 +1342,7 @@ export function startCombat(input: {
     ...dedupeCombatantsByCompanion(input.party),
     ...dedupeCombatantsByCompanion(input.monsters),
   ]);
+  clearFleshrakerTrainingDosesAtFreshEncounter(initialCombatants);
   activateCarriedConditionClocks(initialCombatants);
   const flightErrors = validateCombatantFlightState({
     map: input.map,
@@ -1367,6 +1370,7 @@ export function startCombat(input: {
     ...(input.sleepAllocationVersion ? { sleepAllocationVersion: input.sleepAllocationVersion } : {}),
     ...(input.transformationAbilityVersion ? { transformationAbilityVersion: input.transformationAbilityVersion } : {}),
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
+    ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
     ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
@@ -1568,6 +1572,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
       if(d.kind==="lifecycle"||d.kind==="cursor"||d.kind==="blocked"){markSnaPilotBoundary(state,"pre-turn");return;}
       if(hasSnaPilotBoundary(state))clearSnaPilotBoundary(state);
     }
+    if (resolveDueFleshrakerSecondaryPoison(state,rng)) return;
+    if (state.status !== "active") return;
     const actor=state.combatants.find(c=>c.id===((pilot?currentSummonSubturnActorId(state):undefined)??state.initiative[state.turnIndex]?.id));
     if(!actor){stepTurnIndex(state);guard+=1;continue;}
     const returning=settleReturningAtTurnStart(state,actor);
@@ -3709,12 +3715,48 @@ function tryPostHitSaveEffect(
   }
 }
 
+/** Before any initiative-slot side effects, resolve due independent doses once. */
+function resolveDueFleshrakerSecondaryPoison(state: CombatState, rng: Rng): boolean {
+  for (let due; (due = takeDueFleshrakerSecondaryPoisonDose(state));) {
+    const {target,sourceActorId,dc}=due;
+    const attacker=state.combatants.find(c=>c.id===sourceActorId);
+    const ctx: SaveContext={source:"poison",descriptor:"poison",poisonWardSuppressed:hasAntimagicSuppressionAt(state,target),
+      sourceLabel:FLESHRAKER_SECONDARY_POISON_LABEL,immuneCreatureTypes:["undead","construct"],
+      ...(attacker?{magicCircleEvilBonus:magicCircleEvilBonus(state,target,attacker)}:{})};
+    if (!immunityReasonForSave(target,ctx)&&state.interactiveRolls?.enabled&&shouldPromptInteractiveRollForCombatant(state,target)) {
+      const bd=effectiveSaveBreakdown(target,"fort",ctx);
+      enqueuePendingRoll(state.interactiveRolls,{kind:"save",subkind:"poison",actor:target,dieSides:20,bonus:bd.total,modifiers:bd.modifiers,dc,saveType:"fort",
+        sourceActorId,sourceRef:FLESHRAKER_SECONDARY_POISON_ID,title:"Fortitude — Veneno secundário!",
+        narrative:`${target.name}: passou um minuto da exposição. Role Fortitude contra o veneno secundário.`,
+        tooltip:"Dano secundário de 1d6 DES após 10 rodadas, mesmo após resistir ao teste inicial.",nowMs:activeActionOptions?.nowMs,
+        continuation:{kind:"monster-poison-save",fleshrakerSecondary:true,casterId:sourceActorId,targetId:target.id,abilityId:FLESHRAKER_SECONDARY_POISON_ID,
+          abilityName:FLESHRAKER_SECONDARY_POISON_LABEL,dc,ability:"dex",abilityDamageDice:"1d6",rulesVersion:effectiveRulesVersion(state)}});
+      state.interactiveRolls.resumeAfterPending={kind:"skip-inactive"};
+      return true;
+    }
+    const res=resolveSavingThrow(rng,target,"fort",dc,ctx,{actorId:sourceActorId,naturalAuto:true,rulesVersion:effectiveRulesVersion(state),dynamic:true});
+    log(state,{type:"save",actorId:sourceActorId,targetId:target.id,sourceAbilityId:FLESHRAKER_SECONDARY_POISON_ID,saveType:"fort",dc,
+      dice:res.outcome.dice,bonus:res.bonus,total:res.total,modifiers:res.modifiers,natural:res.natural,check:res.outcome,
+      message:res.immune?`${target.name} é imune ao veneno secundário (${res.immuneReason}).`:
+        `${target.name} ${res.passed?"resiste":"falha"} ao veneno secundário (Fortitude ${res.total} contra CD ${dc})${res.natural===1?" (1 natural)":res.natural===20?" (20 natural)":""}.`});
+    if(!res.passed&&!res.immune){
+      const rolled=rollDice(rng,"1d6"),amt=rolled.total,outcome=applyAbilityDamage(target,"dex",amt);
+      log(state,{type:"condition",actorId:sourceActorId,targetId:target.id,sourceAbilityId:FLESHRAKER_SECONDARY_POISON_ID,tag:"poison",dice:diceFromRolls(6,rolled.rolls),bonus:0,total:amt,
+        message:`${target.name} sofre ${amt} de dano de Destreza pelo veneno secundário (restante: ${outcome.remainingScore})${outcome.paralyzed?" e fica paralisado":""}.`});
+      checkEnd(state);
+      if(state.status!=="active")break;
+    }
+  }
+  return false;
+}
+
 function tryPostHitPoison(
   state: CombatState,
   attacker: Combatant,
   target: Combatant,
   attack: AttackProfile,
   rng: Rng,
+  woundDamage: number,
 ): void {
   if (target.hp <= 0 || isOutOfFight(target) || isOutOfFight(attacker)) return;
   const specs = findPoisonAbilities(attacker, attack.id);
@@ -3725,6 +3767,7 @@ function tryPostHitPoison(
     const ability = spec.effect.ability;
     const dmgDice = spec.effect.abilityDamageDice;
     if (typeof dc !== "number" || !ability || !dmgDice) continue;
+    if (state.fleshrakerPoisonPractice === true && spec.id === "fleshraker-poison" && woundDamage <= 0) continue;
     const poisonCtx: SaveContext = {
       source: "poison",
       descriptor: "poison",
@@ -3734,6 +3777,7 @@ function tryPostHitPoison(
       magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
     };
     const poisonImm = immunityReasonForSave(target, poisonCtx);
+    if (!poisonImm && spec.id === "fleshraker-poison") recordFleshrakerSecondaryPoisonDose(state,attacker,target,attack.id,dc);
     if (
       !poisonImm &&
       state.interactiveRolls?.enabled &&
@@ -4978,7 +5022,7 @@ function resolveAttack(
     tryPostHitSaveEffect(state, attacker, target, attack, rng);
   }
   if (isTacticsV2(state) && !opts.aoo) {
-    tryPostHitPoison(state, attacker, target, attack, rng);
+    tryPostHitPoison(state, attacker, target, attack, rng, nonlethal ? 0 : dealt);
   }
 
   if (!opts.aoo && !opts.forbidExtraAttacks && !ranged && !mightyTargetWasDown && foeDown(target) && (!v8 || (canAct(attacker)&&!hasCondition(attacker,"disabled")))) {
@@ -18470,6 +18514,7 @@ export function replayCombat(input: {
   sleepAllocationVersion?: CombatState["sleepAllocationVersion"];
   transformationAbilityVersion?: CombatState["transformationAbilityVersion"];
   catalogRevision?: string;
+  fleshrakerPoisonPractice?: true;
   aiDifficulty?: AiDifficulty;
   fallImpactEnabled?: boolean;
 }): CombatState {

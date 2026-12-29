@@ -418,6 +418,8 @@ export interface ActiveEffect {
   remainingRounds?: number | null;
   /** Host-created timing for conditions only; never attached to ordinary legacy effects. */
   conditionClock?: ActiveEffectConditionClock;
+  /** Isolated training: host-exposure initiative cursor for independent Fleshraker poison doses. */
+  fleshrakerPoisonExposureTurnIndex?: number;
   /** Preserve a later raw condition application if its independent duration is not known. */
   untrackedConditionClaims?: Condition[];
   /** Semântica explícita de duração (evita interpretar `null` automaticamente como permanente). */
@@ -2190,6 +2192,8 @@ export interface CombatState {
   dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
   /** Explicit host-provided durable day ledger; never initialized by combat entry. */
   weaponThrowingPractice?: true;
+  /** Only fresh isolated local training encounters; never carried across encounters. */
+  fleshrakerPoisonPractice?: true;
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
   /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
   alignWeaponPilot?: true;

@@ -2112,7 +2112,7 @@ export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventory
         mechanicKind: "poison",
         triggerPt: "Pós-acerto de Garra esquerda, Garra direita ou Cauda — NUNCA na Mordida",
         allowedAttackIds: ["claw-left", "claw-right", "tail"],
-        limitsPt: "Fortitude anula; 1d6 dano de Destreza inicial (dano secundário 1 min pendente Fase B); imunes: mortos-vivos/constructos/imunidade a veneno. Companion Dino calcula sua própria CD por DV animais.",
+        limitsPt: "Fortitude anula; 1d6 dano de Destreza inicial (segundo TR 1 min apenas treino local isolado); imunes: mortos-vivos/constructos/imunidade a veneno. Companion Dino calcula sua própria CD por DV animais.",
         scalingFormula: "poison-fort-hd-con",
         scalingFormulaPt: "CD Fort = 10 + floor(DV do ator / 2) + mod CON efetivo (ex.: monstro 4 DV = 14; Dino 6 DV = 15; Druida 8 = 16; Druida 8/Metamorfo 5 CON 19 = 20).",
         grantedByWildShape: true,
@@ -2120,7 +2120,7 @@ export const TRANSFORMATION_FORM_INVENTORY: readonly TransformationFormInventory
         runtimeStatus: "executable-confirmed",
         sourceRef: "MM III p. 40 (anotado no catálogo) + MM 3.5 p. 317 (fórmula de CD)",
         sourceAvailableLocally: false,
-        gapNotePt: "Dano secundário após 1 minuto (10 rodadas) pendente da Fase B; fonte confirmada: 1d6 DES após 1 minuto; ledger secundário ainda pendente.",
+        gapNotePt: "Dano secundário 1d6 DES após 10 rodadas em piloto de treino local; persistência entre encontros e homologação dos demais modos pendentes.",
       },
       {
         id: "fleshraker-leaping-pounce",

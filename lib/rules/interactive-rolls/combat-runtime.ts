@@ -2199,7 +2199,7 @@ function resolveSinglePendingRoll(
         const dmgDiceRolls = rolled.rolls.map((value) => ({ sides: parsedDmg.sides, value }));
         const diceSum = dmgDiceRolls.reduce((sum, d) => sum + d.value, 0);
         const outcome = applyAbilityDamage(target, cont.ability, amt);
-        applyActiveEffect(target, {
+        if (!cont.fleshrakerSecondary) applyActiveEffect(target, {
           id: `poison-${cont.abilityId}-${state.round}-${state.log.length}`,
           effectSpecId: `poison:${cont.abilityId}`,
           rulesVersion: cont.rulesVersion,

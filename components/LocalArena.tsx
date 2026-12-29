@@ -461,7 +461,7 @@ export function LocalArena() {
       },
       dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
       dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
-      ...(roundMode!=="disabled"?{weaponThrowingPractice:true as const}:{}),
+      ...(roundMode!=="disabled"?{weaponThrowingPractice:true as const,fleshrakerPoisonPractice:true as const}:{}),
       roundItemContext:trainingRoundContext(roundMode,preparedParty,combat),
       ...((nextStage>1||roundMode==="carry-isolated")&&combat?{previousWeaponCommandCombat:combat}:{}),
     });
@@ -631,6 +631,7 @@ export function LocalArena() {
         dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
         dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
         weaponThrowingPractice:true,
+        fleshrakerPoisonPractice:true,
         roundItemContext:trainingRoundContext(retryParty?"carry-isolated":"new-isolated",preparedParty,combat),
         ...(retryParty&&combat?{previousWeaponCommandCombat:combat}:{}),
       });
