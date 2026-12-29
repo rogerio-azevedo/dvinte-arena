@@ -281,6 +281,34 @@
       "when": 1798397817436,
       "tag": "0039_gm_wizard_inscription",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798504863146,
+      "tag": "0040_gm_weapon_spell_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798504863147,
+      "tag": "0041_gm_weapon_spell_storage_custody_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798560962901,
+      "tag": "0042_gm_weapon_spell_storage_campaign_policy_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798561903547,
+      "tag": "0043_gm_weapon_spell_storage_custody_transfer",
+      "breakpoints": true
     }
   ]
 }

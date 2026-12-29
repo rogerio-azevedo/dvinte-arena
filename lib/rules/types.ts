@@ -2156,6 +2156,8 @@ export interface FlankingHint {
 }
 
 export interface CombatState {
+  /** Private Mesa host drain marker; never projected to viewers. */
+  privateSpellStorageDrainMarker?:true;
   seed: number;
   rngState: number;
   round: number;

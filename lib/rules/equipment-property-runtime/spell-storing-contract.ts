@@ -15,8 +15,8 @@ export const SPELL_STORING_ID = "ability-weap-spell-storing";
 const SPELL = "shocking-grasp" as const; // Deliberate first pilot: exact prepared Wizard C1.
 const id = z.string().min(1).max(256).refine(x=>x.trim()===x);
 const chargeSchema=z.object({castId:id,entryId:id,sourceActorId:id,spellId:z.literal(SPELL),circle:z.literal(1),loadCasterLevel:z.number().int().positive()}).strict();
-const hitSchema=z.object({hitId:id,runId:id,targetId:id,castId:id,weaponInstanceId:id,attackProfileId:id}).strict();
-const receiptSchema=z.object({opId:id,kind:z.enum(["load","offer","decline","discharge"]),castId:id,hitId:id.optional()}).strict();
+const hitSchema=z.object({hitId:id,runId:id,targetId:id,castId:id,weaponInstanceId:id,attackProfileId:id,deadlineAtMs:z.number().int().nonnegative().optional()}).strict();
+const receiptSchema=z.object({opId:id,kind:z.enum(["load","offer","decline","discharge","transfer","retire"]),castId:id,hitId:id.optional(),fromActorId:id.optional(),fromOwnerId:id.optional(),toActorId:id.optional(),toOwnerId:id.optional(),retireReason:z.enum(["sell","destroy","account-removal"]).optional()}).strict();
 export const SpellStoragePreviewSchema=z.object({
   version:z.literal("spell-storing-preview-v1"),scopeId:id,ownerId:id,actorId:id,instanceId:id,canonicalItemId:id,
   revision:z.number().int().nonnegative(),charge:chargeSchema.nullable(),pending:hitSchema.nullable(),receipts:z.array(receiptSchema),
@@ -25,22 +25,34 @@ export const SpellStoragePreviewSchema=z.object({
   // fabricated snapshots that would allow an earlier charge/hit to repeat.
   const errors:string[]=[];
   if(s.revision!==s.receipts.length||new Set(s.receipts.map(r=>r.opId)).size!==s.receipts.length) errors.push("revision/receipt mismatch");
-  let loaded:string|null=null, pending:string|null=null;
+  let loaded:string|null=null, pending:string|null=null,loadedBy:string|null=null,retired=false;
+  const firstTransfer=s.receipts.find(r=>r.kind==="transfer");
+  let currentActor=firstTransfer?.fromActorId??s.actorId,currentOwner=firstTransfer?.fromOwnerId??s.ownerId;
   const casts=new Set<string>(),hits=new Set<string>();
   for(const r of s.receipts){
+    if(retired)errors.push("retired physical instance cannot reopen");
     if(r.kind==="load"){
       if(loaded||pending||r.hitId||casts.has(r.castId)) errors.push("invalid repeated load");
-      casts.add(r.castId);loaded=r.castId;
+      casts.add(r.castId);loaded=r.castId;loadedBy=currentActor;
     } else if(r.kind==="offer"){
       if(!loaded||loaded!==r.castId||pending||!r.hitId||hits.has(r.hitId)) errors.push("invalid hit offer");
       if(r.hitId)hits.add(r.hitId);pending=r.hitId??null;
+    } else if(r.kind==="transfer"){
+      if(!loaded||loaded!==r.castId||pending||r.hitId||r.fromActorId!==currentActor||r.fromOwnerId!==currentOwner||
+         !r.toActorId||!r.toOwnerId||r.toActorId===currentActor||r.toOwnerId===currentOwner||r.retireReason)errors.push("invalid custody transfer");
+      currentActor=r.toActorId??"";currentOwner=r.toOwnerId??"";
+    } else if(r.kind==="retire"){
+      if(!loaded||loaded!==r.castId||pending||r.hitId||!r.retireReason)errors.push("invalid retirement");
+      loaded=null;loadedBy=null;retired=true;
     } else {
       if(!loaded||loaded!==r.castId||!pending||pending!==r.hitId) errors.push("unpaired hit decision");
-      pending=null;if(r.kind==="discharge")loaded=null;
+      pending=null;if(r.kind==="discharge"){loaded=null;loadedBy=null;}
     }
+    if(r.kind!=="transfer"&&(r.fromActorId||r.fromOwnerId||r.toActorId||r.toOwnerId))errors.push("unexpected custody data");
+    if(r.kind!=="retire"&&r.retireReason)errors.push("unexpected retirement");
   }
-  if((s.charge?.castId??null)!==loaded||(s.pending?.hitId??null)!==pending||
-     (s.charge&&s.charge.sourceActorId!==s.actorId)||
+  if(currentActor!==s.actorId||currentOwner!==s.ownerId||(s.charge?.castId??null)!==loaded||(s.pending?.hitId??null)!==pending||
+     (s.charge&&s.charge.sourceActorId!==loadedBy)||
      (s.pending&&(s.pending.castId!==loaded||s.pending.weaponInstanceId!==s.instanceId))) errors.push("invalid current charge or pending hit");
   if(errors.length) ctx.addIssue({code:"custom",message:errors[0]!});
 });
@@ -79,7 +91,7 @@ function owner(auth:SpellStorageAuthority,e:InstanceEvidence):boolean{
   return auth.gmPilotEnabled===true&&auth.isolatedMesaPreview===true&&!!auth.scopeId&&!!auth.authenticatedUserId&&auth.actorId===e.actor.id&&e.actor.ownerId===auth.authenticatedUserId;
 }
 function ready(state:SpellStoragePreview,auth:SpellStorageAuthority,e:InstanceEvidence,op:Operation):Rejection|null{
-  if(!SpellStoragePreviewSchema.safeParse(state).success) return reject("invalid-ledger");
+  if(!SpellStoragePreviewSchema.safeParse(state).success||state.receipts.some(r=>r.kind==="retire")) return reject("invalid-ledger");
   if(!owner(auth,e)||auth.scopeId!==state.scopeId||auth.actorId!==state.actorId||auth.authenticatedUserId!==state.ownerId) return reject("owner-or-scope-required");
   if(!id.safeParse(op.opId).success||state.receipts.some(x=>x.opId===op.opId)) return reject("operation-id-replayed");
   if(op.expectedRevision!==state.revision) return reject("stale-revision");
@@ -136,14 +148,14 @@ export function settleSpellStorageLoad(state:SpellStoragePreview,auth:SpellStora
  * damage before RD/mitigation. Temporary HP consumption counts if host confirms
  * damage reached the creature. No offer on a miss, no-damage hit or object. */
 export type SettledWeaponHit={hitId:string;runId:string;targetId:string;weaponInstanceId:string;attackProfileId:string;actorId:string;landed:boolean;damageAfterMitigation:number;
-  actualCreature:boolean;targetEligibleAfterHit:boolean;antimagicSuppressed:boolean;continuationHeld:boolean};
+  actualCreature:boolean;targetEligibleAfterHit:boolean;antimagicSuppressed:boolean;continuationHeld:boolean;deadlineAtMs?:number};
 export function offerSpellStorageDischarge(state:SpellStoragePreview,auth:SpellStorageAuthority,e:InstanceEvidence,op:Operation,hit:SettledWeaponHit):Transition{
   const err=ready(state,auth,e,op);if(err)return err;
   const charge=state.charge;
   if(!charge||state.pending||hit.weaponInstanceId!==state.instanceId||hit.attackProfileId!==e.actor.weaponItemId||hit.actorId!==state.actorId||hit.targetId===state.actorId||
     hit.landed!==true||!Number.isInteger(hit.damageAfterMitigation)||hit.damageAfterMitigation<=0||hit.actualCreature!==true||hit.targetEligibleAfterHit!==true||hit.antimagicSuppressed!==false||hit.continuationHeld!==true||
     state.receipts.some(r=>r.hitId===hit.hitId))return reject("ineligible-or-replayed-hit");
-  const pending={hitId:hit.hitId,runId:hit.runId,targetId:hit.targetId,castId:charge.castId,weaponInstanceId:hit.weaponInstanceId,attackProfileId:hit.attackProfileId};
+  const pending={hitId:hit.hitId,runId:hit.runId,targetId:hit.targetId,castId:charge.castId,weaponInstanceId:hit.weaponInstanceId,attackProfileId:hit.attackProfileId,...(hit.deadlineAtMs!==undefined?{deadlineAtMs:hit.deadlineAtMs}:{})};
   return advance(state,{opId:op.opId,kind:"offer",castId:charge.castId,hitId:hit.hitId},{pending});
 }
 export function declineSpellStorageDischarge(state:SpellStoragePreview,auth:SpellStorageAuthority,e:InstanceEvidence,op:Operation,hitId:string):Transition{
@@ -181,4 +193,19 @@ export function projectSpellStoragePreviewForOwner(state:SpellStoragePreview,aut
   if(!SpellStoragePreviewSchema.safeParse(state).success||!owner(auth,e)||auth.scopeId!==state.scopeId||auth.actorId!==state.actorId||auth.authenticatedUserId!==state.ownerId||
     exactWeapon(e,state.instanceId)?.itemId!==state.canonicalItemId)return undefined;
   return {instanceId:state.instanceId,storedSpellId:state.charge?.spellId??null,storedSpellNamePt:state.charge?"Toque Chocante":null,pendingHitId:state.pending?.hitId??null};
+}
+
+/** Custody changes happen outside combat; caller authenticates both parties
+ * and the exact unequipped instance under the same campaign/hero/ledger lock. */
+export function settleSpellStorageCustody(state:SpellStoragePreview,op:Operation,source:{actorId:string;ownerId:string;instanceId:string;canonicalItemId:string},destination:
+ {kind:"transfer";actorId:string;ownerId:string}|{kind:"retire";reason:"sell"|"destroy"|"account-removal"}):Transition{
+  if(!SpellStoragePreviewSchema.safeParse(state).success||!state.charge||state.pending||state.revision!==op.expectedRevision||
+    !id.safeParse(op.opId).success||state.receipts.some(r=>r.opId===op.opId)||source.actorId!==state.actorId||source.ownerId!==state.ownerId||
+    source.instanceId!==state.instanceId||source.canonicalItemId!==state.canonicalItemId)return reject("custody-unavailable");
+  const receipt:Receipt=destination.kind==="transfer"?{kind:"transfer",opId:op.opId,castId:state.charge.castId,
+    fromActorId:source.actorId,fromOwnerId:source.ownerId,toActorId:destination.actorId,toOwnerId:destination.ownerId}:
+    {kind:"retire",opId:op.opId,castId:state.charge.castId,retireReason:destination.reason};
+  const next={...state,revision:state.revision+1,receipts:[...state.receipts,receipt],
+    ...(destination.kind==="transfer"?{actorId:destination.actorId,ownerId:destination.ownerId}:{charge:null,pending:null})};
+  return SpellStoragePreviewSchema.safeParse(next).success?{ok:true,state:next,result:"applied"}:reject("invalid-custody-transition");
 }

@@ -18,3 +18,5 @@ export * from "./dice-styles";
 export * from "./gm-wizard-downtime";
 export * from "./gm-wizard-spellbook";
 export * from "./gm-wizard-hold";
+
+export * from "./gm-weapon-spell-storage";

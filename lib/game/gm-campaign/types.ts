@@ -506,7 +506,18 @@ export interface ProjectedSceneView {
   gmVisionState?: SessionVisionState;
 }
 
+/** Synthetic-only Mesa UI projection, never a production capability. */
+export type SpellStoragePilotView=
+ | {kind:"owner";actorId:string;instanceId:string;storedSpellNamePt:string|null;preparedEntryIds:string[];targets:{id:string;name:string}[];
+    requestPending:boolean;hitId?:string;rollId?:string;offerDeadlineMs?:number}
+ | {kind:"gm";requests:{requestId:string;heroName:string}[];policy?:{enabled:boolean;canEnable:boolean;draining:boolean}};
+export interface SpellStorageCustodyView {
+  items:{instanceId:string;itemName:string;storedSpellNamePt:string;targets:{heroId:string;name:string}[]}[];
+  requests:{requestId:string;kind:"transfer"|"sell"|"destroy"|"account-removal";itemName:string;role:"requester"|"recipient"|"gm"|"self-removal";sourceName:string;targetName?:string;saleCp?:number}[];
+}
 export interface GmSessionSnapshotBase {
+  spellStoragePilot?:SpellStoragePilotView;
+  spellStorageCustody?:SpellStorageCustodyView;
   campaignId: string;
   campaignTitle: string;
   sessionId: string;
