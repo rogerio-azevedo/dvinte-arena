@@ -2128,6 +2128,8 @@ export interface LastMove {
 export interface PendingHellfireShield {
   defenderId: string;
   attackerId: string;
+  /** Projection-only receipt: permits decline but exposes no hidden attacker. */
+  attackerUnperceived?: boolean;
   triggerReason: string;
   saveDc: number;
   damageDice: string;

@@ -12822,6 +12822,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   if (state.pendingHellfireShield) {
     const defenderId = state.pendingHellfireShield.defenderId;
     if (actorId && actorId !== defenderId) return [];
+    if (state.pendingHellfireShield.attackerUnperceived ||
+        !state.combatants.some(c => c.id === state.pendingHellfireShield!.attackerId)) {
+      return [{ type: "decline-hellfire-shield", actorId: defenderId }];
+    }
     return [
       {
         type: "hellfire-shield-react",
@@ -17206,7 +17210,7 @@ function applyActionImpl(
   } else if (action.type === "fiendish-resilience") {
     resolveFiendishResilienceAction(next, actor, warlockHooks());
   } else if (action.type === "hellfire-infusion") {
-    resolveHellfireInfusionAction(next, actor, chosen, warlockHooks());
+    resolveHellfireInfusionAction();
   } else if (action.type === "toggle-hellfire-shield") {
     if ((actor.hellfireWarlockLevel ?? 0) < 3) {
       throw new Error("Escudo Infernal exige Bruxo do Fogo Infernal 3º nível.");

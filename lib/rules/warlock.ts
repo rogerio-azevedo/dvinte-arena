@@ -730,8 +730,8 @@ export function hellfireWarlockUnlockedFeatures(
         level: 2,
         id: "hellfire-infusion",
         name: `Infusão Infernal (${uses}×/dia) (Sob)`,
-        status: "executable",
-        summaryPt: `Ação rápida (${uses}×/dia, Car mín. 1): infunde item mágico com cargas aplicando Potencializar, Ampliar, Aumentar ou Substituição de Energia.`,
+        status: "manual",
+        summaryPt: `Ação rápida (${uses}×/dia, Car mín. 1): infunde item mágico com cargas aplicando Potencializar, Ampliar, Aumentar ou Substituição de Energia. Requer arbitragem do Mestre até suporte de item com cargas/metamagia; não consome usos no motor.`,
       },
     );
   }

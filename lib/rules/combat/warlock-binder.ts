@@ -984,7 +984,17 @@ export function resolveFiendishResilienceAction(
     throw new Error("Resiliência Infernal indisponível.");
   }
   actor.fiendishResilienceRemaining = (actor.fiendishResilienceRemaining ?? 1) - 1;
-  actor.fiendishResilienceRounds = 20;
+  // Efeito Su real, 2 min: persistência e Cura Acelerada já modeladas pelo host.
+  // Contador legado permanece apenas para replays/snapshots antigos.
+  actor.fiendishResilienceRounds = 0;
+  applyActiveEffect(actor, {
+    id: `eff-fiendish-resilience-${actor.id}-${state.round}-${state.log.length}`,
+    effectSpecId: "ability:fiendish-resilience", sourceActorId: actor.id,
+    sourceLabel: "Habilidade sobrenatural", label: "Resiliência Infernal",
+    appliedRound: state.round, durationKind: "rounds", durationRounds: 20,
+    remainingRounds: 20, durationSeconds: 120, remainingSeconds: 120,
+    dispellable: false, conditions: [], fastHealing: actor.fiendishResilienceHeal,
+  });
   hooks.log(state, {
     type: "info",
     actorId: actor.id,
@@ -993,30 +1003,10 @@ export function resolveFiendishResilienceAction(
   });
 }
 
-export function resolveHellfireInfusionAction(
-  state: CombatState,
-  actor: Combatant,
-  action: CombatAction,
-  hooks: WarlockCombatHooks,
-): void {
-  if ((actor.hellfireWarlockLevel ?? 0) < 2) {
-    throw new Error("Infusão Infernal exige Bruxo do Fogo Infernal 2º nível.");
-  }
-  if ((actor.hellfireInfusionRemaining ?? 0) <= 0) {
-    throw new Error("Sem usos diários restantes de Infusão Infernal.");
-  }
-  if (actor.usedSwiftAction) {
-    throw new Error("Ação rápida já utilizada neste turno.");
-  }
-  const meta = action.infusionMetamagic ?? "empower";
-  actor.hellfireInfusionRemaining = (actor.hellfireInfusionRemaining ?? 1) - 1;
-  actor.usedSwiftAction = true;
-  hooks.log(state, {
-    type: "info",
-    actorId: actor.id,
-    tag: "hellfire-infusion",
-    message: `${actor.name} canaliza Infusão Infernal (${meta}, ação rápida; usos restantes: ${actor.hellfireInfusionRemaining}).`,
-  });
+/** No item-charge/metamagic transaction exists yet. Never charge a resource
+ * or an action for a log-only imitation of the real item infusion. */
+export function resolveHellfireInfusionAction(): never {
+  throw new Error("Infusão Infernal exige item com cargas e metamagia; arbitragem do Mestre.");
 }
 
 export function buildPendingHellfireShield(
@@ -1272,23 +1262,12 @@ export function listWarlockBinderLegalActions(
   const essences = executableEssencesForActor(actor);
 
   // Resiliência Infernal (ação livre, 1/dia)
-  if ((actor.fiendishResilienceRemaining ?? 0) > 0 && (actor.fiendishResilienceHeal ?? 0) > 0) {
+  if ((actor.fiendishResilienceRemaining ?? 0) > 0 && (actor.fiendishResilienceHeal ?? 0) > 0 && !visionMagicSuppressedAt(state, actor)) {
     actions.push({ type: "fiendish-resilience", actorId: actor.id });
   }
 
-  // Infusão Infernal (Hellfire Warlock 2+, ação rápida, Car/dia mín. 1)
-  if (
-    (actor.hellfireWarlockLevel ?? 0) >= 2 &&
-    (actor.hellfireInfusionRemaining ?? 0) > 0 &&
-    !actor.usedSwiftAction
-  ) {
-    actions.push({
-      type: "hellfire-infusion",
-      actorId: actor.id,
-      infusionMetamagic: "empower",
-    });
-  }
-
+  // Infusão Infernal requer efeito real sobre item com cargas. Não ofertar
+  // ação de mero consumo até existir o contrato de item/metamagia.
   // Consentimento explícito para Escudo Infernal (Hellfire Warlock 3+, ação livre de toggle)
   if ((actor.hellfireWarlockLevel ?? 0) >= 3) {
     actions.push({

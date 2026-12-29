@@ -1,4 +1,5 @@
 "use client";
+import { computeHiddenEnemyIdsForTeam } from "@/lib/rules/combat-vision";
 import { useFleshrakerAttackChoice, type FleshrakerRequest } from "@/components/arena/FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
 import { useMassCastSelection } from "@/components/arena/useMassCastSelection";
@@ -519,6 +520,13 @@ export function ArenaClient({
       ? displayActor
       : (displayCombat.combatants.find((c) => canControl(c.id)) ?? null);
   const viewerTeam: Team = viewerTeamProp ?? ownHero?.team ?? "party";
+  const shieldAttacker = pendingShield ? combat.combatants.find(c => c.id === pendingShield.attackerId) : undefined;
+  const shieldAttackerUnperceived = Boolean(pendingShield && (
+    pendingShield.attackerUnperceived || !shieldAttacker ||
+    (!isGm && (computeHiddenEnemyIdsForTeam(combat, viewerTeam).has(shieldAttacker.id) ||
+      (effectiveVision?.enabled && !effectiveVision.gmTranslucentOverlay &&
+        shieldAttacker.team !== viewerTeam && !isPositionVisibleInProjection(effectiveVision, shieldAttacker.position, shieldAttacker.size))))
+  ));
 
   const { duck: duckMusic } = useDynamicMusic();
   const visibleMusicCombatants = useMemo(
@@ -1694,17 +1702,17 @@ export function ArenaClient({
                   Escudo Infernal — Confirmação Necessária
                 </p>
                 <p className="mt-1 text-xs text-[#e6d7be]">
-                  {combat.combatants.find((c) => c.id === pendingShield.attackerId)?.name ?? "Inimigo"}{" "}
-                  atacou {shieldDefender.name} corpo a corpo. Ativar retaliação automática (Reflexos CD{" "}
-                  {pendingShield.saveDc} metade)?
+                  {shieldAttackerUnperceived
+                    ? "O atacante não está percebido. Recuse sem custo para continuar o combate."
+                    : `${combat.combatants.find((c) => c.id === pendingShield.attackerId)?.name ?? "Inimigo"} atacou ${shieldDefender.name} corpo a corpo. Ativar retaliação automática (Reflexos CD ${pendingShield.saveDc} metade)?`}
                 </p>
-                <p className="mt-1 text-[11px] text-rose-300">
+                {!shieldAttackerUnperceived && <p className="mt-1 text-[11px] text-rose-300">
                   Custo imediato: 1 ponto de dano de CON e a ação rápida do próximo turno.
-                </p>
+                </p>}
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || shieldAttackerUnperceived}
                     onClick={() =>
                       onAction({ type: "hellfire-shield-react", actorId: shieldDefender.id })
                     }

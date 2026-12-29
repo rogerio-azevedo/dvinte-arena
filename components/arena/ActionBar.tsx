@@ -2000,6 +2000,34 @@ export function ActionBar({
           })}
         </section>
       )}
+      {(hellfireLvl >= 2 || (actor.fiendishResilienceHeal ?? 0) > 0) && (
+        <section aria-label="Habilidades infernais" className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">Habilidades infernais</p>
+          {(actor.fiendishResilienceHeal ?? 0) > 0 && (
+            <button type="button" disabled={disabled || !fiendishResilienceAction}
+              onClick={() => { if (fiendishResilienceAction) { onAction(fiendishResilienceAction); setDrawer(null); } }}
+              className="w-full rounded-xl border border-emerald-500/50 bg-emerald-950/75 px-3 py-2 text-left text-sm text-emerald-100 disabled:opacity-55">
+              <span className="block font-medium">Resiliência Infernal</span>
+              <span className="block text-xs">Ação livre · Cura Acelerada {actor.fiendishResilienceHeal}/rod durante 2 min · {actor.fiendishResilienceRemaining ?? 0} uso(s) restante(s)</span>
+            </button>
+          )}
+          {hellfireLvl >= 2 && (
+            <div className="rounded-xl border border-[#d4a054]/30 bg-[#201912] px-3 py-2 text-xs text-[#e6d7be]">
+              <p className="font-medium">Infusão Infernal · Arbitragem do Mestre</p>
+              <p>Exige item com cargas e metamagia. Automação indisponível; nenhum uso é consumido.</p>
+            </div>
+          )}
+          {hellfireLvl >= 3 && (
+            <button type="button" disabled={disabled || !toggleShieldAction}
+              onClick={() => { if (toggleShieldAction) { onAction(toggleShieldAction); setDrawer(null); } }}
+              aria-pressed={Boolean(actor.hellfireShieldArmed)}
+              className="w-full rounded-xl border border-red-500/50 bg-red-950/70 px-3 py-2 text-left text-sm text-red-100 disabled:opacity-55">
+              <span className="block font-medium">Escudo Infernal ({actor.hellfireShieldArmed ? "Armado" : "Desarmado"})</span>
+              <span className="block text-xs">Confirmação reativa a ataque corpo a corpo · ação imediata · −1 CON se ativado</span>
+            </button>
+          )}
+        </section>
+      )}
       {knownInvocations.length === 0 && (
         <p role="status" className="text-xs text-[#b9a48a]">Nenhuma invocação conhecida consta nesta ficha de combate. Confira a seleção na ficha e inicie um combate novo.</p>
       )}

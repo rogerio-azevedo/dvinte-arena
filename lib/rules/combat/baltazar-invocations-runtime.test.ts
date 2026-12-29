@@ -5,7 +5,7 @@ import { combatantFromBuild } from "@/lib/game/build-character";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { startArenaCombat } from "@/lib/game/arena-session";
 import { startPvpCombatWithCompanions } from "@/lib/game/pvp";
-import { createInitialCampaignSave, startChapterCombat } from "@/lib/campaign/storage";
+import { createInitialCampaignSave, startChapterCombat, parseCampaignSave } from "@/lib/campaign/storage";
 import { buildPublishedRevision, startEncounterFromRevision, initialHeroVitals, extractHeroVitals, applyHeroVitalsToCombatant, advanceHeroVitalsGameTime } from "@/lib/game/gm-campaign/engine";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS, type GmEncounterDraft } from "@/lib/game/gm-campaign/types";
 import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
@@ -18,19 +18,21 @@ import { computeHiddenEnemyIdsForTeam } from "../combat-vision";
 import { hasActiveSeeInvisibility } from "../spells/p2-rules";
 import { getBestFlightCapability } from "../flight";
 import type { CombatState } from "../types";
+import { hellfireWarlockUnlockedFeatures } from "../warlock";
+import { extractCanonicalStoryHeroVitals, applyStoryHeroVitalsToCombatant, advanceJourneyGameTime } from "@/lib/campaign/journey-resources";
 
 const invocations = ["eldritch-glaive","eldritch-spear","see-the-unseen","brimstone-blast","hellrime-blast","fell-flight","vitriolic-blast"];
 const now = "2026-12-29T12:00:00.000Z";
-function build() {
+function build(bindNaberius=false) {
   const result = compileAndValidateCharacterBlueprint(
-    buildBaltazarCandidateExecutableBlueprint({ bindNaberius:false, ectoplasmicSkinAsfAppliesToWarlock:true }),
+    buildBaltazarCandidateExecutableBlueprint({ bindNaberius, ectoplasmicSkinAsfAppliesToWarlock:true }),
     {seed:2701,allowLegacyImport:true,legacyImportActor:{userId:"synthetic-gm",campaignId:"synthetic-camp"}}
   );
   expect(result.valid).toBe(true);
   return {...result.build!, id:"synthetic-warlock", ownerId:"synthetic-owner", name:"Bruxo sintético"};
 }
-function fixture(asf=0) {
-  const b=build();
+function fixture(asf=0, bindNaberius=false) {
+  const b=build(bindNaberius);
   const actor=combatantFromBuild(b,{x:2,y:2});
   actor.warlockInvocationAsfPercent=asf;
   const enemy=makeCombatant({id:"synthetic-enemy",name:"Alvo sintético",team:"monsters",kind:"monster",position:{x:4,y:2},
@@ -145,6 +147,75 @@ describe("Baltazar 29/12: known invocations across public paths and utility runt
   expect(resumed.pendingAoo).toBeFalsy();
   expect(unit(resumed,actorId).usedStandard).toBe(true);
   expect(unit(resumed,actorId).activeEffects?.filter(e=>e.effectSpecId==="invocation:see-the-unseen")).toHaveLength(1);
+ });
+
+ test("Hidden attacker pending Hellfire Shield projects a cost-free decline to the owner only; no hidden identity",()=>{
+  const {b,combat,actorId,enemyId}=fixture();
+  unit(combat,enemyId).name="Hidden QA unique";
+  unit(combat,enemyId).activeEffects=[{id:"qa-hidden",effectSpecId:"spell:invisibility",appliedRound:1,remainingRounds:5,conditions:[]}];
+  combat.pendingHellfireShield={defenderId:actorId,attackerId:enemyId,triggerReason:"Hidden QA unique",saveDc:20,damageDice:"12d6",conCost:1};
+  const player=projectCombatForPlayer(combat,DEFAULT_GM_CAMPAIGN_SETTINGS,new Set([enemyId]),[actorId],b.ownerId).combat;
+  expect(player.pendingHellfireShield).toMatchObject({defenderId:actorId,attackerId:"",attackerUnperceived:true});
+  expect(JSON.stringify(player.pendingHellfireShield)).not.toContain("Hidden QA unique");
+  expect(getLegalActions(player,actorId)).toEqual([{type:"decline-hellfire-shield",actorId}]);
+  const observer=projectCombatForPlayer(combat,DEFAULT_GM_CAMPAIGN_SETTINGS,new Set([enemyId]),[],"spectator").combat;
+  expect(observer.pendingHellfireShield).toBeUndefined();
+  const arena=arenaPayload({id:"synthetic",mode:"pvp",combat,builds:[b],log:[],version:1,trades:[],updatedAt:new Date(now)} as unknown as ArenaRecord,b.ownerId).combat;
+  expect(arena.pendingHellfireShield).toMatchObject({defenderId:actorId,attackerId:"",attackerUnperceived:true});
+  const declined=applyAction(combat,{type:"decline-hellfire-shield",actorId});
+  expect(declined.pendingHellfireShield).toBeFalsy();
+  expect(unit(declined,actorId).abilityDamage).toEqual(unit(combat,actorId).abilityDamage);
+ });
+
+ test("Infusion remains manual until charged-item metamagic exists: forged action cannot burn daily use",()=>{
+  const {combat,actorId}=fixture();
+  const before=unit(combat,actorId);
+  expect(before.hellfireInfusionRemaining).toBeGreaterThan(0);
+  expect(getLegalActions(combat,actorId).some(a=>a.type==="hellfire-infusion")).toBe(false);
+  expect(()=>applyAction(combat,{type:"hellfire-infusion",actorId,infusionMetamagic:"empower"})).toThrow(/ilegal/i);
+  expect(unit(combat,actorId).hellfireInfusionRemaining).toEqual(before.hellfireInfusionRemaining);
+  expect(hellfireWarlockUnlockedFeatures(3,before.abilities.cha,13).find(f=>f.id==="hellfire-infusion")?.status).toBe("manual");
+ });
+
+ test("All selected effects and the one daily resilience use survive Story canonical save/reload and game clock",()=>{
+  const {b,combat,actorId}=fixture();
+  const a=unit(combat,actorId);
+  a.hp-=10;
+  let c=applyAction(combat,{type:"fiendish-resilience",actorId});
+  expect(unit(c,actorId).fiendishResilienceRemaining).toBe(0);
+  expect(unit(c,actorId).activeEffects?.find(e=>e.effectSpecId==="ability:fiendish-resilience")).toMatchObject({remainingRounds:20,remainingSeconds:120,fastHealing:1,dispellable:false});
+  c=castUtility(c,actorId,"see-the-unseen");
+  c=applyAction(c,{type:"end-turn",actorId});
+  c=applyAction(c,{type:"end-turn",actorId:c.initiative[c.turnIndex]!.id});
+  expect(unit(c,actorId).hp).toBe(a.hp+1);
+  c=castUtility(c,actorId,"fell-flight");
+  const final=unit(c,actorId);
+  const save=createInitialCampaignSave([b],now);
+  save.partyVitals={[b.id]:extractCanonicalStoryHeroVitals(final,b,now)};
+  const parsed=parseCampaignSave(JSON.stringify(save)).save!;
+  expect(parsed.partyVitals?.[b.id]?.dailyClassResources?.fiendishResilienceRemaining).toBe(0);
+  const elapsed=advanceJourneyGameTime(parsed,120,now);
+  const fresh=combatantFromBuild(b,{x:2,y:2});
+  applyStoryHeroVitalsToCombatant(fresh,elapsed.partyVitals![b.id]!,{journeyResourcesVersion:elapsed.journeyResourcesVersion});
+  expect(fresh.fiendishResilienceRemaining).toBe(0);
+  expect(fresh.activeEffects?.some(e=>e.effectSpecId==="ability:fiendish-resilience")).toBe(false);
+  expect(fresh.activeEffects?.find(e=>e.effectSpecId==="invocation:see-the-unseen")?.remainingSeconds).toBeGreaterThan(85000);
+  expect(getBestFlightCapability(fresh)?.maneuverability).toBe("good");
+ });
+
+ test("A legitimately active synthetic Naberius restores 1 CON per personal turn; unbound candidate never heals automatically",()=>{
+  for(const bound of [false,true]){
+    const {combat,actorId,enemyId}=fixture(0,bound);
+    unit(combat,enemyId).hp=unit(combat,enemyId).maxHp=1000;
+    const unitBefore=unit(combat,actorId);
+    expect(unitBefore.boundVestiges?.some(v=>v.vestigeId==="naberius")??false).toBe(bound);
+    const action=getLegalActions(combat,actorId).find(a=>a.type==="eldritch-glaive"&&a.targetId===enemyId&&a.hellfire&&a.essenceId==="vitriolic-blast"&&!a.defensive)!;
+    let c=applyAction(combat,action);
+    expect(unit(c,actorId).abilityDamage?.con).toBe(1);
+    c=applyAction(c,{type:"end-turn",actorId});
+    c=applyAction(c,{type:"end-turn",actorId:c.initiative[c.turnIndex]!.id});
+    expect(unit(c,actorId).abilityDamage?.con??0).toBe(bound?0:1);
+  }
  });
 
  test("ASF can lose invocation, spends standard but no effect; AMF blocks offer",()=>{
