@@ -1297,6 +1297,7 @@ export type CombatActionType =
   | "combat-expertise"
   | "eldritch-blast"
   | "eldritch-glaive"
+  | "warlock-invocation"
   | "fiendish-resilience"
   | "hellfire-infusion"
   | "toggle-hellfire-shield"

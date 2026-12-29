@@ -183,6 +183,12 @@ export function matchesAttackChoice(
   return action.type === "full-attack" && action.style === choice;
 }
 
+/** A defensiva é compartilhada por magias e invocações Sp. */
+export function canCastDefensively(legal: readonly CombatAction[]): boolean {
+  return legal.some(action => Boolean(action.defensive) &&
+    ["cast", "eldritch-blast", "eldritch-glaive", "warlock-invocation"].includes(action.type));
+}
+
 /** Retorna verdadeiro apenas para combatentes que realmente possuem conjuração ou magias na ficha. */
 export function actorHasMagic(actor: Combatant | null): boolean {
   if (!actor) return false;
@@ -738,6 +744,11 @@ export function ActionBar({
   const wakes = legal.filter((action) => action.type === "wake-ally");
   const blastActions = legal.filter((action) => action.type === "eldritch-blast");
   const glaiveActions = legal.filter((action) => action.type === "eldritch-glaive");
+  const utilityInvocationActions = legal.filter((action) => action.type === "warlock-invocation");
+  const knownInvocations = (actor?.warlockInvocations ?? []).flatMap((id) => {
+    const inv = getWarlockInvocation(id);
+    return inv ? [inv] : [];
+  });
   const fiendishResilienceAction = legal.find((action) => action.type === "fiendish-resilience");
   const hellfireInfusionAction = legal.find((action) => action.type === "hellfire-infusion");
   const toggleShieldAction = legal.find((action) => action.type === "toggle-hellfire-shield");
@@ -763,18 +774,19 @@ export function ActionBar({
   const hfExtraDice = hellfireBlastExtraDice(hellfireLvl);
   const availableEssenceIds = Array.from(
     new Set(
-      [...blastActions, ...glaiveActions]
-        .map((a) => a.essenceId)
-        .filter((id): id is string => Boolean(id)),
+      [
+        ...knownInvocations.filter((inv) => inv.category === "eldritch-essence" && inv.support === "executable").map((inv) => inv.id),
+        ...[...blastActions, ...glaiveActions].map((a) => a.essenceId).filter((id): id is string => Boolean(id)),
+      ],
     ),
   );
   const activeEssenceId =
     selectedEssenceId && availableEssenceIds.includes(selectedEssenceId)
       ? selectedEssenceId
       : null;
-  const hasSpearOption = blastActions.some((a) => a.shapeId === "eldritch-spear");
+  const hasSpearOption = knownInvocations.some((inv) => inv.id === "eldritch-spear") || blastActions.some((a) => a.shapeId === "eldritch-spear");
   const activeSpearShape = useSpearShape && hasSpearOption;
-  const canInvocationDefensive = [...blastActions, ...glaiveActions].some((a) => a.defensive);
+  const canInvocationDefensive = [...blastActions, ...glaiveActions, ...utilityInvocationActions].some((a) => a.defensive);
   const matchedBlastTargets = Array.from(
     new Map(
       blastActions
@@ -1948,10 +1960,48 @@ export function ActionBar({
             ))
           ) : (
             <p className="text-xs text-[#b9a48a]">
-              Exige ação de rodada completa e inimigo a até 3 m (sem cobertura total).
+              {actor.usedStandard || actor.usedMove || actor.usedFullRound || actor.movedThisTurn
+                ? "Rodada completa indisponível neste turno. Use a Glaive antes de gastar movimento ou ação padrão."
+                : "Requer inimigo percebido a até 3 m e sem cobertura total."}
             </p>
           )}
         </section>
+      )}
+
+      {knownInvocations.some((inv) => inv.category === "utility") && (
+        <section aria-label="Invocações utilitárias" className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+            Invocações utilitárias · à vontade
+          </p>
+          {knownInvocations.filter((inv) => inv.category === "utility").map((inv) => {
+            const active = actor.activeEffects?.some((eff) => eff.effectSpecId === `invocation:${inv.id}` &&
+              (eff.remainingRounds == null || eff.remainingRounds > 0) &&
+              (eff.remainingSeconds == null || eff.remainingSeconds > 0));
+            const act = utilityInvocationActions.find((a) => a.abilityId === inv.id &&
+              Boolean(a.defensive) === (defensiveCast && canInvocationDefensive));
+            const hint = inv.support !== "executable"
+              ? (inv.support === "manual" ? "Arbitragem do Mestre" : "Somente na ficha")
+              : !act ? "Temporariamente indisponível" : "Ação padrão · sem slot";
+            return (
+              <button
+                key={inv.id}
+                type="button"
+                disabled={disabled || !act}
+                title={inv.summaryPt}
+                onClick={() => { if (act) { onAction(act); setDrawer(null); } }}
+                className="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-purple-500/45 bg-purple-950/70 p-2.5 text-left text-sm text-purple-100 disabled:opacity-55"
+              >
+                <span className="min-w-0">
+                  <span className="block font-medium">{inv.namePt}{active ? " · Ativa" : ""}</span>
+                  <span className="block text-xs text-purple-200">{hint}</span>
+                </span>
+              </button>
+            );
+          })}
+        </section>
+      )}
+      {knownInvocations.length === 0 && (
+        <p role="status" className="text-xs text-[#b9a48a]">Nenhuma invocação conhecida consta nesta ficha de combate. Confira a seleção na ficha e inicie um combate novo.</p>
       )}
     </div>
   );
@@ -2752,7 +2802,7 @@ export function ActionBar({
       }`}
       onClick={() => toggleDrawer("invocations")}
     >
-      {effectiveHellfire ? `Infernal ${baseBlastDice + hfExtraDice}d6` : `Rajada ${baseBlastDice}d6`}
+      Invocações · {effectiveHellfire ? `Infernal ${baseBlastDice + hfExtraDice}d6` : `Rajada ${baseBlastDice}d6`}
     </button>
   );
 

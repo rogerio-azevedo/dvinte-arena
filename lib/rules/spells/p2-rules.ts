@@ -408,7 +408,7 @@ export function hasActiveSeeInvisibility(
 ): boolean {
   if (hasCondition(observer, "blinded") || hasCondition(observer, "dead")) return false;
   const hasEffect = (observer.activeEffects ?? []).some(
-    (e) => isVisionEffectActive(e) && e.effectSpecId === "spell:see-invisibility",
+    (e) => isVisionEffectActive(e) && ["spell:see-invisibility", "invocation:see-the-unseen"].includes(e.effectSpecId),
   );
   if (!hasEffect) return false;
   if (visionMagicSuppressedAt(state, observer)) return false;

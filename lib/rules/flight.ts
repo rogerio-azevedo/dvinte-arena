@@ -327,6 +327,7 @@ export function hasAntimagicSuppressionAt(
 export function resolveFlightCapabilities(
   actor: Pick<
     Combatant,
+    | "speed"
     | "flySpeed"
     | "flyManeuverability"
     | "flightCapabilities"
@@ -401,7 +402,10 @@ export function resolveFlightCapabilities(
     const suppressed = Boolean(cap.suppressedByAntimagic);
     if (inAntimagic && suppressed) continue;
 
-    let speed = cap.speedFeet;
+    // Fell Flight follows the creature's current base land speed, not a fixed
+    // number from the cast; conventional flight modifiers below apply once.
+    const followsLand = cap.sourceId === "invocation:fell-flight";
+    let speed = followsLand ? actor.speed : cap.speedFeet;
     if (cap.affectedByMediumOrHeavyLoad && heavyOrMediumArmor) {
       speed = cap.encumberedSpeedFeet ?? Math.min(speed, 40);
     }
@@ -446,6 +450,7 @@ export function resolveFlightCapabilities(
 export function getBestFlightCapability(
   actor: Pick<
     Combatant,
+    | "speed"
     | "flySpeed"
     | "flyManeuverability"
     | "flightCapabilities"
@@ -470,6 +475,7 @@ export function effectiveFlySpeedFeet(
 export function canCombatantFly(
   actor: Pick<
     Combatant,
+    | "speed"
     | "flySpeed"
     | "flyManeuverability"
     | "flightCapabilities"

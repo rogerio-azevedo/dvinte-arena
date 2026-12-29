@@ -623,6 +623,11 @@ export function classifyCombatAction(
         labelPt: "Habilidade especial",
       };
     }
+    case "warlock-invocation":
+      return {
+        actionKind: "spells", resourceKind: "none", alwaysSafeFallback: false,
+        labelPt: "Invocação utilitária de Bruxo à vontade",
+      };
     case "eldritch-blast":
     case "eldritch-glaive":
       if (action.hellfire) {

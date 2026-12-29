@@ -702,7 +702,7 @@ export function handleFlightEffectsRemoved(
   if (remainingCaps.length > 0) return;
 
   const hasGentle = removedFlight.some((e) => Boolean(e.grantsFlight?.gentleDescentOnEnd));
-  const label = reason === "dispelled" ? "magia Voo dissipada" : "magia Voo expirou";
+  const label = reason === "dispelled" ? "efeito de voo dissipado" : "efeito de voo expirou";
   if (hasGentle && !inAntimagic) {
     triggerGentleDescent(state, unit, rng, hooks, label);
   } else {

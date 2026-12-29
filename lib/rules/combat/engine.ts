@@ -470,6 +470,7 @@ import {
   resolveBindVestigeCombatAction,
   resolveEldritchBlastAction,
   resolveEldritchGlaiveAction,
+  resolveWarlockUtilityAction,
   resolveFiendishResilienceAction,
   resolveHellfireInfusionAction,
   resolveHellfireShieldBlast,
@@ -477,7 +478,7 @@ import {
   tickTurnStartWarlockBinder,
   type WarlockCombatHooks,
 } from "./warlock-binder";
-import { resolveEldritchBlastMetrics } from "../warlock";
+import { getWarlockInvocation, resolveEldritchBlastMetrics } from "../warlock";
 import type {
   Ability,
   AbilitySpec,
@@ -15072,6 +15073,26 @@ function finishInterruptedAction(
   } else if (action.type === "cast") {
     resolveSpell(state, actor, action, rng, { skipProvoke: true });
     spendCastActionForSpell(actor, action.spellId);
+  } else if (action.type === "warlock-invocation") {
+    const damageTaken = initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
+    const inv = getWarlockInvocation(action.abilityId ?? "");
+    let disrupted = false;
+    if (damageTaken > 0 && inv) {
+      const dc = 10 + damageTaken + inv.equivalentSpellLevel;
+      const roll = rollD20(rng);
+      const bonus = concentrationBonus(actor);
+      const total = roll + bonus;
+      disrupted = total < dc;
+      log(state, {
+        type: "concentration", actorId: actor.id, dice: [{ sides: 20, value: roll }],
+        bonus, dc, total,
+        message: disrupted
+          ? `${actor.name} perde ${inv.namePt} após sofrer ${damageTaken} de dano (${total} vs CD ${dc}).`
+          : `${actor.name} mantém Concentração para ${inv.namePt} (${total} vs CD ${dc}).`,
+      });
+    }
+    if (!disrupted && canAct(actor)) resolveWarlockUtilityAction(state, actor, action, rng, warlockHooks(), { skipConcentration: true });
+    spendStandardAction(actor);
   } else if (action.type === "eldritch-blast") {
     const damageTaken =
       initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
@@ -17132,6 +17153,18 @@ function applyActionImpl(
       resolveItem(next, actor, action, rng);
       spendStandardAction(actor);
     }
+  } else if (action.type === "warlock-invocation") {
+    const hpBefore = actor.hp;
+    if (!chosen.defensive && threatenedByEnemy(next, actor)) {
+      const result = provokeAoo(next, actor, actor.position, rng, "invocação", {
+        aooMode, interrupted: chosen, remainingPath: [], moveOpts: {}, initiatorHpBefore: hpBefore,
+      });
+      if (result === "paused") paused = true;
+      else if (result === "ok" && canAct(actor)) finishInterruptedAction(next, actor, chosen, rng, hpBefore);
+    } else {
+      resolveWarlockUtilityAction(next, actor, chosen, rng, warlockHooks());
+      spendStandardAction(actor);
+    }
   } else if (action.type === "eldritch-blast") {
     const hpBefore = actor.hp;
     if (!chosen.defensive && threatenedByEnemy(next, actor)) {
@@ -17271,6 +17304,7 @@ function applyActionImpl(
     action.type === "greater-turn-undead" ||
     action.type === "eldritch-blast" ||
     action.type === "eldritch-glaive" ||
+    action.type === "warlock-invocation" ||
     action.type === "use-item" ||
     action.type === "stabilize" ||
     action.type === "wake-ally" ||

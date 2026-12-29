@@ -325,7 +325,10 @@ export function resolveVisionProfile(input: {
   for (const effect of effects) {
     if (!isVisionEffectActive(effect)) continue;
     const spec = effect.effectSpecId.toLowerCase();
-    if (spec === "spell:darkvision" || spec === "darkvision") {
+    if (spec === "invocation:see-the-unseen") {
+      darkvisionFeet = Math.max(darkvisionFeet, 60);
+      seeInvisibility = true;
+    } else if (spec === "spell:darkvision" || spec === "darkvision") {
       darkvisionFeet = Math.max(darkvisionFeet, 60);
     } else if (spec === "spell:low-light-vision") {
       lowLightMultiplier = Math.max(lowLightMultiplier, 2);

@@ -56,6 +56,7 @@ import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import {
   ActionBar,
   actorHasMagic,
+  canCastDefensively,
   attackChoiceAvailable,
   matchesAttackChoice,
   readySpells,
@@ -362,7 +363,7 @@ export function ArenaClient({
       : "lethal";
   const fleshChoice = useFleshrakerAttackChoice({state:combat,actor,legal:maneuverLegal,enabled:playerTurn,mode:effectiveMode,attackChoice:activeAttackChoice,damageMode:activeDamageMode,maneuver:naturalManeuver.choice});
   const activeDefensiveCast =
-    defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
+    defensiveCast && canCastDefensively(legal);
   const combatantNames = useMemo(
     () => Object.fromEntries(combat.combatants.map((combatant) => [combatant.id, combatant.name])),
     [combat.combatants],
@@ -1395,7 +1396,14 @@ export function ArenaClient({
       mode={effectiveMode}
       spellId={effectiveSpellId}
       spellEntryId={effectiveSpellEntryId}
-      legal={legal}
+      legal={legal.filter((action) => {
+        // Invocations use list buttons rather than map target selection; apply
+        // the same Fog-of-War presentation gate to avoid identifying concealed foes.
+        if (action.type !== "eldritch-blast" && action.type !== "eldritch-glaive") return true;
+        if (!effectiveVision?.enabled || effectiveVision.gmTranslucentOverlay) return true;
+        const target = combat.combatants.find((c) => c.id === action.targetId);
+        return Boolean(target && (target.team === viewerTeam || isPositionVisibleInProjection(effectiveVision, target.position, target.size)));
+      })}
       hint={massCast.selection?"Selecione os alvos da magia e confirme em Conjurar.":turnHint}
       result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine batch={view.batch} stages={view.visibleStages} /> : null}
       disabled={!playerTurn || animating || view.playing}
