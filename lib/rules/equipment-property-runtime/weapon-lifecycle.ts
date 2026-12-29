@@ -5,6 +5,7 @@ import { activeNegativeLevels } from "../negative-levels";
 import { hasAntimagicSuppressionAt } from "../flight";
 import { evaluateAlignmentWielding,type WeaponProperty } from "./weapon-v2";
 import { alignmentTags,validWeaponV2Certificate } from "./weapon-v2-runtime";
+import { mercifulCommandOption } from "./weapon-v9-runtime";
 import { ELEMENT_COMMAND_LABEL,WEAPON_PROPERTY_RUNTIME_VERSION,elementCommandEnergy,isElementCommandProperty,sanitizeWeaponAlignmentHpDelta,sanitizeWeaponElementCommands,weaponAlignmentVitalsHpDelta,weaponElementIsArmed,type ElementCommandProperty,type WeaponAlignmentSource } from "./weapon-property-state";
 
 const aligned = {"ability-weap-holy":"holy","ability-weap-unholy":"unholy","ability-weap-axiomatic":"axiomatic","ability-weap-anarchic":"anarchic"} as const;
@@ -85,8 +86,10 @@ export function carryWeaponElementCommands(previous:CombatState|undefined,party:
 export function weaponElementCommandOptions(actor:Combatant):{instanceId:string;propertyId:ElementCommandProperty;armed:boolean}[] {
   if(actor.weaponPropertyRuntimeVersion!==WEAPON_PROPERTY_RUNTIME_VERSION)return [];
   const cert=equippedCertificate(actor);
-  if(!cert)return [];
-  return cert.propertyIds.filter(isElementCommandProperty).filter(p=>cert.propertyIds.filter(q=>isElementCommandProperty(q)&&elementCommandEnergy(p)===elementCommandEnergy(q)).length===1).map(propertyId=>({instanceId:cert.instanceId,propertyId,armed:!weaponElementIsArmed(actor,cert.instanceId,propertyId)}));
+  const merciful=mercifulCommandOption(actor);
+  const properties=(cert?.propertyIds??[]) as readonly string[];
+  const elemental=cert?properties.filter(isElementCommandProperty).filter(p=>properties.filter(q=>isElementCommandProperty(q)&&elementCommandEnergy(p)===elementCommandEnergy(q)).length===1).map(propertyId=>({instanceId:cert.instanceId,propertyId,armed:!weaponElementIsArmed(actor,cert.instanceId,propertyId)})):[];
+  return [...elemental,...(merciful?[merciful]:[])];
 }
 export function executeWeaponElementCommand(actor:Combatant,instanceId:string,propertyId:unknown,armed:boolean):string|null {
   if(!isElementCommandProperty(propertyId)||!weaponElementCommandOptions(actor).some(c=>c.instanceId===instanceId&&c.propertyId===propertyId&&c.armed===armed))return null;

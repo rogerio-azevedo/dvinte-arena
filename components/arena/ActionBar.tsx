@@ -2,6 +2,7 @@
 import { MassCastPicker } from "./MassCastPicker";
 import { useMassCastSelection,type MassCastSelection } from "./useMassCastSelection";
 import { NaturalManeuverControls, type useNaturalManeuverControls } from "./NaturalManeuverControls";
+import { mercifulActive } from "@/lib/rules/equipment-property-runtime/weapon-v9-runtime";
 import { ELEMENT_COMMAND_LABEL,isElementCommandProperty } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
 import { effectiveBab } from "@/lib/rules/base-attack";
 
@@ -713,7 +714,8 @@ export function ActionBar({
   const divineWholeness = legal.find((action) => action.type === "divine-wholeness");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
   const weaponCommands=legal.filter(a=>a.type==="weapon-element-command"&&isElementCommandProperty(a.abilityId)&&typeof a.armed==="boolean");
-  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0;
+  const defendingActions=legal.filter(a=>a.type==="weapon-defending-allocation");
+  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0||defendingActions.length>0;
   const items = legal.filter((action) => action.type === "use-item");
   const escapeGrapple = legal.find(
     (action) => action.type === "grapple-escape" && action.escapeMethod === "grapple",
@@ -1688,6 +1690,7 @@ export function ActionBar({
 
   const swapList = (
     <div className="space-y-1.5">
+      {defendingActions.map(action=><button key={`defending:${action.itemId}:${action.amount}`} type="button" disabled={disabled} className="block w-full min-h-10 rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] px-3 py-2" onClick={()=>{onAction(action);setDrawer(null);}}>Defensora +{action.amount} CA <span className="block text-xs text-[#b9a48a]">–{action.amount} ataque e dano · ação livre até próximo turno</span></button>)}
       {weaponCommands.map(action=>isElementCommandProperty(action.abilityId)&&(
         <button key={`${action.itemId}:${action.abilityId}`} type="button" disabled={disabled}
           className={`block w-full rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] disabled:opacity-45 ${phone?"min-h-12 px-4 py-2.5":"px-3 py-2"}`}
@@ -3313,7 +3316,7 @@ export function ActionBar({
       }`}
       onClick={() => toggleDrawer("swap")}
     >
-      {phone || weaponCommands.length>0 ? "Armas" : "Trocar arma"}
+      {phone || (weaponCommands.length>0||defendingActions.length>0) ? "Armas" : "Trocar arma"}
     </button>
   );
 
@@ -3335,8 +3338,11 @@ export function ActionBar({
     </button>
   );
 
+  const mercifulConfigured=Boolean(actor&&actor.attacks.some(a=>mercifulActive(actor,a)));
   const damageModeToggle =
-    mode === "attack" && hasNonlethalToggle && onDamageMode ? (
+    mode==="attack"&&mercifulConfigured ? (
+      <span className="rounded-lg border border-sky-600/50 bg-sky-900/40 px-3 py-2 text-xs text-sky-100" title="O efeito pode ser suprimido por antimagia; para desligar, use Armas no seu turno.">Misericordiosa comandada · +1d6 não letal (se não suprimida)</span>
+    ) : mode === "attack" && hasNonlethalToggle && onDamageMode ? (
       <div
         role="group"
         aria-label="Modo de dano do ataque"
@@ -4211,7 +4217,7 @@ export function ActionBar({
           </BottomSheet>
         )}
         {activeDrawer === "swap" && hasWeaponDrawer && (
-          <BottomSheet title={weaponCommands.length?"Armas":"Trocar arma"} onClose={() => setDrawer(null)}>
+          <BottomSheet title={(weaponCommands.length||defendingActions.length)?"Armas":"Trocar arma"} onClose={() => setDrawer(null)}>
             {swapList}
           </BottomSheet>
         )}
@@ -4237,7 +4243,7 @@ export function ActionBar({
         : activeDrawer === "tactics"
           ? "Talentos e táticas"
           : activeDrawer === "swap"
-            ? (weaponCommands.length?"Armas":"Trocar arma")
+            ? ((weaponCommands.length||defendingActions.length)?"Armas":"Trocar arma")
             : activeDrawer === "items"
               ? "Itens"
               : activeDrawer === "transform"

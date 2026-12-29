@@ -2,12 +2,13 @@
 export const WEAPON_PROPERTY_RUNTIME_VERSION = "weapon-alignment-command-v1" as const;
 export type WeaponAlignmentProperty = "holy" | "unholy" | "axiomatic" | "anarchic";
 export interface WeaponAlignmentSource {instanceId:string; property:WeaponAlignmentProperty}
-export const ELEMENT_COMMAND_PROPERTIES = ["ability-weap-flaming","ability-weap-flaming-burst","ability-weap-frost","ability-weap-icy-burst","ability-weap-shock","ability-weap-shocking-burst"] as const;
+export const ELEMENT_COMMAND_PROPERTIES = ["ability-weap-flaming","ability-weap-flaming-burst","ability-weap-frost","ability-weap-icy-burst","ability-weap-shock","ability-weap-shocking-burst","ability-weap-merciful"] as const;
 export type ElementCommandProperty = typeof ELEMENT_COMMAND_PROPERTIES[number];
 export interface WeaponElementCommand {instanceId:string; propertyId:ElementCommandProperty; armed:boolean}
 export const ELEMENT_COMMAND_LABEL: Record<ElementCommandProperty,string> = {
   "ability-weap-flaming":"Flamejante", "ability-weap-flaming-burst":"Explosão Flamejante",
   "ability-weap-frost":"Gélida", "ability-weap-icy-burst":"Explosão Gélida",
+  "ability-weap-merciful":"Misericordiosa (Merciful)",
   "ability-weap-shock":"Elétrica", "ability-weap-shocking-burst":"Explosão Elétrica",
 };
 export function isElementCommandProperty(id:unknown):id is ElementCommandProperty {
@@ -16,7 +17,7 @@ export function isElementCommandProperty(id:unknown):id is ElementCommandPropert
 export function elementCommandEnergy(id:ElementCommandProperty):string {
   if(id==="ability-weap-flaming"||id==="ability-weap-flaming-burst")return "fire";
   if(id==="ability-weap-frost"||id==="ability-weap-icy-burst")return "cold";
-  return "electricity";
+  return id==="ability-weap-merciful"?"merciful":"electricity";
 }
 export function sanitizeWeaponElementCommands(raw:unknown):WeaponElementCommand[] {
   if(!Array.isArray(raw)||raw.length>64)return [];

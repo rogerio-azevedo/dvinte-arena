@@ -316,6 +316,7 @@ function projectPvpCombatForViewer(
         weaponAlignmentSources: undefined,
         weaponAlignmentHpDeltaApplied: undefined,
         weaponElementCommands: undefined,
+        weaponDefendingAllocation: undefined,
         spellResistance: 0,
         turnResistance: undefined,
         turnUndeadLevel: undefined,

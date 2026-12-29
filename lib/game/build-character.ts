@@ -1,6 +1,7 @@
 import { buildWeaponV8Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v8-riders";
 import { isPersonal } from "@/lib/minis/personal";
 import { WEAPON_PROPERTY_RUNTIME_VERSION } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
+import { buildWeaponV9Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v9-runtime";
 import { buildWeaponV7Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v7-riders";
 import { buildWeaponV2Certificate, exactPrimaryWeaponInstance } from "@/lib/rules/equipment-property-runtime/weapon-v2-runtime";
 import { domainSpellCircle, findDomainSpellCircle } from "./domain-spells";
@@ -1096,6 +1097,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const { race, weapon } = summary;
   const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
   const special = weaponSpecialAbilitiesForItem(focused, itemId);
+  const equipmentWeaponV9 = buildWeaponV9Certificate(focused,itemId,weapon.kind);
   const equipmentWeaponV7 = buildWeaponV7Certificate(focused,itemId,weapon.kind);
   const equipmentWeaponV2 = buildWeaponV2Certificate(focused, itemId, weapon.kind);
   const equipmentWeaponV8 = buildWeaponV8Certificate(focused, itemId, weapon.kind, weapon.damageType);
@@ -1132,6 +1134,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
         ? { woodenWeapon: isWoodenMeleeWeapon(focused, itemId, weapon.id) }
         : {}),
       ...(special.extraDamage ? { extraDamage: special.extraDamage } : {}),
+      ...(equipmentWeaponV9 ? {equipmentWeaponV9} : {}),
       ...(equipmentWeaponV7 ? {equipmentWeaponV7} : {}),
       ...(equipmentWeaponV2 ? {equipmentWeaponV2} : {}),
       ...(equipmentWeaponV8 ? {equipmentWeaponV8} : {}),
@@ -1553,7 +1556,7 @@ export function combatantFromBuild(
     }
   }
   combatant.alignment = build.alignment;
-  if(attack.equipmentWeaponV2)combatant.weaponPropertyRuntimeVersion = WEAPON_PROPERTY_RUNTIME_VERSION;
+  if(attack.equipmentWeaponV2||attack.equipmentWeaponV9)combatant.weaponPropertyRuntimeVersion = WEAPON_PROPERTY_RUNTIME_VERSION;
   if (build.deityId) combatant.deityId = build.deityId;
   combatant.saves = { ...summary.saves };
   combatant.dodge = summary.dodge;

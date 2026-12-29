@@ -1,3 +1,4 @@
+import { defendingValue,mercifulActive } from "./equipment-property-runtime/weapon-v9-runtime";
 import { weaponRangeIncrement } from "./equipment-property-runtime/weapon-v7-riders";
 import { reconcileTemporaryHpSources } from "./temporary-hp";
 import { effectiveBab } from "./base-attack";
@@ -416,6 +417,7 @@ export function combatantAcFast(
   const effDex = denyDex ? Math.min(0, dexMod) : Math.min(dexMod, target.maxDex ?? dexMod);
   const effDodge = denyDex ? 0 : dodge;
   const effCover = cover >= 99 ? 0 : cover;
+  const defending=defendingValue(target,opts.state);
   if (kind === "touch") {
     return (
       10 +
@@ -429,7 +431,7 @@ export function combatantAcFast(
       stunnedPenalty +
       blindedPenalty +
       ragePenalty +
-      effCover
+      effCover + defending
     );
   }
   const wornArmor = resolveWornArmorBonus(target);
@@ -457,7 +459,7 @@ export function combatantAcFast(
     stunnedPenalty +
     blindedPenalty +
     ragePenalty +
-    effCover
+    effCover + defending
   );
 }
 
@@ -1123,6 +1125,8 @@ export function combatantAcBreakdown(
     });
   }
 
+  const defending=defendingValue(target,opts.state);
+  if(defending)contributions.push({label:"Defensora",value:defending,bonusType:"untyped",status:"applied"});
   const total =
     kind === "touch"
       ? 10 +
@@ -1138,7 +1142,7 @@ export function combatantAcBreakdown(
         blindedPenalty +
         ragePenalty +
         effDelta.penalty +
-        effCover
+        effCover + defending
       : armorClass({
           dexMod: denyDex ? Math.min(0, dexMod) : dexMod,
           size: target.size,
@@ -1157,7 +1161,7 @@ export function combatantAcBreakdown(
         blindedPenalty +
         ragePenalty +
         effDelta.penalty +
-        effCover;
+        effCover + defending;
 
   return {
     total,
@@ -1628,11 +1632,13 @@ export function effectiveAttackProfileBreakdown(
     });
   }
 
+  const defending=defendingValue(actor,undefined,attack);
+  if(defending)attackContributions.push({label:"Defensora",value:-defending,bonusType:"penalty",status:"applied"});
   const attackBonus =
     effectiveBab(actor) +
     chosen.value +
     sizeMod +
-    attack.attackBonus +
+    attack.attackBonus - defending +
     effectAtk.total -
     power -
     expertise +
@@ -1742,8 +1748,10 @@ export function effectiveAttackProfileBreakdown(
     });
   }
 
-  const damageBonus = effectiveStrDamage + attack.damageBonus + effectDmg.total + powerDamage;
+  if(defending)damageContributions.push({label:"Defensora",value:-defending,bonusType:"penalty",status:"applied"});
+  const damageBonus = effectiveStrDamage + attack.damageBonus + effectDmg.total + powerDamage - defending;
   const damageContextual: ModifierContribution[] = [];
+  if(mercifulActive(actor,attack))damageContextual.push({label:"Misericordiosa: +1d6 (não letal)",value:1,bonusType:"item",status:"contextual"});
   if (actor.sneakAttackDice > 0) {
     damageContextual.push({
       label: `Ataque Furtivo (+${actor.sneakAttackDice}d6)`,
