@@ -1,0 +1,146 @@
+import {describe,it,expect} from "vitest";
+import {applyEconomyCommand,previewComposedPurchase} from "@/lib/server/economy";
+import {equipItemByInstance} from "@/lib/game/inventory";
+import {combatantFromBuild} from "@/lib/game/build-character";
+import {getEquipmentAbilityShard} from "@/lib/data/compendium/shards";
+import type {CharacterBuild,Combatant} from "../types";
+import {
+  SPELL_STORING_ID,SpellStoragePreviewSchema,openEmptySpellStoragePreview,settleSpellStorageLoad,offerSpellStorageDischarge,
+  planSpellStorageDischarge,settleSpellStorageDischarge,declineSpellStorageDischarge,projectSpellStoragePreviewForOwner,
+  type SpellStoragePreview,type SpellStorageAuthority,type SettledLoadCast,type SettledWeaponHit,type SettledItemCast,
+} from "./spell-storing-contract";
+const base:CharacterBuild={id:"spell-storage-mage",name:"Mago sintético",raceId:"human",classId:"wizard",level:13,alignment:"NB",baseScores:{str:10,dex:14,con:14,int:18,wis:10,cha:8},levelScores:{},skillRanks:{},feats:[],weaponId:"club",armorId:"none",shieldId:null,spells:[],gear:{},xp:78000,goldCp:50_000_000};
+const auth:SpellStorageAuthority={scopeId:"mesa-pilot-test",actorId:base.id,authenticatedUserId:"owner",gmPilotEnabled:true,isolatedMesaPreview:true};
+function fixture(properties=[SPELL_STORING_ID]){
+  const buy=applyEconomyCommand(base,{action:"compose-buy",baseId:"club",enhancement:1,masterwork:true,specialAbilityIds:properties});
+  if(!buy.ok||!buy.ledgerEntry?.instanceId)throw Error("synthetic purchase failed");
+  const instanceId=buy.ledgerEntry.instanceId;
+  const equipped=equipItemByInstance(buy.build,{instanceId,slot:"weapon"});
+  if(!equipped.ok)throw Error(equipped.error);
+  const actor:Combatant=combatantFromBuild(equipped.build,{x:3,y:3});
+  actor.ownerId="owner";actor.usedStandard=false;actor.usedFullRound=false;
+  actor.casterProgressions=[{listId:"wizard",labelPt:"Mago",casting:"prepared",caster:"arcane",spellAbility:"int",casterLevel:13,effectiveTableLevel:13,maxUnlockedCircle:7,baseSlotsPerDay:[]}];
+  actor.preparedEntries=[{entryId:"exact-1",spellId:"shocking-grasp",circle:1,progressionId:"wizard",domainRestricted:false,executable:true,spent:false},
+    {entryId:"exact-2",spellId:"shocking-grasp",circle:1,progressionId:"wizard",domainRestricted:false,executable:true,spent:false},
+    {entryId:"other",spellId:"magic-missile",circle:1,progressionId:"wizard",domainRestricted:false,executable:true,spent:false}];
+  actor.spells=[{id:"shocking-grasp",remaining:2},{id:"magic-missile",remaining:1}];actor.spellSlots=[{level:1,remaining:3,max:3}];
+  const e={actor,items:equipped.build.inventoryInstances!};
+  const loadedActor=structuredClone(actor);loadedActor.preparedEntries![0]!.spent=true;loadedActor.spells[0]!.remaining--;loadedActor.usedStandard=true;
+  const cast:SettledLoadCast={castId:"cast-1",entryId:"exact-1",spellId:"shocking-grasp",circle:1,time:"standard",targetInstanceId:instanceId,completedSuccessfully:true,componentsAndRestrictionsSettled:true,antimagicSuppressed:false,afterActor:loadedActor};
+  const hit:SettledWeaponHit={hitId:"hit-1",runId:"run-1",actorId:actor.id,targetId:"target-1",weaponInstanceId:instanceId,attackProfileId:actor.weaponItemId!,landed:true,damageAfterMitigation:5,actualCreature:true,targetEligibleAfterHit:true,antimagicSuppressed:false,continuationHeld:true};
+  return {e,instanceId,cast,hit};
+}
+function unwrap(r:ReturnType<typeof openEmptySpellStoragePreview>):SpellStoragePreview {if(!r.ok)throw Error(r.reason);return r.state;}
+function op(s:SpellStoragePreview,opId:string){return {opId,expectedRevision:s.revision};}
+function start(){const f=fixture();return {...f,empty:unwrap(openEmptySpellStoragePreview(auth,f.e,f.instanceId,true))};}
+function charged(){const f=start();const state=unwrap(settleSpellStorageLoad(f.empty,auth,f.e,op(f.empty,"load"),f.cast));return {...f,state};}
+function pending(){const f=charged();const state=unwrap(offerSpellStorageDischarge(f.state,auth,f.e,op(f.state,"offer"),f.hit));
+ const itemCast:SettledItemCast={hitId:f.hit.hitId,runId:f.hit.runId,targetId:f.hit.targetId,instanceId:f.instanceId,castId:f.cast.castId,spellId:"shocking-grasp",attemptedAsItem:true,actionCost:"free",additionalAttackRoll:false,sourceSlotSpent:false,hostCasterLevelPolicySettled:true,spellResistanceAndMitigationSettled:true,outcome:"applied"};return {...f,state,itemCast};}
+
+describe("Spell storing private preview contract (no live cast ingress)",()=>{
+ it("uses the existing canonical +1 forged physical weapon, never promotes the badge",()=>{
+  const property=getEquipmentAbilityShard().find(x=>x.id===SPELL_STORING_ID);
+  expect(property?.support).toBe("reference");expect(property?.pricing).toEqual({kind:"bonus-equivalent",bonusEquivalent:1});
+  expect(previewComposedPurchase({mode:"equipment",baseId:"longbow",enhancement:1,masterwork:true,specialAbilityIds:[SPELL_STORING_ID]}).ok).toBe(false);
+  const f=start();expect(f.empty.charge).toBeNull();expect(f.empty.instanceId).toBe(f.instanceId);
+ });
+ it("rejects other owner, no GM consent, no isolated preview, wrong/no physical instance",()=>{
+  const f=fixture();
+  expect(openEmptySpellStoragePreview(auth,f.e,f.instanceId,false)).toMatchObject({ok:false,reason:"existing-or-unknown-ledger"});
+  for(const a of [{...auth,authenticatedUserId:"intruder"},{...auth,gmPilotEnabled:false},{...auth,isolatedMesaPreview:false}])expect(openEmptySpellStoragePreview(a,f.e,f.instanceId,true).ok).toBe(false);
+  expect(openEmptySpellStoragePreview(auth,f.e,"different",true).ok).toBe(false);
+  expect(openEmptySpellStoragePreview(auth,{...f.e,items:[]},f.instanceId,true).ok).toBe(false);
+  expect(openEmptySpellStoragePreview(auth,{...f.e,items:[...f.e.items,...f.e.items]},f.instanceId,true).ok).toBe(false);
+  expect(openEmptySpellStoragePreview(auth,{...f.e,actor:{...f.e.actor,meldedEquipment:true}},f.instanceId,true).ok).toBe(false);
+  const normal=fixture(["ability-weap-flaming"]);expect(openEmptySpellStoragePreview(auth,normal.e,normal.instanceId,true).ok).toBe(false);
+ });
+ it("charges one exact prepared C1 use, mirrors once, no extra upkeep or source mutation",()=>{
+  const f=start(),before=JSON.stringify(f.e.actor);
+  const loaded=unwrap(settleSpellStorageLoad(f.empty,auth,f.e,op(f.empty,"load"),f.cast));
+  expect(loaded.charge).toMatchObject({spellId:"shocking-grasp",entryId:"exact-1",loadCasterLevel:13});expect(loaded.revision).toBe(1);
+  expect(JSON.stringify(f.e.actor)).toBe(before);expect(f.cast.afterActor.preparedEntries!.filter(x=>x.spent).map(x=>x.entryId)).toEqual(["exact-1"]);
+  // No slot spent in the contract: host atomically commits the already resolved afterActor and ledger.
+  expect(settleSpellStorageLoad(loaded,auth,f.e,op(loaded,"new-load"),f.cast)).toMatchObject({ok:false,reason:"already-charged"});
+  expect(settleSpellStorageLoad(f.empty,auth,f.e,{expectedRevision:1,opId:"load"},f.cast)).toMatchObject({ok:false,reason:"stale-revision"});
+ });
+ it.each(["fireball","scorching-ray","shield","dispel-magic","polymorph"])("does not admit unverified spell %s (including area/effect/self/other slots)",(spell)=>{
+  const f=start();expect(settleSpellStorageLoad(f.empty,auth,f.e,op(f.empty,"load"),{...f.cast,spellId:spell}).ok).toBe(false);
+ });
+ it("denies wrong cast context, failed cast, AMF or unsettled components",()=>{
+  const f=start();for(const cast of [{...f.cast,circle:4},{...f.cast,completedSuccessfully:false},{...f.cast,componentsAndRestrictionsSettled:false},{...f.cast,antimagicSuppressed:true},{...f.cast,targetInstanceId:"another"}])
+    expect(settleSpellStorageLoad(f.empty,auth,f.e,op(f.empty,"load"),cast).ok).toBe(false);
+ });
+ it("requires canonical debit: wrong occurrence, double debit, no debit, extra slot, no standard spent are rejected",()=>{
+  const f=start();const orig=f.cast.afterActor;
+  for(const bad of [structuredClone(f.e.actor),{...orig,usedStandard:false},{...orig,preparedEntries:orig.preparedEntries!.map(e=>({...e,spent:true}))},{...orig,spells:orig.spells.map(e=>({...e,remaining:0}))},{...orig,spellSlots:[{level:1,remaining:2,max:3}]}])
+    expect(settleSpellStorageLoad(f.empty,auth,f.e,op(f.empty,"load"),{...f.cast,afterActor:bad}).ok).toBe(false);
+  expect(settleSpellStorageLoad(f.empty,auth,f.e,op(f.empty,"load"),{...f.cast,entryId:"exact-2"}).ok).toBe(false);
+ });
+ it("allows no duplicate IDs or special origins and records effective source CL after negative levels",()=>{
+  const f=start();for(const entryPatch of [{domainRestricted:true},{executable:false},{spent:true},{circle:2},{progressionId:"cleric"}]){
+    const e=structuredClone(f.e);Object.assign(e.actor.preparedEntries![0]!,entryPatch);
+    expect(settleSpellStorageLoad(f.empty,auth,e,op(f.empty,"load"),f.cast).ok).toBe(false);
+  }
+  const dup=structuredClone(f.e);dup.actor.preparedEntries!.push(dup.actor.preparedEntries![0]!);
+  expect(settleSpellStorageLoad(f.empty,auth,dup,op(f.empty,"load"),f.cast).ok).toBe(false);
+  const drained=structuredClone(f.e);drained.actor.negativeLevels=2;
+  const r=unwrap(settleSpellStorageLoad(f.empty,auth,drained,op(f.empty,"load"),f.cast));expect(r.charge?.loadCasterLevel).toBe(11);
+ });
+ it("only offers on exact damaging physical hit, not miss/no damage/AMF/object/pending continuation",()=>{
+  const f=charged();for(const patch of [{landed:false},{damageAfterMitigation:0},{damageAfterMitigation:-1},{damageAfterMitigation:NaN},{actualCreature:false},{targetEligibleAfterHit:false},{antimagicSuppressed:true},{continuationHeld:false},{weaponInstanceId:"wrong"},{attackProfileId:"wrong"},{actorId:"wrong"},{targetId:f.e.actor.id}])
+    expect(offerSpellStorageDischarge(f.state,auth,f.e,op(f.state,"offer"),{...f.hit,...patch}).ok).toBe(false);
+  expect(f.state.charge?.spellId).toBe("shocking-grasp");expect(f.state.pending).toBeNull();
+ });
+ it("decline preserves charge; same hit cannot prompt again; next hit can",()=>{
+  const f=pending();const copy=JSON.parse(JSON.stringify(f.state)) as SpellStoragePreview;
+  const declined=unwrap(declineSpellStorageDischarge(copy,auth,f.e,op(copy,"decline"),f.hit.hitId));
+  expect(declined.pending).toBeNull();expect(declined.charge).toEqual(f.state.charge);
+  expect(offerSpellStorageDischarge(declined,auth,f.e,op(declined,"repeat"),f.hit).ok).toBe(false);
+  expect(offerSpellStorageDischarge(declined,auth,f.e,op(declined,"next"),{...f.hit,hitId:"hit-2"}).ok).toBe(true);
+ });
+ it("owner-only projection contains stored name and opaque decision, no source, target, CL or data leak",()=>{
+  const f=pending();
+  expect(projectSpellStoragePreviewForOwner(f.state,auth,f.e)).toEqual({instanceId:f.instanceId,storedSpellId:"shocking-grasp",storedSpellNamePt:"Toque Chocante",pendingHitId:"hit-1"});
+  expect(projectSpellStoragePreviewForOwner(f.state,{...auth,authenticatedUserId:"intruder"},f.e)).toBeUndefined();
+  expect(projectSpellStoragePreviewForOwner(f.state,{...auth,scopeId:"other"},f.e)).toBeUndefined();
+  expect(declineSpellStorageDischarge(f.state,{...auth,authenticatedUserId:"intruder"},f.e,op(f.state,"decline"),f.hit.hitId).ok).toBe(false);
+ });
+ it("plan fixes struck target, item/free action, RM, mitigation, no second attack or source spend",()=>{
+  const f=pending();const before=JSON.stringify(f.state);
+  expect(planSpellStorageDischarge(f.state,auth,f.e,op(f.state,"cast"),f.hit.hitId,true,false)).toMatchObject({ok:true,source:"item",targetId:f.hit.targetId,actionCost:"free",requiresSpellResistance:true,requiresEnergyMitigation:true,requiresAdditionalAttackRoll:false,spendSourceSlot:false});
+  expect(planSpellStorageDischarge(f.state,auth,f.e,op(f.state,"cast"),f.hit.hitId,true,true).ok).toBe(false);
+  expect(planSpellStorageDischarge(f.state,auth,f.e,op(f.state,"cast"),"wrong",true,false).ok).toBe(false);
+  expect(JSON.stringify(f.state)).toBe(before);
+ });
+ it.each(["applied","resisted","immune"] as const)("consumes exactly once on completed item cast: %s",outcome=>{
+  const f=pending();const after=unwrap(settleSpellStorageDischarge(f.state,auth,f.e,op(f.state,"release"),{...f.itemCast,outcome},true,false));
+  const reload=JSON.parse(JSON.stringify(after)) as SpellStoragePreview;
+  expect(reload.charge).toBeNull();expect(reload.pending).toBeNull();expect(reload.revision).toBe(3);
+  expect(settleSpellStorageDischarge(reload,auth,f.e,op(reload,"release"),f.itemCast,true,false).ok).toBe(false);
+  expect(settleSpellStorageLoad(reload,auth,f.e,op(reload,"old-cast"),f.cast).ok).toBe(false);
+ });
+ it("reload after discharge allows a new exact occurrence, never refreshes the same one",()=>{
+  const f=pending();const empty=unwrap(settleSpellStorageDischarge(f.state,auth,f.e,op(f.state,"release"),f.itemCast,true,false));
+  const before=structuredClone(f.cast.afterActor);before.usedStandard=false;
+  const after=structuredClone(before);after.preparedEntries![1]!.spent=true;after.usedStandard=true;after.spells[0]!.remaining--;
+  const cast={...f.cast,castId:"cast-2",entryId:"exact-2",afterActor:after};
+  const reloaded=JSON.parse(JSON.stringify(empty)) as SpellStoragePreview;
+  const result=unwrap(settleSpellStorageLoad(reloaded,auth,{...f.e,actor:before},op(reloaded,"load-2"),cast));
+  expect(result.charge?.castId).toBe("cast-2");expect(result.revision).toBe(4);expect(after.spells[0]!.remaining).toBe(0);
+ });
+ it("charge is bound to exact real instance, not a different weapon with the same composed ID",()=>{
+  const f=charged();const other=fixture();
+  expect(other.instanceId).not.toBe(f.instanceId);
+  expect(projectSpellStoragePreviewForOwner(f.state,auth,other.e)).toBeUndefined();
+  expect(offerSpellStorageDischarge(f.state,auth,other.e,op(f.state,"offer"),f.hit).ok).toBe(false);
+ });
+ it("failed, forged, extra-roll/debit or unsettled item cast does not consume charge",()=>{
+  const f=pending();for(const patch of [{targetId:"wrong"},{runId:"wrong"},{instanceId:"wrong"},{castId:"wrong"},{spellId:"other"},{attemptedAsItem:false},{sourceSlotSpent:true},{additionalAttackRoll:true},{spellResistanceAndMitigationSettled:false},{hostCasterLevelPolicySettled:false}])
+    expect(settleSpellStorageDischarge(f.state,auth,f.e,op(f.state,"release"),{...f.itemCast,...patch},true,false).ok).toBe(false);
+  expect(f.state.charge).not.toBeNull();expect(f.state.pending).not.toBeNull();
+ });
+ it("legacy or corrupt/imported ledgers fail closed instead of refreshing the charge",()=>{
+  const f=pending();for(const state of [{...f.state,version:"legacy"},{...f.state,revision:0},{...f.state,receipts:[]},{...f.state,charge:null},{...f.state,pending:{...f.state.pending,castId:"not-loaded"}}])
+    expect(SpellStoragePreviewSchema.safeParse(state).success).toBe(false);
+ });
+});
