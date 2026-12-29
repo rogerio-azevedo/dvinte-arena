@@ -29,6 +29,7 @@ import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,require
 import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {clearFleshrakerTrainingDosesAtFreshEncounter,recordFleshrakerSecondaryPoisonDose,takeDueFleshrakerSecondaryPoisonDose,FLESHRAKER_SECONDARY_POISON_ID,FLESHRAKER_SECONDARY_POISON_LABEL} from "./fleshraker-secondary-poison";
+import {FLESHRAKER_POUNCE_GRAPPLE_SOURCE,advanceLocalPounceGrapple,localPounceOverlapActionBlocked,reconcileLocalPounceLeases,settleLocalPounceGrappleP3} from "./fleshraker-pounce-grapple-runtime";
 import {FLESHRAKER_POUNCE_TRIP_SOURCE,tryTrainingPounceTrip,logPounceGrappleAdjudication} from "./fleshraker-pounce-trip";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
@@ -165,6 +166,7 @@ import {
   hasTerrain,
   isCombatFlanking,
   isCombatThreatenedBy,
+  isPounceOverlapThreat,
   isCombatantAirborne,
   isCombatantThreatenedBy,
   isValidWalkPath,
@@ -1334,6 +1336,8 @@ export function startCombat(input: {
   catalogRevision?: string;
   fleshrakerPoisonPractice?: true;
   fleshrakerPounceTripPractice?: true;
+  fleshrakerPounceGrapplePractice?: true;
+  fleshrakerPinnedRakePractice?: true;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
   fallImpactEnabled?: boolean;
@@ -1380,6 +1384,8 @@ export function startCombat(input: {
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
     ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
     ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
+    ...(input.fleshrakerPounceTripPractice === true&&input.fleshrakerPounceGrapplePractice===true ? { fleshrakerPounceGrapplePractice:true as const } : {}),
+    ...(input.fleshrakerPounceTripPractice && input.fleshrakerPounceGrapplePractice && input.fleshrakerPoisonPractice && input.fleshrakerPinnedRakePractice ? {fleshrakerPinnedRakePractice:true as const}:{}),
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
     ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
@@ -2890,6 +2896,7 @@ function listAooReactors(
         effectiveThreatReachFeet(enemy),
         moverElev,
         combatantElevationFeet(state.map, enemy),
+        {targetId:mover.id,attackerId:enemy.id},
       ),
   );
 }
@@ -2975,6 +2982,7 @@ function logDeniedAoo(
         effectiveThreatReachFeet(enemy),
         moverElev,
         combatantElevationFeet(state.map, enemy),
+        {targetId:mover.id,attackerId:enemy.id},
       )
     ) {
       continue;
@@ -3013,13 +3021,14 @@ function provokeAoo(
     moveOpts: MoveOpts;
     movement?: boolean;
     onlyReactorId?: string;
+    onlyLeaseReactorId?:string;
     initiatorHpBefore?: number;
   },
 ): ProvokeResult {
   const movement = Boolean(opts.movement);
   const moverElev = opts.fromElevationFeet ?? combatantElevationFeet(state.map, mover);
   const wasProne = hasCondition(mover, "prone");
-  if (!opts.remainingReactorIds && !opts.onlyReactorId) {
+  if (!opts.remainingReactorIds && !opts.onlyReactorId && !opts.onlyLeaseReactorId) {
     logDeniedAoo(state, mover, from, movement, moverElev);
   }
   const reactors =
@@ -3041,9 +3050,10 @@ function provokeAoo(
               effectiveThreatReachFeet(c),
               moverElev,
               combatantElevationFeet(state.map, c),
+              {targetId:mover.id,attackerId:c.id},
             ),
         )
-      : listAooReactors(state, mover, from, movement, moverElev));
+      : listAooReactors(state, mover, from, movement, moverElev).filter(c=>!opts.onlyLeaseReactorId||c.id===opts.onlyLeaseReactorId));
 
   for (let i = 0; i < reactors.length; i++) {
     const reactor = reactors[i];
@@ -6206,12 +6216,52 @@ function resolveGrappleEscape(
   }
 }
 
+// P1C — only the exact successful Bote Hold in a NEW isolated practice.
+function pinnedFleshrakerProfiles(state:CombatState,actor:Combatant,action:CombatAction):{claw:AttackProfile;rake:AttackProfile;target:Combatant}|null {
+  if(!state.interactiveRolls?.enabled || !state.fleshrakerPinnedRakePractice || !state.fleshrakerPounceGrapplePractice || !state.fleshrakerPoisonPractice || !hasFleshrakerLeapingPounce(state,actor))return null;
+  const hold=state.holds?.find(h=>h.id===action.holdId&&h.grapplerId===actor.id&&h.targetId===action.targetId&&h.mode==="normal"&&h.pinned&&h.sourceAbilityId===FLESHRAKER_POUNCE_ID&&h.roundStarted<state.round);
+  if(!hold||!state.fleshrakerPounceGrappleLedger?.receipts.some(r=>r.outcome==="pinned"&&r.holdId===hold.id))return null;
+  const idx=state.log.findIndex(e=>e.tag==="fleshraker-pounce-private-grapple"&&e.type==="grapple-pin"&&e.holdId===hold.id&&e.actorId===actor.id&&e.targetId===hold.targetId);
+  if(idx<0||state.log.slice(idx+1).some(e=>e.holdId===hold.id&&e.type==="grapple-escape"&&e.opposed?.winner==="actor"))return null;
+  const target=state.combatants.find(c=>c.id===hold.targetId);
+  if(!target||target.hp<=0||actor.hp<=0||!canAct(actor)||actor.activeTransformation||target.activeTransformation||actor.incorporeal||target.incorporeal||hasFreedomOfMovement(target)||!hasCondition(target,"pinned")||
+    footprintCells(actor.position,actor.size).length!==1||footprintCells(target.position,target.size).length!==1||actor.position.x!==target.position.x||actor.position.y!==target.position.y||
+    isCombatantAirborne(state.map,actor)||isCombatantAirborne(state.map,target)||actor.activeEffects?.some(e=>e.sizeGrowthSnapshot)||target.activeEffects?.some(e=>e.sizeGrowthSnapshot)||
+    resolveRollControllerForCombatant(actor,state.interactiveRolls)==="gm"||resolveRollControllerForCombatant(target,state.interactiveRolls)==="gm")return null;
+  const claw=actor.attacks.find(a=>a.id==="claw-left"&&a.kind==="natural"),rake=fleshrakerChargeRake(state,actor);
+  return claw&&rake?{claw,rake,target}:null;
+}
+
+const FLESHRAKER_PINNED_RAKE_SOURCE="fleshraker-leaping-pounce:pinned-rake";
+function enqueuePinnedFleshrakerCheck(state:CombatState,actor:Combatant,action:CombatAction,rng:Rng,nowMs?:number):boolean{
+  const profiles=pinnedFleshrakerProfiles(state,actor,action),ir=state.interactiveRolls;
+  if(!profiles||!ir?.enabled)return false;
+  const target=profiles.target,ac=resolveRollControllerForCombatant(actor,ir),tc=resolveRollControllerForCombatant(target,ir);
+  const ab=grappleModifier(actor),tb=grappleModifier(target);
+  const common={maneuverKind:"grapple-damage" as const,opposedCheckKind:"grapple" as const,attackerId:actor.id,defenderId:target.id,attackerBonus:ab,defenderBonus:tb,attackerSkillLabel:"Agarrar",defenderSkillLabel:"Agarrar",sourceLabel:FLESHRAKER_PINNED_RAKE_SOURCE,action};
+  if(ac==="player"){
+    enqueuePendingRoll(ir,{kind:"opposed",subkind:"grapple",actor,dieSides:20,bonus:ab,modifiers:[{label:"Agarrar",value:ab}],dcVisibility:"hidden",sourceActorId:target.id,sourceActorName:target.name,
+      title:"Bote Saltador — Garra e Rasgar!",narrative:"Vença o teste oposto de Agarrar para aplicar os dois danos naturais.",nowMs,
+      continuation:{kind:"opposed-dual-human-initiator",...common,defenderModifiers:[{label:"Agarrar",value:tb}],...(tc==="ai"?{autoResolveDefender:true as const}:{})}});
+    return true;
+  }
+  if(ac==="ai"&&tc==="player"){
+    const attackerRoll=rollD20(rng);
+    enqueuePendingRoll(ir,{kind:"opposed",subkind:"grapple",actor:target,dieSides:20,bonus:tb,modifiers:[{label:"Agarrar",value:tb}],dcVisibility:"hidden",sourceActorId:actor.id,sourceActorName:actor.name,
+      title:"Bote Saltador — Resistir à Garra e Rasgar!",narrative:"Role Agarrar contra os danos naturais do Bote.",nowMs,
+      continuation:{kind:"opposed-dual-human-responder",...common,attackerRoll,attackerTotal:attackerRoll+ab}});
+    return true;
+  }
+  return false;
+}
+
 function resolveGrappleDamage(
   state: CombatState,
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
   preResolvedOpposed?: OpposedCheckSummary,
+  pinnedRakeRequested = false,
 ): void {
   const hold = (state.holds ?? []).find(
     (h) =>
@@ -6227,6 +6277,11 @@ function resolveGrappleDamage(
   const oppPenalty = hold.grapplerId === opponent.id && hold.mode === "member" ? -20 : 0;
   const actorBonus = grappleModifier(actor, { memberPenalty: actorPenalty });
   const oppBonus = grappleModifier(opponent, { memberPenalty: oppPenalty });
+  const profiles=pinnedFleshrakerProfiles(state,actor,action);
+  if(pinnedRakeRequested&&(!profiles||preResolvedOpposed?.actorBonus!==actorBonus||preResolvedOpposed?.targetBonus!==oppBonus)){
+    log(state,{type:"monster-ability",actorId:actor.id,targetId:opponent.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:"fleshraker-pinned-rake-manual",manualAdjudication:true,message:"Garra e Rasgar: vínculo ou atributos alterados durante o teste; adjudicação necessária."});
+    return;
+  }
   const check = preResolvedOpposed ?? resolveOpposedCheck(rng, "grapple", actorBonus, oppBonus);
   const summary = formatOpposedCheck({
     actorName: actor.name,
@@ -6266,6 +6321,28 @@ function resolveGrappleDamage(
     opposed: check,
     message: `${actor.name} vence o teste de agarrar contra ${opponent.name} (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
   });
+
+  if(profiles){
+    // One opposed win, two separate physical natural damage packets. No
+    // attack roll, confirmation, Power Attack, fabricated hit or extra action.
+    let clawWound=0;
+    for(const attack of [profiles.claw,profiles.rake]){
+      if(opponent.hp<=0||isOutOfFight(opponent)||isOutOfFight(actor))break;
+      const expr=effectiveAttackDamageDice(actor,attack),rolled=rollDice(rng,expr),dice=diceFromRolls(parseDice(expr).sides,rolled.rolls);
+      const str=abilityModifier(abilityScore(actor,"str")),effectiveStr=attack.strMultiplier!==undefined&&str>=0?Math.floor(str*attack.strMultiplier):str;
+      const amount=Math.max(1,rolled.total+attack.damageBonus+effectiveStr+activeEffectMeleeDamageBonus(actor,attack));
+      const opts:DamageOptions={damageType:attack.damageType,attackKind:attack.kind,magical:Boolean(attack.magical)||isAttackMagicalFromEffects(actor,attack)||hasMagicNaturalAttacks(actor),...(attack.material?{material:attack.material}:{})};
+      const dealt=hurt(state,opponent,amount,opts),drLabel=appliedDrLabel(opponent,amount,dealt,opts);
+      log(state,{type:"damage",actorId:actor.id,targetId:opponent.id,holdId:hold.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:attack.id==="claw-left"?"fleshraker-pinned-claw":"fleshraker-pinned-rake",dice,bonus:amount-sumDice(dice),total:amount,dealt,...(drLabel?{drLabel}:{}),
+        message:damageText({name:opponent.name,amount,dealt,drLabel,source:attack.name,hp:listedHp(opponent)})});
+      if(attack.id==="claw-left")clawWound=dealt;
+    }
+    // Complete the automatic physical packets before queuing poison: a
+    // victim killed by the Rake must not leave an orphan human Fortitude.
+    if(clawWound>0)tryPostHitPoison(state,actor,opponent,profiles.claw,rng,clawWound);
+    checkEnd(state);
+    return;
+  }
 
   const constrict = findConstrictAbility(actor);
   if (constrict) {
@@ -12898,6 +12975,10 @@ function resolveMonsterAbility(
 }
 
 export function getLegalActions(state: CombatState, actorId?: string): CombatAction[] {
+  const actions=getLegalActionsImpl(state,actorId);
+  return state.fleshrakerPounceGrapplePractice&&state.fleshrakerPounceGrappleLedger?.leases.length?actions.filter(a=>!localPounceOverlapActionBlocked(state,a)):actions;
+}
+function getLegalActionsImpl(state: CombatState, actorId?: string): CombatAction[] {
   if (state.status !== "active") return [];
   if (hasBlockingPendingRolls(state)) return [];
   if (state.pendingHellfireShield) {
@@ -14679,8 +14760,11 @@ function executeMove(
             combatantElevationFeet(state.map, e),
           ),
       );
-      if (leavesThreat) {
+      const leaseReactor=state.combatants.find(e=>e.team!==actor.team&&e.id!==actor.springTargetId&&canThreaten(e,state)&&
+        isPounceOverlapThreat(state,actor.id,e.id,from,e.position,effectiveThreatReachFeet(e),elevationAt(state.map,from),combatantElevationFeet(state.map,e)));
+      if (leavesThreat||leaseReactor) {
         const result = provokeAoo(state, actor, from, rng, "saiu de quadrado ameaçado", {
+          ...(!leavesThreat&&leaseReactor?{onlyLeaseReactorId:leaseReactor.id}:{}),
           aooMode: context.aooMode,
           interrupted: context.interrupted,
           remainingPath: path.slice(i - 1),
@@ -15950,10 +16034,12 @@ export function applyAction(
   const previousOptions = activeActionOptions;
   activeActionOptions = options;
   try {
+    if(localPounceOverlapActionBlocked(state,action))throw Error("Saia do espaço compartilhado do Bote antes desta ação.");
     const result=applyActionImpl(state, action, options);
     markThrownMovement(state,result);
     reconcileEnlargePersonSuppression(result,ev=>log(result,ev));
     reconcileWeaponAlignmentInCombat(result);
+    advanceLocalPounceGrapple(state,result,action,options.nowMs);
     return result;
   } finally {
     activeActionOptions = previousOptions;
@@ -17104,7 +17190,7 @@ function applyActionImpl(
     }
   } else if (action.type === "grapple-damage") {
     endOrdinaryInvisibility(next, actor);
-    if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
+    if (enqueuePinnedFleshrakerCheck(next,actor,chosen,rng,options.nowMs)||tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
       paused = true;
     } else {
       resolveGrappleDamage(next, actor, chosen, rng);
@@ -18336,6 +18422,7 @@ function interactiveHooks(): InteractiveCombatHooks {
       }
     },
     executeDualHumanOpposedOutcome: (state, attacker, defender, cont, check, rng) => {
+      if(cont.sourceLabel===FLESHRAKER_POUNCE_GRAPPLE_SOURCE)return {summaryPt:settleLocalPounceGrappleP3(state,attacker.id,defender.id,check)};
       const prevOpts = activeActionOptions;
       activeActionOptions = { ...(prevOpts ?? {}), bypassInteractivePrompt: true };
       const logStart = state.log.length;
@@ -18352,7 +18439,7 @@ function interactiveHooks(): InteractiveCombatHooks {
           spendStandardAction(attacker);
           syncMoveFlag(attacker);
         } else if (cont.maneuverKind === "grapple-damage" && cont.action) {
-          resolveGrappleDamage(state, attacker, cont.action, rng, check);
+          resolveGrappleDamage(state, attacker, cont.action, rng, check,cont.sourceLabel===FLESHRAKER_PINNED_RAKE_SOURCE);
           spendStandardAction(attacker);
           syncMoveFlag(attacker);
         } else if (cont.maneuverKind === "grapple-pin" && cont.action) {
@@ -18389,7 +18476,7 @@ function interactiveHooks(): InteractiveCombatHooks {
               opposed: check,
               message: `${defender.name} foi derrubado (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
             });
-            if(pounceTrip)logPounceGrappleAdjudication(attacker,defender,ev=>log(state,ev));
+            if(pounceTrip)logPounceGrappleAdjudication(attacker,defender,ev=>log(state,ev),state.fleshrakerPounceGrapplePractice===true);
           } else {
             log(state, {
               type: "trip-fail",
@@ -18561,6 +18648,7 @@ export function reconcileCombatPendingRolls(
     if (!changed) return { combat: state, changed: false };
     next.rngState = rng.state();
     checkEnd(next);
+    reconcileLocalPounceLeases(next);
     return { combat: next, changed: true };
   } finally {
     activeActionOptions = prevOpts;
@@ -18746,6 +18834,8 @@ export function replayCombat(input: {
   catalogRevision?: string;
   fleshrakerPoisonPractice?: true;
   fleshrakerPounceTripPractice?: true;
+  fleshrakerPounceGrapplePractice?: true;
+  fleshrakerPinnedRakePractice?: true;
   aiDifficulty?: AiDifficulty;
   fallImpactEnabled?: boolean;
 }): CombatState {

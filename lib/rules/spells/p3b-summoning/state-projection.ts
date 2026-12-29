@@ -14,8 +14,9 @@ export function projectVisibleSummonMetadata(state:CombatState,viewerId:string,v
 /** Use at the final DTO boundary, or before field-by-field projections. The
  * projectors still determine combatant visibility, logs, action/roll IDs, etc. */
 export function stripPrivateSummonFields(state:CombatState):CombatState{
-  if(!state.temporarySummonsHost&&!state.combatants?.some(c=>c.temporarySummon))return state;
+  if(!state.temporarySummonsHost&&!state.fleshrakerPounceGrappleLedger&&!state.fleshrakerPounceGrapplePractice&&!state.fleshrakerPinnedRakePractice&&!state.combatants?.some(c=>c.temporarySummon))return state;
   const copy=structuredClone(state);delete copy.temporarySummonsHost;
+  delete copy.fleshrakerPounceGrappleLedger;delete copy.fleshrakerPounceGrapplePractice;delete copy.fleshrakerPinnedRakePractice;
   for(const c of copy.combatants ?? []) {
     if(c.pendingSpellCast?.summonHostPilot)delete c.pendingSpellCast;
     if (c.temporarySummon) {

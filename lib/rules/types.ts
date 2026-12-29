@@ -2205,6 +2205,10 @@ export interface CombatState {
   fleshrakerPoisonPractice?: true;
   /** First opposed trip of MM III Bote, in newly created isolated practice only. */
   fleshrakerPounceTripPractice?: true;
+  /** Fresh isolated local P1B host only; never copied into public combat payloads. */
+  fleshrakerPounceGrapplePractice?: true;
+  fleshrakerPinnedRakePractice?: true;
+  fleshrakerPounceGrappleLedger?: import("./combat/fleshraker-pounce-grapple-private").PounceGrappleLedger;
   /** Local isolated journal only; never initialized or accepted by server modes. */
   localDancingPractice?: import("../game/local-dancing-practice").LocalDancingPracticeHost;
   /** Local-only explicit Hellfire training resource/custody journal. */

@@ -18,10 +18,10 @@ type Log = (event: CombatEvent) => void;
 
 /** Only called after the actual opposed trip succeeds. No extra dice/action,
  * no grip or faux occupancy; the later step requires its own exact rules. */
-export function logPounceGrappleAdjudication(attacker: Combatant, target: Combatant, log: Log): void {
+export function logPounceGrappleAdjudication(attacker: Combatant, target: Combatant, log: Log, tryGrapple=false): void {
   log({type:"monster-ability",actorId:attacker.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,
     tag:"fleshraker-grapple-chain-manual",
-    message:"Bote Saltador: Derrubar concluído. Agarrar/Imobilizar e a posição sobreposta ainda exigem adjudicação do Mestre."});
+    message:tryGrapple?"Bote Saltador: Derrubar concluído. Verificando Agarrar/Imobilizar neste treino.":"Bote Saltador: Derrubar concluído. Agarrar/Imobilizar e a posição sobreposta ainda exigem adjudicação do Mestre."});
 }
 
 export function tryTrainingPounceTrip(state:CombatState, attacker:Combatant, target:Combatant, rng:Rng, log:Log, nowMs?:number):boolean {
@@ -58,7 +58,7 @@ export function tryTrainingPounceTrip(state:CombatState, attacker:Combatant, tar
     log({type:success?"trip":"trip-fail",actorId:attacker.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:FLESHRAKER_POUNCE_TRIP_SOURCE,
       dice:[{sides:20,value:check.actorRoll}],bonus:check.actorBonus,total:check.actorTotal,opposed:check,
       message:success?`${target.name} foi derrubado por Bote Saltador. ${summary}.`:`${target.name} resistiu ao Bote Saltador. ${summary}.`});
-    if(success)logPounceGrappleAdjudication(attacker,target,log);
+    if(success)logPounceGrappleAdjudication(attacker,target,log,state.fleshrakerPounceGrapplePractice===true);
   }
   return true;
 }
