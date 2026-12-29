@@ -62,3 +62,29 @@ Infusão Infernal e host público de varinha com metamagia (A2+); cadeia
 Agarrar/Imobilizar, lease de ocupação e saídas legítimas (P1B+); Spell Storing
 continua outra frente privada. Publicação deve usar somente este candidato
 de checkpoints e requer autorização da coordenação.
+
+## Gate integrado adicional A3 — Infusão Infernal (29/12)
+
+Integração serial `25f78830` sobre `60f68bf1` com `1dae2ac9`,
+sem conflitos. A3 contém apenas o bridge A2 necessário e o piloto A3;
+Spell Storing, P1B e todas as migrações privadas permanecem fora.
+A1/P1A preservados, sem alteração no selo geral ou ingresso em outro modo.
+
+- Focais combinados: **101/101** em 7 suítes; full Vitest **4.129/4.129**
+  aprovados em 523 suítes, 191 testes/83 suítes condicionais skipped.
+- Next typegen + TSC integral `--noEmit --incremental false`, ESLint integral
+  0 erros/32 avisos já existentes, Next build de produção aprovado.
+- Dois bancos PG loopback descartáveis migrados até 40; primeiro smoke
+  abortado por variável de shell reservada (`status`, não falha do produto).
+  Retry com variável corrigida e mesmo build: 5/5 HTTP200 (`/`, `/campaign`,
+  `/compendio`, `/characters`, `/arena/local`); Chrome real 1280 e 390 **2/2**,
+  clique em Invocações → Sacar/Infundir → recarregar → encerrar turno →
+  guardar varinha, alcance 200 pés, carga (0/1), uso diário −1, RNG/recibo
+  idempotente, custódia e economia de ação. Sem overflow/pageerror. Não
+  prova compra/seleção do piloto por ficha real; seed sintético certificado.
+  Gate anterior A1/P1A Chrome 6/6 preservado; nesta integração reexecutados
+  os focais A1/P1A, não os seis casos Chrome novamente.
+- Next/PG encerrados e fixtures removidas. Nenhum DDL ou flag/registro real,
+  nenhum push/deploy feito por este gate. `drizzle` sem diff e ambos os
+  candidatos ancestrais do pacote. Infusão segue Arbitragem do Mestre fora
+  do treino opt-in; outras metamagias, RM/UMD d20 P3 e bastões manuais.
