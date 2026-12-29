@@ -14,3 +14,8 @@ Base 9371b05e; nenhuma alteração em ficha real, escolha de invocação, pacto 
 - História solo e Mesa mantêm efeitos durante o tempo de jogo segundo o mecanismo existente de HeroVitals; Arena é treino/encontro, não promessa de que efeitos atravessem uma arena nova. Nenhuma mudança em reset de treino, descanso, ficha global ou recompensas.
 - O QA de navegador usa fixture determinística apenas para configurar combate inicial em conta e banco descartáveis; os comandos de invocação são ações reais de UI. Não confundir cenário sintético com inspeção da ficha oficial de Marcos.
 - Sem DDL e sem novos acessos MCP/delegação.
+
+## Resultado de homologação
+- Chrome real: 18/18, dois viewports (desktop 1280 e mobile 390), em Arena PvP, História Solo e Mesa GM. Cada caso abre o painel e confirma as sete opções; ações reais de Glaive Infernal + Vitriólica (1 CON, 3m e rodada completa), Ver o Invisível (alvo oculto não aparece antes da ativação), Voo Sinistro (alvo distante impede Glaive), efeitos 24h e persistência após reload. Fichas globais sintéticas invariantes em todos os casos.
+- PG descartável: 40 migrações existentes. TypeScript, lint dos arquivos modificados (0 erros, uma advertência existente) e build de produção aprovados.
+- Naberius ativo, Resiliência e Infusão: cobertos no motor, não acionados nas 18 jornadas de navegador. Projeção/recusa do Escudo contra atacante oculto: focal PvP/Mesa e motor; sem cenário extra de browser de reação. A aprovação não equivale à homologação de História Cooperativa ou Arena PvE cooperativa no navegador.

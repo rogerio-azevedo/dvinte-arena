@@ -123,6 +123,9 @@ try{
     read=async()=> (await json(page,"/api/mesa/"+f.campaignId+"/sessoes/"+f.sessionId+"/snapshot")).encounter.combat;
    }else{
     path="/arena/"+f.arenaId;
+    // Fixture creation preceded the build, so do not count preparation time as
+    // player idleness. Set the clock of this isolated initial fixture only.
+    await db.update(schema.arena).set({updatedAt:new Date()}).where(eq(schema.arena.id,f.arenaId));
     read=async()=> (await json(page,"/api/arena/"+f.arenaId)).combat;
    }
    const button=name=>page.getByRole("button",{name}).filter({visible:true}).first();
