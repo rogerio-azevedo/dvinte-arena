@@ -12987,7 +12987,7 @@ function resolveMonsterAbility(
 
 export function getLegalActions(state: CombatState, actorId?: string): CombatAction[] {
   const actions=getLegalActionsImpl(state,actorId);
-  return pounceOverlapPairs(state).length?actions.filter(a=>!localPounceOverlapActionBlocked(state,a)):actions;
+  return (pounceOverlapPairs(state).length||state.holds?.some(h=>h.sourceAbilityId===FLESHRAKER_POUNCE_ID))?actions.filter(a=>!localPounceOverlapActionBlocked(state,a)):actions;
 }
 function getLegalActionsImpl(state: CombatState, actorId?: string): CombatAction[] {
   if (state.status !== "active") return [];

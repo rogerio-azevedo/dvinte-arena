@@ -1,3 +1,4 @@
+import {keyOf} from "@/lib/rules/grid";
 import { describe, expect, test } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
 import {
@@ -1826,6 +1827,48 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     const killed=applyAction(s,attack);
     expect(killed.combatants.find(c=>c.id===f.aId)!.hp).toBeLessThanOrEqual(-10);
     expect(killed.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);expect(gripEvents(killed)).toHaveLength(1);
+  });
+  test("P1B release in a crowded anchor must retain distinct overlap when no legal exit exists",()=>{
+    const f=fixture(),pinned=roll(settleTrip(f.s),gripTag);
+    let s=advanceToActor(pinned,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    const h=s.holds![0]!,a=s.combatants.find(c=>c.id===f.aId)!;
+    // Synthetic closed geometry: solid neighbors and previously clear
+    // exit become unavailable after the original certified hold.
+    s.map={width:10,height:10,walls:Array.from({length:100},(_,i)=>({x:i%10,y:Math.floor(i/10)})).filter(p=>p.x!==h.anchor.x||p.y!==h.anchor.y).map(p=>keyOf(p))};
+    const release=getLegalActions(s).find(a=>a.type==="grapple-release")!;
+    expect(release).toBeDefined();
+    const outcome=applyAction(s,release);
+    expect(outcome.holds??[]).toHaveLength(0);
+    expect(outcome.combatants.find(c=>c.id===f.tId)!.position).toEqual(a.position);
+    expect(outcome.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
+    expect(outcome.combatants.find(c=>c.id===f.tId)!.conditions).not.toContain("grappled");
+    expect(outcome.fleshrakerPounceGrappleLedger!.receipts).toHaveLength(1);
+    const available=structuredClone(outcome);available.map=OPEN_MAP;
+    const depart=getLegalActions(available,f.aId).find(x=>x.type==="move"&&x.destination?.x===h.escapeSquare!.x&&x.destination?.y===h.escapeSquare!.y)!;
+    expect(depart).toBeDefined();
+    const separated=applyAction(available,depart,{aooMode:"auto"});
+    expect(separated.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
+    expect(separated.fleshrakerPounceGrappleLedger?.receipts).toHaveLength(1);
+  });
+  test("P1B release never jumps through occupied neighboring cells to a remote free square",()=>{
+    const f=fixture(),pinned=roll(settleTrip(f.s),gripTag);
+    let s=advanceToActor(pinned,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    const h=s.holds![0]!;
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+      if(!dx&&!dy)continue;
+      s.combatants.push(makeSyntheticTarget({id:"ring-"+dx+"-"+dy,team:"party",fort:0,position:{x:h.anchor.x+dx,y:h.anchor.y+dy}}));
+    }
+    const outcome=applyAction(s,getLegalActions(s).find(a=>a.type==="grapple-release")!);
+    expect(outcome.combatants.find(c=>c.id===f.tId)!.position).toEqual(h.anchor);
+    expect(outcome.holds??[]).toHaveLength(0);
+    expect(outcome.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
+  });
+  test("P1B successful hold guards voluntary geometry even if third-party spell targets pinned participant",()=>{
+    const f=fixture(),pinned=roll(settleTrip(f.s),gripTag);
+    const before=structuredClone(pinned);
+    expect(()=>applyAction(pinned,{type:"transform",actorId:f.aId,formId:"fleshraker",transformationSource:"wild-shape"})).toThrow(/espaço compartilhado/);
+    expect(()=>applyAction(pinned,{type:"cast",actorId:"third-caster",spellId:"enlarge-person",targetId:f.tId})).toThrow(/espaço compartilhado/);
+    expect(pinned).toEqual(before);
   });
   test("P1B P3 plan identity is independent of PostgreSQL jsonb key ordering",()=>{
     const f=fixture(),after=settleTrip(f.s);
