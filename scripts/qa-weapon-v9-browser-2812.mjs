@@ -122,7 +122,7 @@ try{
     const denied=await ally.request.post(origin+base+"/commands",{headers:{origin},data:{expectedRevision:mid.revision,idempotencyKey:randomUUID(),command:{type:"combat_action",action:{...wire.command.action,amount:3,actionId:randomUUID()}}}});
     assert(denied.status()>=400&&denied.status()<500);
     assert.deepEqual(await json(owner,"/api/characters"),globalBefore);
-    assert.equal(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    assert.equal(await owner.evaluate(()=>{const w=document.documentElement.scrollWidth;if(w>innerWidth+1) return {w,innerWidth,overflow:[...document.querySelectorAll("body *")].filter(e=>e.getBoundingClientRect().right>innerWidth+2&&e.getBoundingClientRect().width>0).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className).slice(0,160),right:Math.round(e.getBoundingClientRect().right),width:Math.round(e.getBoundingClientRect().width)}))};return true}),true);
     console.log("PASS Mesa UI "+f.width+" "+f.scenario+": Defensora, Merciful, reload ACL e ficha global intacta.");
     await Promise.all([owner.context().close(),ally.context().close(),gm.context().close()]);
   }

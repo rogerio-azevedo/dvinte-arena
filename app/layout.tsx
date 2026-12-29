@@ -64,7 +64,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   </Link>
                 ))}
               </div>
-              <div className="flex shrink-0 items-center gap-3">
+              <div className="flex min-w-0 max-w-full items-center gap-3">
                 <DiceCustomizerButton label="Meus Dados" />
                 <AuthStatus />
               </div>

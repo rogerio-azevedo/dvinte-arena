@@ -40,9 +40,9 @@ export function AuthStatus() {
   }
 
   return (
-    <div className="flex items-center gap-3 text-sm">
-      <span className="text-[#f3e6d0]">{data.user.name}</span>
-      <button type="button" className="text-[#b9a48a] hover:text-[#d4a054]" onClick={() => void signOut()}>
+    <div className="flex min-w-0 items-center gap-3 text-sm">
+      <span className="min-w-0 truncate text-[#f3e6d0]" title={data.user.name}>{data.user.name}</span>
+      <button type="button" className="shrink-0 text-[#b9a48a] hover:text-[#d4a054]" onClick={() => void signOut()}>
         Sair
       </button>
     </div>
