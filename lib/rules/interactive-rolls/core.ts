@@ -38,7 +38,7 @@ const FORBIDDEN_CLIENT_ROLL_FIELDS = new Set([
 const FORBIDDEN_CLIENT_HOST_ACTION_FIELDS = new Set([
   "alignWeaponMesaOwner","alignWeaponMesaRunId","alignWeaponMesaVerifiedEffects","mesaAlignWeaponCarry",
   "majorCloakMesaOwner",
-  "weaponPropertyRuntimeVersion","weaponDefendingAllocation","weaponElementCommands","weaponAlignmentSources","weaponAlignmentHpDeltaApplied",
+  "weaponThrowingPractice","weaponInFlight","weaponThrownEmptyHand","weaponPropertyRuntimeVersion","weaponDefendingAllocation","weaponElementCommands","weaponAlignmentSources","weaponAlignmentHpDeltaApplied",
   "hostOrigin",
   "perception",
   "perceivedCombatantIds",

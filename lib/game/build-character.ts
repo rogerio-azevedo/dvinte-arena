@@ -1,4 +1,5 @@
 import {buildWeaponV11Certificate,manufacturedPrimaryBase,PHYSICAL_V11} from "@/lib/rules/equipment-property-runtime/weapon-v11-riders";
+import { buildThrowCertificate } from "@/lib/rules/equipment-property-runtime/weapon-v12-throwing";
 import { buildWeaponV10Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v10-riders";
 import { buildWeaponV8Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v8-riders";
 import { isPersonal } from "@/lib/minis/personal";
@@ -1103,6 +1104,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const equipmentWeaponV7 = buildWeaponV7Certificate(focused,itemId,weapon.kind);
   const equipmentWeaponV2 = buildWeaponV2Certificate(focused, itemId, weapon.kind);
   const equipmentWeaponV8 = buildWeaponV8Certificate(focused, itemId, weapon.kind, weapon.damageType);
+  const equipmentWeaponV12 = buildThrowCertificate(focused,itemId,weapon.kind);
   const equipmentWeaponV10 = buildWeaponV10Certificate(focused,itemId,weapon.kind);
   const equipmentWeaponV11 = buildWeaponV11Certificate(focused,itemId,weapon.kind);
   const physicalInstance = exactPrimaryWeaponInstance(focused, itemId);
@@ -1142,6 +1144,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       ...(equipmentWeaponV7 ? {equipmentWeaponV7} : {}),
       ...(equipmentWeaponV2 ? {equipmentWeaponV2} : {}),
       ...(equipmentWeaponV8 ? {equipmentWeaponV8} : {}),
+      ...(equipmentWeaponV12 ? {equipmentWeaponV12} : {}),
       ...(equipmentWeaponV10 ? {equipmentWeaponV10} : {}),
       ...(equipmentWeaponV11 ? {equipmentWeaponV11} : {}),
       ...(manufacturedPrimaryBase(physicalInstance?.composition?.baseId??weapon.id,weapon.kind)?{weaponPhysicalV11Version:PHYSICAL_V11}:{}),

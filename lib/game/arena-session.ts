@@ -198,6 +198,7 @@ export function startTacticalScenarioCombat(input: {
   dragonshapePersistence?: CombatState["dragonshapePersistence"];
   dragonshapeClock?: CombatState["dragonshapeClock"];
   roundItemContext?: CombatState["roundItemContext"];
+  weaponThrowingPractice?: true;
   previousWeaponCommandCombat?: CombatState;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
@@ -348,6 +349,7 @@ export function startTacticalScenarioCombat(input: {
     ...(input.dragonshapeClock ? { dragonshapeClock: input.dragonshapeClock } : {}),
     ...(input.roundItemContext ? {roundItemContext:input.roundItemContext} : {}),
   });
+  if(input.weaponThrowingPractice===true)combat.weaponThrowingPractice=true;
   if (
     input.autoMonsters !== false &&
     combat.status === "active" &&
@@ -374,6 +376,7 @@ export function startArenaCombat(input: {
   dragonshapePersistence?: CombatState["dragonshapePersistence"];
   dragonshapeClock?: CombatState["dragonshapeClock"];
   roundItemContext?: CombatState["roundItemContext"];
+  weaponThrowingPractice?: true;
   previousWeaponCommandCombat?: CombatState;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const difficulty = input.difficulty ?? "adventurer";
@@ -437,6 +440,7 @@ export function startArenaCombat(input: {
     ...(input.dragonshapeClock ? { dragonshapeClock: input.dragonshapeClock } : {}),
     ...(input.roundItemContext ? {roundItemContext:input.roundItemContext} : {}),
   });
+  if(input.weaponThrowingPractice===true)combat.weaponThrowingPractice=true;
   if (
     input.autoMonsters !== false &&
     combat.status === "active" &&

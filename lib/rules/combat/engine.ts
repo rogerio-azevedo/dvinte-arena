@@ -1,4 +1,5 @@
 import {GHOST_TOUCH_ID,SEEKING_ID,incorporealTarget,incorporealWeaponGate,isVersionedManufacturedPhysical,validWeaponV11Certificate} from "../equipment-property-runtime/weapon-v11-riders";
+import { availableThrow,dropOrLaunch,markThrownMovement,settleReturningAtTurnStart } from "../equipment-property-runtime/weapon-v12-throwing";
 import { BRILLIANT_ENERGY_ID, MIGHTY_CLEAVING_ID, brilliantEnergyTarget, validWeaponV10Certificate } from "../equipment-property-runtime/weapon-v10-riders";
 import { DISRUPTION_DC, DISRUPTION_ID, VICIOUS_ID, disruptionTarget, disruptionSaveContext, resolveDisruption, validWeaponV8Certificate, type DisruptionContinuation } from "../equipment-property-runtime/weapon-v8-riders";
 import {combatantVisionObserver} from "../combat-vision";
@@ -1568,6 +1569,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     const actor=state.combatants.find(c=>c.id===((pilot?currentSummonSubturnActorId(state):undefined)??state.initiative[state.turnIndex]?.id));
     if(!actor){stepTurnIndex(state);guard+=1;continue;}
+    const returning=settleReturningAtTurnStart(state,actor);
+    if(returning)log(state,{type:"swap",actorId:actor.id,tag:"equipment-v12-return-"+returning,message:returning==="caught"?`${actor.name} apanha a arma de Retorno.`:`A arma de ${actor.name} cai no chão; recolha-a.`});
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
       revertTransformationIfDead(state, actor);
       suspendMajorCloakIfIncompatible(state,actor);
@@ -2378,6 +2381,7 @@ function aooMax(c: Combatant): number {
 function meleeAttack(c: Combatant, state?: CombatState): AttackProfile | undefined {
   const occupied = state ? occupiedMemberIds(state, c.id) : null;
   return c.attacks.find((attack) => {
+    if(c.weaponThrownEmptyHand&&attack.unarmed&&!hasFeat(c,"improved-unarmed-strike"))return false;
     if (isRangedAttack(attack)) return false;
     if (occupied && occupied.has(attack.slotId ?? attack.id)) return false;
     return true;
@@ -3910,6 +3914,7 @@ function resolveAttack(
     forbidExtraAttacks?: boolean;
     grabIntent?: GrappleIntent;
     damageMode?: "lethal" | "nonlethal";
+    physicalThrowIncrement?: number;
     /** Internal spell host only. Ranged touch ends before weapon/damage/critical triggers. */
     onNonDamagingRayHit?: (criticalConfirmed: boolean) => void;
     confirmNonDamagingRayCrit?: boolean;
@@ -3966,7 +3971,7 @@ function resolveAttack(
   }
   faceToward(attacker, target.position);
   const dist = combatDistanceFeet(state, attacker, target);
-  if (ranged && isDistanceScoped(attack) && dist > weaponMaximumRangeFeet(attacker,attack,state)) {
+  if (ranged && ((opts.physicalThrowIncrement&&dist>5*opts.physicalThrowIncrement)||(isDistanceScoped(attack) && dist > weaponMaximumRangeFeet(attacker,attack,state)))) {
     log(state,{type:"miss",actorId:attacker.id,targetId:target.id,message:`${attacker.name} está fora do alcance máximo da arma.`});return;
   }
   if (!ranged && !canCombatantMeleeReach(state,attacker,target,attackReachFeet)) {
@@ -4027,7 +4032,7 @@ function resolveAttack(
   const brilliant=v10?.propertyIds.includes(BRILLIANT_ENERGY_ID)?brilliantEnergyTarget(target):undefined;
   const mightyTargetWasDown=v10?.propertyIds.includes(MIGHTY_CLEAVING_ID)&&foeDown(target);
   const weaponV7 = !spellHitOnly ? activeWeaponV7(attacker,attack,target,state) : undefined;
-  const distancePenalty = distanceAttackPenalty(attacker,attack,state,dist);
+  const distancePenalty = opts.physicalThrowIncrement?-2*Math.floor(dist/opts.physicalThrowIncrement):distanceAttackPenalty(attacker,attack,state,dist);
   const baneDelta = !spellHitOnly&&!suppressWeaponRiders&&attack.equipmentWeaponV2?.baneDesignation ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
   const baneAttack = baneDelta ? {...attack,enhancementBonus:(attack.enhancementBonus??0)+baneDelta} : attack;
   const bless = activeEffectAttackBonus(attacker, baneAttack);
@@ -4393,7 +4398,7 @@ function resolveAttack(
   const damageDice: DieRoll[] = [];
   let damage = 0;
   const effectiveStrDamage =
-    ranged
+    ranged&&!opts.physicalThrowIncrement
       ? 0
       : isTacticsV2(state) && attack.strMultiplier !== undefined && strMod >= 0
         ? Math.floor(strMod * attack.strMultiplier)
@@ -11658,6 +11663,7 @@ function findSwapTarget(actor: Combatant, itemId: string | undefined, map?: Aren
   // and does not reconcile the snapshot or occupied natural slots; fail closed.
   const activeEqState = getWildShapeEquipmentState(actor);
   if (!itemId || activeEqState?.polymorphCaveTrollFit || activeEqState?.polymorphTrollGearMask) return null;
+  if(actor.activeTransformation&&(actor.weaponThrownEmptyHand||actor.weaponInFlight||(actor.droppedWeapons??[]).some(w=>w.attack.equipmentWeaponV12)))return null;
   const spare = actor.spareWeapons ?? [];
   const spareIndex = spare.findIndex((weapon) => weapon.itemId === itemId);
   if (spareIndex >= 0) {
@@ -11699,7 +11705,7 @@ export function swapCost(actor: Combatant, itemId: string | undefined, drop = fa
 
   let moves = 0;
   let provokes = false;
-  if (!drop) {
+  if (!drop && !actor.weaponThrownEmptyHand) {
     moves += 1;
     provokes = true;
   }
@@ -11746,6 +11752,7 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
     attack: actor.attacks[0]!,
     twoHanded: actor.weaponTwoHanded ?? false,
   };
+  const emptyHand=actor.weaponThrownEmptyHand&&actor.weaponItemId==="unarmed-strike";
   let nextWeapon: { itemId: string; attack: AttackProfile; twoHanded: boolean };
   if (target.source === "spare") {
     const spare = actor.spareWeapons ?? [];
@@ -11755,24 +11762,25 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
       actor.spareWeapons = rest;
       actor.droppedWeapons = [
         ...(actor.droppedWeapons ?? []),
-        { ...current, position: { ...actor.position } },
+        ...(emptyHand?[]:[{ ...current, position: { ...actor.position } }]),
       ];
     } else {
-      actor.spareWeapons = [...rest, { ...current, ready: true }];
+      actor.spareWeapons = [...rest, ...(emptyHand?[]:[{ ...current, ready: true }])];
     }
   } else {
     const dropped = actor.droppedWeapons ?? [];
     nextWeapon = dropped[target.index]!;
     const rest = [...dropped.slice(0, target.index), ...dropped.slice(target.index + 1)];
     if (drop) {
-      actor.droppedWeapons = [...rest, { ...current, position: { ...actor.position } }];
+      actor.droppedWeapons = [...rest, ...(emptyHand?[]:[{ ...current, position: { ...actor.position } }])];
     } else {
       actor.droppedWeapons = rest;
-      actor.spareWeapons = [...(actor.spareWeapons ?? []), { ...current, ready: true }];
+      actor.spareWeapons = [...(actor.spareWeapons ?? []), ...(emptyHand?[]:[{ ...current, ready: true }])];
     }
   }
   actor.attacks = [nextWeapon.attack, ...actor.attacks.slice(1)];
   actor.weaponItemId = nextWeapon.itemId;
+  delete actor.weaponThrownEmptyHand;
   actor.weaponTwoHanded = nextWeapon.twoHanded;
   refreshShield(actor);
   const release = drop ? "larga" : "guarda";
@@ -11780,8 +11788,23 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
   log(state, {
     type: "swap",
     actorId: actor.id,
-    message: `${actor.name} ${release} ${current.attack.name} e ${acquire} ${nextWeapon.attack.name}.`,
+    message: emptyHand?`${actor.name} ${acquire} ${nextWeapon.attack.name} com a mão livre.`:`${actor.name} ${release} ${current.attack.name} e ${acquire} ${nextWeapon.attack.name}.`,
   });
+}
+
+function resolvePracticeThrow(state:CombatState,actor:Combatant,action:CombatAction,rng:Rng):void{
+  const available=availableThrow(state,actor),target=state.combatants.find(c=>c.id===action.targetId);
+  if(!available||available.cert.instanceId!==action.itemId||available.attack.id!==action.attackId||!canTargetSingleConditionSpell(state,actor,target)||!target||
+    combatDistanceFeet(state,actor,target)>5*available.cert.increment||!hasCombatantLineOfSight(state,actor,target)||!hasCombatantLineOfEffect(state,actor,target))
+    throw new Error("Arremesso indisponível.");
+  const original=available.attack,landing={...target.position};
+  const rangedAttack:AttackProfile={...original,kind:"ranged",name:original.name+" (arremesso)",rangeIncrement:available.cert.increment,reachFeet:5,finesse:false};
+  resolveAttack(state,actor,target,rangedAttack,rng,{skipProvoke:true,forbidExtraAttacks:true,physicalThrowIncrement:available.cert.increment});
+  dropOrLaunch(state,actor,original,available.cert,landing);
+  refreshShield(actor);
+  clearAttackSequence(actor);
+  spendStandardAction(actor);
+  log(state,{type:"swap",actorId:actor.id,tag:"equipment-v12-throw",message:available.cert.returning?"Arma arremessada: retorna antes do próximo turno.":"Arma arremessada: está no chão junto ao alvo."});
 }
 
 function resolveSwap(state: CombatState, actor: Combatant, action: CombatAction): void {
@@ -13036,12 +13059,13 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         .map((weapon) => weapon.itemId),
     ];
     for (const itemId of swapIds) {
-      for (const drop of [true, false]) {
+      for (const drop of actor.weaponThrownEmptyHand?[false]:[true, false]) {
         if (!swapCost(actor, itemId, drop, state.map).allowed) continue;
         actions.push({ type: "swap-weapon", actorId: actor.id, itemId, drop });
       }
     }
   }
+  if(canStandard&&!disabledOnly&&!globallyGrappled){const throwing=availableThrow(state,actor);if(throwing)for(const enemy of enemies){if(canTargetSingleConditionSpell(state,actor,enemy)&&combatDistanceFeet(state,actor,enemy)<=5*throwing.cert.increment&&hasCombatantLineOfSight(state,actor,enemy)&&hasCombatantLineOfEffect(state,actor,enemy))actions.push({type:"throw-weapon",actorId:actor.id,targetId:enemy.id,attackId:throwing.attack.id,itemId:throwing.cert.instanceId});}}
   if(!disabledOnly&&!globallyGrappled){for(const amount of defendingOptions(actor,state))actions.push({type:"weapon-defending-allocation",actorId:actor.id,itemId:defendingInstance(actor),amount});}
   if (canStandard && hasFeat(actor, "power-attack") && !actor.usedFullRound) {
     for (let amount = 0; amount <= effectiveBab(actor); amount++) {
@@ -14186,7 +14210,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       return different?[first,{...action,attackId:"bite",sequence:alternate}]:[first];
     });
   }
-  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a)&&seekingActionAllowed(state,actor,a));
+  // This local ownership pilot cannot promise the specific AoO of an ordinary
+  // unarmed strike. Keep spells/movement/pickup legal rather than grant a free punch.
+  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a)&&seekingActionAllowed(state,actor,a)&&
+    !(actor.weaponThrownEmptyHand&&!hasFeat(actor,"improved-unarmed-strike")&&["attack","full-attack","charge","spring-attack"].includes(a.type)));
 }
 
 function chargeAction(
@@ -14952,6 +14979,8 @@ function finishInterruptedAction(
     actor.movedThisTurn = true;
     actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(state, actor, action.path);
     clearAttackSequence(actor);
+  } else if(action.type==="throw-weapon"){
+    if(canAct(actor))resolvePracticeThrow(state,actor,action,rng);
   } else if (action.type === "attack") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
@@ -15648,6 +15677,7 @@ export function applyAction(
   activeActionOptions = options;
   try {
     const result=applyActionImpl(state, action, options);
+    markThrownMovement(state,result);
     reconcileEnlargePersonSuppression(result,ev=>log(result,ev));
     reconcileWeaponAlignmentInCombat(result);
     return result;
@@ -16701,6 +16731,9 @@ function applyActionImpl(
       spendStandUp(actor);
       log(next, { type: "stand-up", actorId: actor.id, message: `${actor.name} se levanta.` });
     }
+  } else if (action.type === "throw-weapon") {
+    if(threatenedByEnemy(next,actor)){const result=provokeAoo(next,actor,actor.position,rng,"arremesso em combate corpo a corpo",{aooMode,interrupted:chosen,remainingPath:[],moveOpts:{}});if(result==="paused")paused=true;else if(result==="ok"&&canAct(actor))resolvePracticeThrow(next,actor,chosen,rng);}
+    else resolvePracticeThrow(next,actor,chosen,rng);
   } else if (action.type === "attack") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === chosen.attackId) ?? actor.attacks[0];
@@ -17225,6 +17258,7 @@ function applyActionImpl(
   if (!paused) syncMoveFlag(actor);
 
   const strenuous =
+    action.type === "throw-weapon" ||
     action.type === "attack" ||
     action.type === "full-attack" ||
     action.type === "charge" ||

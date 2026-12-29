@@ -456,6 +456,7 @@ function swapLabel(actor: Combatant | null, action: CombatAction): string {
   const onGround = actor.droppedWeapons?.some((weapon) => weapon.itemId === action.itemId);
   const verb = onGround
     ? `pegar ${name.toLowerCase()}`
+    : actor.weaponThrownEmptyHand ? `sacar ${name.toLowerCase()}`
     : action.drop
       ? `largar ${current.toLowerCase()}`
       : `guardar ${current.toLowerCase()}`;
@@ -714,8 +715,9 @@ export function ActionBar({
   const divineWholeness = legal.find((action) => action.type === "divine-wholeness");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
   const weaponCommands=legal.filter(a=>a.type==="weapon-element-command"&&isElementCommandProperty(a.abilityId)&&typeof a.armed==="boolean");
+  const throwActions=legal.filter(a=>a.type==="throw-weapon");
   const defendingActions=legal.filter(a=>a.type==="weapon-defending-allocation");
-  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0||defendingActions.length>0;
+  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0||defendingActions.length>0||throwActions.length>0;
   const items = legal.filter((action) => action.type === "use-item");
   const escapeGrapple = legal.find(
     (action) => action.type === "grapple-escape" && action.escapeMethod === "grapple",
@@ -1690,6 +1692,7 @@ export function ActionBar({
 
   const swapList = (
     <div className="space-y-1.5">
+      {throwActions.map(action=><button key={`throw:${action.itemId}:${action.targetId}`} type="button" disabled={disabled} className="block w-full min-h-10 rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] px-3 py-2" onClick={()=>{onAction(action);setDrawer(null);}}>Arremessar em {combatantNames?.[action.targetId??""]??"alvo"}<span className="block text-xs text-[#b9a48a]">Ação padrão · perde a arma da mão</span></button>)}
       {defendingActions.map(action=><button key={`defending:${action.itemId}:${action.amount}`} type="button" disabled={disabled} className="block w-full min-h-10 rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] px-3 py-2" onClick={()=>{onAction(action);setDrawer(null);}}>Defensora +{action.amount} CA <span className="block text-xs text-[#b9a48a]">–{action.amount} ataque e dano · ação livre até próximo turno</span></button>)}
       {weaponCommands.map(action=>isElementCommandProperty(action.abilityId)&&(
         <button key={`${action.itemId}:${action.abilityId}`} type="button" disabled={disabled}
@@ -3316,7 +3319,7 @@ export function ActionBar({
       }`}
       onClick={() => toggleDrawer("swap")}
     >
-      {phone || (weaponCommands.length>0||defendingActions.length>0) ? "Armas" : "Trocar arma"}
+      {phone || (weaponCommands.length>0||defendingActions.length>0||throwActions.length>0) ? "Armas" : "Trocar arma"}
     </button>
   );
 
@@ -4217,7 +4220,7 @@ export function ActionBar({
           </BottomSheet>
         )}
         {activeDrawer === "swap" && hasWeaponDrawer && (
-          <BottomSheet title={(weaponCommands.length||defendingActions.length)?"Armas":"Trocar arma"} onClose={() => setDrawer(null)}>
+          <BottomSheet title={(weaponCommands.length||defendingActions.length||throwActions.length)?"Armas":"Trocar arma"} onClose={() => setDrawer(null)}>
             {swapList}
           </BottomSheet>
         )}
@@ -4243,7 +4246,7 @@ export function ActionBar({
         : activeDrawer === "tactics"
           ? "Talentos e táticas"
           : activeDrawer === "swap"
-            ? ((weaponCommands.length||defendingActions.length)?"Armas":"Trocar arma")
+            ? ((weaponCommands.length||defendingActions.length||throwActions.length)?"Armas":"Trocar arma")
             : activeDrawer === "items"
               ? "Itens"
               : activeDrawer === "transform"
