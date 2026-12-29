@@ -39,6 +39,7 @@ import { restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
 import { combatantAcFast } from "@/lib/rules/stat-breakdowns";
 import type { ArenaMap, CharacterBuild, Combatant, CombatState } from "@/lib/rules/types";
 import { arenaPayload } from "@/lib/server/arena-payload";
+import { detectTamperedCombatActionPayload } from "@/lib/rules/interactive-rolls/core";
 
 const OPEN_MAP: ArenaMap = { width: 10, height: 10, walls: [] };
 
@@ -1409,4 +1410,104 @@ describe("Fleshraker P2 — dose secundária independente, opt-in treino isolado
     expect(found).toBe(true);
   });
 
+});
+
+describe("Fleshraker P1A — Derrubar do Bote em treino isolado",()=>{
+  const tripTag="fleshraker-leaping-pounce:trip";
+  const followTag="fleshraker-grapple-chain-manual";
+  function fixture(options:{seed?:number;pilot?:boolean;sourceAi?:boolean;targetHuman?:boolean;weakSource?:boolean;poisonImmune?:boolean;largeTarget?:boolean;decline?:boolean}={}){
+    const source=makeDinoCombatant(makeSummitBuild(),{x:1,y:2});
+    source.bab=40;source.abilities.str=options.weakSource?2:50;
+    // Preserve the same MMIII natural attack profiles but select an ownerless NPC.
+    if(options.sourceAi){source.companionMeta=undefined;source.ownerId=undefined;source.kind="monster";source.templateId="fleshraker";source.team="monsters";}
+    const target=makeSyntheticTarget({fort:0,dex:options.weakSource?60:2,hp:5000,position:{x:5,y:2},poisonImmune:options.poisonImmune??true,
+      ...(options.targetHuman?{kind:"pc",ownerId:"target-human"}:{})});
+    target.abilities.str=options.weakSource?60:2;
+    if(options.sourceAi)target.team="party";
+    if(options.largeTarget)target.size="large";
+    let s=startCombat({seed:options.seed??95,party:options.sourceAi?[target]:[source],monsters:options.sourceAi?[source]:[target],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1",
+      ...(options.pilot!==false?{fleshrakerPounceTripPractice:true as const}:{}),interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
+    s=resolveAllPendingInit(s);s=advanceToActor(s,source.id);
+    const action=getLegalActions(s).find(a=>a.type==="charge"&&a.targetId===target.id&&a.attackId==="claw-left");
+    expect(action).toBeDefined();
+    const after=applyAction(s,{...action!,...(options.decline?{grabIntent:"off" as const}:{})},{nowMs:3000});
+    return {s,after,sourceId:source.id,targetId:target.id};
+  }
+  function tagEvents(s:CombatState){return s.log.filter(e=>e.tag===tripTag);}
+  function pending(s:CombatState){return s.interactiveRolls?.pending.filter(r=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel===tripTag)??[];}
+  function resolve(s:CombatState,mode:"manual"|"timeout"="manual"){
+    const req=pending(s)[0]!;
+    return applyAction(JSON.parse(JSON.stringify(s)),{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},
+      {nowMs:mode==="timeout"?req.deadlineAtMs!+1:3500,rollResolutionSource:mode});
+  }
+  test("companheiro humano rola Força manual sem BBA, NPC responde por RNG; sucesso não cria golpe/hold/ocupação inventados",()=>{
+    const f=fixture();const req=pending(f.after)[0]!;
+    expect(pending(f.after)).toHaveLength(1);expect(req.actorId).toBe(f.sourceId);
+    expect(req.bonus).toBe(20);expect(req.modifiers).toEqual([{label:"Força",value:20}]);expect(req.continuation).toMatchObject({kind:"opposed-dual-human-initiator",autoResolveDefender:true});
+    expect(f.after.combatants.find(c=>c.id===f.targetId)!.conditions).not.toContain("prone");
+    expect(tagEvents(f.after)).toHaveLength(0);
+    expect(()=>applyAction(f.after,{type:"end-turn",actorId:f.sourceId})).toThrow(/rolagem pendente/);
+    const result=resolve(f.after),timeout=resolve(f.after,"timeout");
+    expect(result.rngState).toBe(timeout.rngState);
+    for(const x of [result,timeout]){
+      expect(pending(x)).toHaveLength(0);expect(tagEvents(x)).toHaveLength(1);expect(tagEvents(x)[0]!.type).toBe("trip");
+      expect(x.combatants.find(c=>c.id===f.targetId)!.conditions).toContain("prone");
+      expect(x.holds??[]).toHaveLength(0);expect(x.combatants.find(c=>c.id===f.targetId)!.position).toEqual(f.after.combatants.find(c=>c.id===f.targetId)!.position);
+      expect(x.combatants.find(c=>c.id===f.sourceId)!.usedFullRound).toBe(true);
+      expect(x.log.filter(e=>e.tag===followTag)).toHaveLength(1);
+      expect(x.log.filter(e=>e.type==="hit"||e.type==="miss")).toHaveLength(f.after.log.filter(e=>e.type==="hit"||e.type==="miss").length);
+    }
+  });
+  test("dois humanos: cada um rola seu d20, sem condição antes do segundo",()=>{
+    const f=fixture({targetHuman:true});const req=pending(f.after)[0]!;
+    expect(req.actorId).toBe(f.sourceId);expect(req.continuation).not.toHaveProperty("autoResolveDefender");
+    const a=resolve(f.after);const res=pending(a)[0]!;
+    expect(res.actorId).toBe(f.targetId);expect(res.continuation.kind).toBe("opposed-dual-human-responder");
+    expect(tagEvents(a)).toHaveLength(0);expect(a.combatants.find(c=>c.id===f.targetId)!.conditions).not.toContain("prone");
+    const b=resolve(a,"timeout");expect(tagEvents(b)).toHaveLength(1);expect(b.log.filter(e=>e.tag===followTag)).toHaveLength(1);
+    expect(pending(b)).toHaveLength(0);
+  });
+  test("NPC contra humano: defensor tem direito P3; derrota do alvo fica manual apenas na etapa agarrar",()=>{
+    const f=fixture({sourceAi:true,targetHuman:true});const req=pending(f.after)[0]!;
+    expect(req.actorId).toBe(f.targetId);expect(req.continuation.kind).toBe("opposed-trip-defend");
+    expect(f.after.combatants.find(c=>c.id===f.targetId)!.conditions).not.toContain("prone");
+    const x=resolve(f.after);expect(tagEvents(x)).toHaveLength(1);expect(tagEvents(x)[0]!.type).toBe("trip");expect(x.log.filter(e=>e.tag===followTag)).toHaveLength(1);
+  });
+  test("oposto perdido: sem contra-derrubar, sem follow-up ou dano extra",()=>{
+    const f=fixture({weakSource:true,sourceAi:true});const x=f.after;
+    expect(pending(x)).toHaveLength(0);expect(tagEvents(x)).toHaveLength(1);expect(tagEvents(x)[0]!.type).toBe("trip-fail");
+    expect(x.combatants.every(c=>!c.conditions.includes("prone"))).toBe(true);expect(x.log.some(e=>e.tag===followTag)).toBe(false);
+    expect(x.holds??[]).toHaveLength(0);
+  });
+  test("fail-closed: legado, alvo maior, declínio explícito e saves de veneno pendentes",()=>{
+    expect(()=>fixture({decline:true})).toThrow(/Ação ilegal/); // no forged grabIntent on companion
+    for(const opts of [{pilot:false},{largeTarget:true},{targetHuman:true,poisonImmune:false}]){
+      const f=fixture(opts);expect(tagEvents(f.after)).toHaveLength(0);expect(pending(f.after)).toHaveLength(0);
+      if(opts.targetHuman)expect(f.after.interactiveRolls?.pending.some(r=>r.continuation.kind==="monster-poison-save")).toBe(true);
+    }
+  });
+  test("forma selvagem de Summit usa o próprio teste e não herda o Dino; RD integral não aciona",()=>{
+    const summit=makeSummitCombatant(8,5,{x:1,y:2}),target=makeSyntheticTarget({fort:0,dex:2,hp:5000,position:{x:5,y:2}});
+    let s=startCombat({seed:95,party:[summit],monsters:[target],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1",
+      fleshrakerPounceTripPractice:true,interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
+    s=resolveAllPendingInit(s);s=advanceToActor(s,summit.id);
+    s=applyAction(s,{type:"transform",actorId:summit.id,formId:"fleshraker",transformationSource:"wild-shape"});
+    s=applyAction(s,{type:"end-turn",actorId:summit.id});s=advanceToActor(s,summit.id);
+    const action=getLegalActions(s).find(a=>a.type==="charge"&&a.targetId===target.id&&a.attackId==="claw-left")!;
+    expect(action).toBeDefined();
+    const dr=structuredClone(s);dr.combatants.find(c=>c.id===target.id)!.damageReduction=10000;dr.combatants.find(c=>c.id===target.id)!.damageReductionBypass="magic";
+    const blocked=applyAction(dr,action);
+    expect(pending(blocked)).toHaveLength(0);
+    const result=applyAction(s,action);
+    expect(pending(result)).toHaveLength(1);expect(pending(result)[0]!.actorId).toBe(summit.id);
+    expect(result.combatants.find(c=>c.id===summit.id)!.companionMeta).toBeUndefined();
+  });
+  test("host marker separado e opt-in; replay antigo e Arena normal não ganham piloto",()=>{
+    const summit=makeSummitBuild(8,0),rec=makeDinoRecord(summit.id);
+    const input={scenarioId:"wolf-pack" as const,builds:[summit],companions:[rec],seed:4201,autoMonsters:false};
+    expect(startTacticalScenarioCombat(input).combat.fleshrakerPounceTripPractice).toBeUndefined();
+    expect(startArenaCombat({builds:[summit],companions:[rec],seed:4201,stage:1,autoMonsters:false}).combat.fleshrakerPounceTripPractice).toBeUndefined();
+    expect(startTacticalScenarioCombat({...input,fleshrakerPounceTripPractice:true}).combat.fleshrakerPounceTripPractice).toBe(true);
+    expect(detectTamperedCombatActionPayload({type:"charge",actorId:"x",fleshrakerPounceTripPractice:true})).toContain("fleshrakerPounceTripPractice");
+  });
 });

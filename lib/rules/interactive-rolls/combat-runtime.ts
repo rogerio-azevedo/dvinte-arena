@@ -1,3 +1,5 @@
+import { FLESHRAKER_POUNCE_TRIP_SOURCE, logPounceGrappleAdjudication } from "../combat/fleshraker-pounce-trip";
+import { FLESHRAKER_POUNCE_ID } from "../combat/fleshraker";
 import { resolveEssenceSave } from "../combat/warlock-essence-save";
 import {canResolveDisruption,resolveDisruption} from "../equipment-property-runtime/weapon-v8-riders";
 import { applyThunderingDeafness } from "../equipment-property-runtime/weapon-v7-riders";
@@ -2499,6 +2501,7 @@ function resolveSinglePendingRoll(
         targetTotal: check.targetTotal!,
         rerolls: check.rerolls,
       });
+      const pounceTrip=state.fleshrakerPounceTripPractice===true&&cont.sourceLabel===FLESHRAKER_POUNCE_TRIP_SOURCE;
       const targetDefended = check.winner !== "actor";
       const msg = targetDefended
         ? `${target.name} resiste à tentativa de derrubar (${check.targetTotal} × ${check.actorTotal}). ${summary}.`
@@ -2508,6 +2511,7 @@ function resolveSinglePendingRoll(
       }
       hooks.log(state, {
         type: targetDefended ? "trip-fail" : "trip",
+        ...(pounceTrip?{tag:FLESHRAKER_POUNCE_TRIP_SOURCE,sourceAbilityId:FLESHRAKER_POUNCE_ID}:{}),
         actorId: attacker.id,
         targetId: target.id,
         dice: [{ sides: 20, value: check.targetRoll! }],
@@ -2519,6 +2523,7 @@ function resolveSinglePendingRoll(
         ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
         message: `${msg}${fallbackSuffix}`,
       });
+      if(pounceTrip&&!targetDefended)logPounceGrappleAdjudication(attacker,target,ev=>hooks.log(state,ev));
       result = {
         naturalRolls: [check.targetRoll!],
         natural: check.targetRoll!,
