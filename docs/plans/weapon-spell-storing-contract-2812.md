@@ -28,3 +28,5 @@ O primeiro contrato exclusivo é **Toque Chocante, Mago C1 preparado exato, do p
 
 - `vitest run lib/rules/equipment-property-runtime/spell-storing-contract.test.ts --maxWorkers=1`: 22 casos, incluindo forja e equipamento sintéticos reais, não promoção da propriedade, fonte/instância, aprovação e slot exato, dano mitigado, recusa, descarga, invariantes de reload e antirreplay, projeção. Nenhum teste afirma disparo/carga real no navegador.
 - ESLint apenas dos dois arquivos de código, sem erros. Build, TSC integral, PostgreSQL e browser reservados à integração serial; para plena automatização deste encantamento, ainda precisamos dos 4 passos de host acima. Nenhuma alteração em produção, DDL, registro de actions ou schema principal.
+
+Integração serial V9/V10 aprovada (4.027 testes, tipos, lint, build e Chrome/PG de V9/V10). Os 22 focais do contrato puro estão incluídos; nenhum caso Chrome de carga/descarga é alegado. O host, persistência e consentimento ainda não existem. **Consulta** mantida; sem publicação ou flags.

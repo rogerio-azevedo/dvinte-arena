@@ -13,3 +13,7 @@ Misericordiosa: efeitos físicos + Bane/Defending/Keen/Speed/Distance. Combinaç
 ## Evidência local
 
 8 testes específicos: melee/ranged, comando e carry por instância, imunidade, composição não suportada, crítico, CA normal/toque/surpresa, dedução, ação livre, fraude, reload e expiração, AMF e HeroVitals. Regressão inicial 101/101 em V2/V5/V7/V8/lifecycle/ActionBar; TSC/lint e regressão final antes do merge. QA Chrome/PG combinado pendente com integrador; fixture reproduzível scripts/qa-weapon-v9-browser-2812.mjs (4 casos 1280/390, comando e ataque após alocação). Nenhuma publicação.
+
+## Integração serial V9/V10
+
+Gate aprovado: Chrome Mesa 4/4 (1280/390, comando/ataque real, ACL, reload, ficha global intacta), PG loopback descartável 40 migrações, regressão integral 4.027 testes, TSC/lint/build. Defensora preservada como bônus não tipado contra Energia Brilhante, e Misericordiosa + Energia Brilhante não habilita composição não certificada. O teste descobriu overflow de 8 px no cabeçalho legado para nome de usuário longo e foi repetido após a correção responsiva. Sem deploy; selo honesto Parcial.

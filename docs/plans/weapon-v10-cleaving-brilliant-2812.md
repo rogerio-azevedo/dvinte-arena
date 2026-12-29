@@ -17,3 +17,7 @@ Base comum `86106013`, worktree isolada. Fonte: SRD 3.5, shard `equipment-abilit
 ## Evidência candidata
 
 - 12 focais próprios com compra e equipagem reais em memória, motor de batalha, prova errada/duplicada/legado, CA normal/toque/natural e magia, quatro tipos imunes/desconhecidos, AMF, fonte de luz e projeção anônima, Trespassar 0/1/2/Grande, alvo oculto e compra ilegítima. Regressão relacionada: **79/79 em 6 suites** (V10, V8, feats, Whirlwind, visão e vision-magic). Lint focal anterior 0 erros/1 aviso legado; full TS/lint/build e PG/Chrome integrados ainda pendentes. Sem novas migrações/DDL nem alteração de produção. Homologar Mesa desktop/mobile e Arena/História, Forja preço e restrição, ataque com armadura e escudo, alvo undead, cadeia de 3 alvos e ausência de terceira tentativa; verificar luz e privacidade em cenas escuras. Não liberar em produção isoladamente.
+
+## Integração serial V9/V10
+
+Gate aprovado: Chrome Mesa 6/6 (1280/390, arma certificada com Defensora e Energia Brilhante, imune morto-vivo, Trespassar com duas tentativas, reload e ficha global intacta), PG descartável 40 migrações; full 4.027, TSC/lint/build. Corrigida regressão no preview legado de EncounterBuilder (ator pode omitir `attacks`; falha fechada). Energia Brilhante preserva bônus não tipado de Defensora. Ki Focus segue Consulta. Sem deploy, DDL, flags ou promoção global de badges.
