@@ -8,6 +8,7 @@ import {makeCombatant} from "../combat/factory";
 import type {CharacterBuild,Combatant,CombatState} from "../types";
 import {BRILLIANT_ENERGY_ID,MIGHTY_CLEAVING_ID,validWeaponV10Certificate} from "./weapon-v10-riders";
 import {combatantAcFast} from "../stat-breakdowns";
+import {validWeaponV9Certificate} from "./weapon-v9-runtime";
 import {collectCombatSpellLightSources,buildViewerVisionProjection,createInitialSessionVisionState,resolveVisionProfile} from "../vision";
 
 const base:CharacterBuild={id:"v10-fighter",name:"Guerreiro sintético",raceId:"human",classId:"fighter",level:13,
@@ -126,5 +127,32 @@ describe("Mighty Cleaving",()=>{
  it("additional chain never uses hidden target and is suppressed by AMF",()=>{
   expect(cleaveFight(["cleave"],true,{hide:true}).log.filter(e=>e.type==="cleave")).toHaveLength(1);
   expect(cleaveFight(["cleave"],true,{amf:true}).log.filter(e=>e.type==="cleave")).toHaveLength(1);
+ });
+});
+
+describe("V9/V10 integrated contracts",()=>{
+ it("Brilliant Energy ignores shield/armor but keeps the defender's untyped Defending allocation",()=>{
+   const state=setup([BRILLIANT_ENERGY_ID],{});
+   const defender=combatantFromBuild({...equip(["ability-weap-defending"]),id:"v10-target",name:"Defensor"},{x:3,y:2});
+   defender.team="monsters";defender.flatFooted=false;
+   defender.armorBonus=8;defender.wornArmorBonus=8;defender.shieldBonus=4;defender.wornShieldBonus=4;
+   defender.naturalArmor=3;defender.abilities.dex=14;
+   state.combatants=state.combatants.map(c=>c.id===defender.id?defender:c);
+   const prior=combatantAcFast(defender,source(state),"normal",0,{state,ignoreArmorShield:true});
+   defender.weaponDefendingAllocation={instanceId:defender.attacks[0]!.equipmentWeaponV9!.instanceId,amount:1};
+   const brilliant=combatantAcFast(defender,source(state),"normal",0,{state,ignoreArmorShield:true});
+   const normal=combatantAcFast(defender,source(state),"normal",0,{state});
+   expect(brilliant-prior).toBe(1);expect(normal-brilliant).toBe(12);
+   const result=strike(state);
+   const d20=result.log.find(e=>["hit","miss"].includes(e.type)&&e.actorId===base.id&&e.dice?.[0]?.sides===20);
+   expect(d20?.dc).toBe(brilliant);
+ });
+ it("Merciful stays unimplemented on unsafe Brilliant Energy combination; Defending and V10 remain certified",()=>{
+   const state=setup(["ability-weap-merciful","ability-weap-defending",BRILLIANT_ENERGY_ID]);
+   const actor=source(state),attack=actor.attacks[0]!;
+   expect(validWeaponV9Certificate(actor,attack)?.propertyIds).toEqual(["ability-weap-defending"]);
+   expect(validWeaponV10Certificate(actor,attack)?.propertyIds).toEqual([BRILLIANT_ENERGY_ID]);
+   const result=strike(state);
+   expect(logs(result,"equipment-v9-merciful")).toHaveLength(0);
  });
 });
