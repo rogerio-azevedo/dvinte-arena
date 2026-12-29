@@ -70,12 +70,27 @@ test("biblioteca por conta, envio, troca, acesso da mesa e exclusão", async () 
     "R2_ACCESS_SECRET_KEY",
   ])
     vi.stubEnv(key, "test");
+  let revision = 0;
   vi.stubGlobal("fetch", async (key: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    const index = key.endsWith("/index.json");
+    // R2 returns a weak validator for a compressed JSON response. A weak
+    // validator cannot satisfy If-Match, even for the current version.
+    if (index && init.method === "PUT") {
+      const current = store.get(key);
+      const matches = current
+        ? headers.get("if-match") === '"v' + revision + '"'
+        : headers.get("if-none-match") === "*";
+      if (!matches) return new Response(null, { status: 412 });
+      revision++;
+    }
     if (init.method === "PUT") store.set(key, Buffer.from(init.body as string));
     if (init.method === "DELETE") store.delete(key);
     const b = store.get(key);
+    const weak = index && init.method === "GET" && headers.get("accept-encoding") !== "identity";
+    const etag = (weak ? "W/" : "") + '"v' + revision + '"';
     return b
-      ? new Response(new Uint8Array(b), { headers: { etag: '"1"' } })
+      ? new Response(new Uint8Array(b), { headers: { etag } })
       : new Response(null, { status: 404 });
   });
   try {
@@ -103,7 +118,9 @@ test("biblioteca por conta, envio, troca, acesso da mesa e exclusão", async () 
     );
     session.id = "a";
     form.set("name", "Guerreiro");
-    const added = await (await upload(url)).json();
+    const second = await upload(url);
+    expect(second.status).toBe(200);
+    const added = await second.json();
     expect(added.items).toHaveLength(2);
     const other = added.items[0];
     expect(other.id).not.toBe(token.id);

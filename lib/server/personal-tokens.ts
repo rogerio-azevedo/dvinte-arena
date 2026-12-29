@@ -31,7 +31,10 @@ async function indexRequest(
       .update(data ?? "")
       .digest("hex"),
   });
-  if (data) headers[etag ? "If-Match" : "If-None-Match"] = etag ?? "*";
+  // A compressed R2 JSON response has a weak ETag, which fails If-Match.
+  // Request the stored representation so concurrent edits remain protected.
+  if (!data) headers["Accept-Encoding"] = "identity";
+  else headers[etag ? "If-Match" : "If-None-Match"] = etag ?? "*";
   return fetch(url, { method, headers, body: data, cache: "no-store" });
 }
 export async function library(owner: string) {
