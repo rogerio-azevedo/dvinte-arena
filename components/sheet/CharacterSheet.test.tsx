@@ -173,6 +173,58 @@ describe("CharacterSheet", () => {
     expect(screen.getByText("Escolha um item para ver o que muda.")).toBeTruthy();
   });
 
+  test("adiciona o segundo GLB e aplica seu novo ID à ficha sem substituir o primeiro", async () => {
+    const first = { id: "personal-" + "a".repeat(32) + "-" + "1".repeat(32),
+      name: "Paladino", scale: 1, yaw: 0, clips: ["Attack"] };
+    const second = { ...first, id: first.id.replace("1".repeat(32), "2".repeat(32)), name: "Guerreiro" };
+    const performToken = vi.fn().mockResolvedValue({ ...hero, tokenId: second.id });
+    const api = vi.fn()
+      .mockResolvedValueOnce(Response.json({ items: [first] }))
+      .mockResolvedValueOnce(Response.json({ items: [second, first] }));
+    vi.stubGlobal("fetch", api);
+    try {
+      render(<CharacterSheet build={{ ...hero, tokenId: first.id }} editable performToken={performToken} />);
+      fireEvent.click(screen.getByRole("button", { name: "Editar token" }));
+      fireEvent.click(await screen.findByText("+ Adicionar GLB"));
+      const file = new File(["test"], "Guerreiro.glb");
+      Object.defineProperty(file, "stream", { value: () => new Response("test").body });
+      fireEvent.change(screen.getByLabelText("Arquivo GLB"), { target: { files: [file] } });
+      fireEvent.click(screen.getByText("Adicionar e usar na ficha"));
+      expect(await screen.findByText("2 de 10 modelos")).toBeTruthy();
+      expect(api.mock.calls[1][0]).toBe("/api/personal-tokens");
+      expect(performToken).toHaveBeenCalledWith(hero.id, second.id);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("distingue o token pessoal equipado da prévia e confirma a troca", async () => {
+    const items = ["Paladino", "Guerreiro"].map((name, i) => ({
+      id: "personal-" + "a".repeat(32) + "-" + String(i).repeat(32),
+      name, scale: 1, yaw: 0, clips: ["Attack"],
+    }));
+    const performToken = vi.fn().mockResolvedValue({ ...hero, tokenId: items[1].id });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items })));
+    try {
+      const sheet = (tokenId: string) => (
+        <CharacterSheet build={{ ...hero, tokenId }} editable perform={vi.fn()} performToken={performToken} />
+      );
+      const view = render(sheet(items[0].id));
+      fireEvent.click(screen.getByRole("button", { name: "Editar token" }));
+      expect(await screen.findByText(/Paladino · Em uso na ficha/)).toBeTruthy();
+      fireEvent.click(screen.getByText("Guerreiro"));
+      expect(screen.getByTestId("token").getAttribute("data-token")).toBe(items[1].id);
+      expect(screen.getByText(/Prévia selecionada/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Salvar token" }));
+      expect(performToken).toHaveBeenCalledWith(hero.id, items[1].id);
+      view.rerender(sheet(items[1].id));
+      expect(await screen.findByText(/Guerreiro · Em uso na ficha/)).toBeTruthy();
+      expect(screen.queryByText(/Prévia selecionada/)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test("opens token editor from PaperDoll, previews live, cancels, and saves a new token", async () => {
     const performToken = vi.fn().mockResolvedValue({ ...hero, tokenId: "solar-fighter-f" });
     render(<CharacterSheet build={hero} editable perform={vi.fn()} performToken={performToken} />);

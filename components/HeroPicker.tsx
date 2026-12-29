@@ -1,6 +1,6 @@
 "use client";
 import { isPersonal } from "@/lib/minis/personal";
-import { PersonalTokens } from "./PersonalTokens";
+import { PersonalTokens, type TokenSheet } from "./PersonalTokens";
 import { useState } from "react";
 import { elandor } from "@/lib/minis/elandor";
 import { SOLAR_ROLES } from "@/lib/minis/solar-roles";
@@ -19,12 +19,14 @@ export function HeroPicker({
   options = HERO_TOKENS,
   role,
   weapon,
+  sheet,
 }: {
   value: string;
   onChange: (id: string) => void;
   options?: typeof HERO_TOKENS;
   role?: string;
   weapon?: string;
+  sheet?: TokenSheet;
 }) {
   const [personal, setPersonal] = useState(isPersonal(value));
   const [cls, setCls] = useState(""),
@@ -60,6 +62,7 @@ export function HeroPicker({
       </div>
       {personal ? (
         <PersonalTokens
+          sheet={sheet}
           value={value}
           onChange={onChange}
           resetId={defaultTokenForClass(role ?? "fighter")}

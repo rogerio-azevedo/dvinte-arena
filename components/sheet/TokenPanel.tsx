@@ -21,7 +21,7 @@ export function TokenPanel({
   busy: boolean;
   onSelect: (tokenId: string) => void;
   onCancel: () => void;
-  onSave: () => void;
+  onSave: (id?: string) => Promise<boolean>;
 }) {
   const savedTokenId = build.tokenId ?? defaultTokenForClass(build.classId);
   const savedToken = heroToken(savedTokenId);
@@ -54,6 +54,7 @@ export function TokenPanel({
             role={build.classId}
             weapon={baseWeaponId}
             onChange={onSelect}
+            sheet={{ savedTokenId, onSave, busy }}
           />
           <div className="flex flex-wrap items-center justify-end gap-2">
             {dirty && (
@@ -70,7 +71,7 @@ export function TokenPanel({
               type="button"
               className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white disabled:opacity-40"
               disabled={busy || !dirty}
-              onClick={onSave}
+              onClick={() => void onSave()}
             >
               Salvar token
             </button>

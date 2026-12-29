@@ -25,11 +25,19 @@ async function request(url: string, init?: RequestInit) {
   return data.items as PersonalToken[];
 }
 
+export type TokenSheet = {
+  savedTokenId: string;
+  onSave: (id: string) => Promise<boolean>;
+  busy: boolean;
+};
+
 export function PersonalTokens({
+  sheet,
   value,
   onChange,
   resetId,
 }: {
+  sheet?: TokenSheet;
   value: string;
   onChange: (id: string) => void;
   resetId: string;
@@ -37,7 +45,8 @@ export function PersonalTokens({
   const [items, setItems] = useState<PersonalToken[]>();
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<PersonalToken | null>();
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const busy = saving || sheet?.busy;
   const [remove, setRemove] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -53,7 +62,7 @@ export function PersonalTokens({
     setNotice("");
     setRemove(false);
   }
-  async function save(container: HTMLElement, deleting = false) {
+  async function save(container: HTMLElement, deleting = false, equip = false) {
     if (busy || editing === undefined) return;
     setBusy(true);
     setNotice("");
@@ -96,11 +105,13 @@ export function PersonalTokens({
       if (!deleting) onChange(id);
       else if (value === id) onChange(resetId);
       setEditing(undefined);
-      setNotice(
-        deleting
-          ? "Token excluído."
-          : "Modelo salvo na biblioteca. Salve a ficha para confirmar a seleção.",
-      );
+      if (deleting) setNotice("Token excluído.");
+      else if (equip && sheet && sheet.savedTokenId !== id) {
+        const applied = await sheet.onSave(id);
+        setNotice(applied ? "" : "Modelo salvo na biblioteca. A troca na ficha falhou. Tente salvar o token novamente.");
+      } else {
+        setNotice("Modelo salvo na biblioteca.");
+      }
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Falha ao salvar o modelo.");
     } finally {
@@ -113,8 +124,8 @@ export function PersonalTokens({
       aria-label="Biblioteca pessoal"
     >
       <p>
-        A biblioteca é sua. Quem recebe o token na mesa pode ver o modelo. A
-        arma do arquivo é visual e não muda a ficha.
+        Adicione até {personalLimit} modelos, um por vez. Cada herói usa uma miniatura 3D.
+        O retrato e o equipamento permanecem iguais. Os jogadores da mesa podem ver o modelo.
       </p>
       {notice && (
         <p role="status" className="rounded-lg bg-[#362516] p-3 text-[#ffd999]">
@@ -131,12 +142,15 @@ export function PersonalTokens({
             <button
               type="button"
               className={button}
-              disabled={busy || items.length >= personalLimit}
+              disabled={busy || editing !== undefined || items.length >= personalLimit}
               onClick={() => edit(null)}
             >
-              + Importar GLB
+              + Adicionar GLB
             </button>
           </div>
+          {sheet && value !== sheet.savedTokenId && items.some((t) => t.id === value) && (
+            <p className="text-[#ffd999]">Prévia selecionada. Clique em “Salvar token” para aplicar à ficha.</p>
+          )}
           {editing !== undefined && (
             <fieldset
               key={editing?.id ?? "new"}
@@ -146,6 +160,7 @@ export function PersonalTokens({
               <legend className="px-2 font-semibold text-[#f0c47f]">
                 {editing ? "Editar miniatura" : "Novo token"}
               </legend>
+              {editing && <p>Substituir o arquivo atualiza todas as fichas que usam este modelo. Para manter os dois, cancele e use “Adicionar GLB”.</p>}
               <label>
                 Nome
                 <input
@@ -217,8 +232,17 @@ export function PersonalTokens({
                   className={button + " bg-[#61371c]"}
                   onClick={(e) => save(e.currentTarget.closest("fieldset")!)}
                 >
-                  {busy ? "Salvando…" : "Salvar modelo"}
+                  {busy ? "Salvando…" : editing ? "Salvar alterações" : "Adicionar à biblioteca"}
                 </button>
+                {sheet && !editing && (
+                  <button
+                    type="button"
+                    className={button + " bg-[#61371c]"}
+                    onClick={(e) => save(e.currentTarget.closest("fieldset")!, false, true)}
+                  >
+                    Adicionar e usar na ficha
+                  </button>
+                )}
                 <button
                   type="button"
                   className={button}
@@ -258,11 +282,12 @@ export function PersonalTokens({
                   disabled={busy}
                   aria-pressed={value === t.id}
                   className="min-w-0 flex-1 break-words p-1 text-left"
-                  onClick={() => onChange(t.id)}
+                  onClick={() => { setNotice(""); onChange(t.id); }}
                 >
                   <strong className="block text-[#f8dfb4]">
                     {value === t.id ? "✓ " : ""}
                     {t.name}
+                    {sheet?.savedTokenId === t.id ? " · Em uso na ficha" : value === t.id ? " · Selecionado" : ""}
                   </strong>
                   <span className="text-xs">
                     {t.clips.length
@@ -274,7 +299,7 @@ export function PersonalTokens({
                 <button
                   type="button"
                   className={button}
-                  disabled={busy}
+                  disabled={busy || editing !== undefined}
                   onClick={() => edit(t)}
                 >
                   Editar

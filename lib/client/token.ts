@@ -1,4 +1,4 @@
-import { refreshCharacters } from "@/lib/client/characters";
+import { applySavedToken } from "@/lib/client/characters";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 export async function changeToken(id: string, tokenId: string): Promise<CharacterBuild> {
@@ -11,6 +11,6 @@ export async function changeToken(id: string, tokenId: string): Promise<Characte
   if (!res.ok || !body.character) {
     throw new Error(body.error ?? "Não foi possível mudar o token.");
   }
-  await refreshCharacters();
+  await applySavedToken(body.character);
   return body.character;
 }

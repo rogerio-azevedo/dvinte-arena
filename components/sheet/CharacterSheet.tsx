@@ -346,13 +346,14 @@ export function CharacterSheet({
     if (saved) setSelectedBagId(null);
   }
 
-  async function saveToken() {
-    if (!pendingTokenId) return;
+  async function saveToken(nextId = pendingTokenId) {
+    if (!nextId || busy) return false;
     const saved = await save(
-      performToken(build.id, pendingTokenId),
+      performToken(build.id, nextId),
       "Não foi possível mudar o token.",
     );
     if (saved) setDraftToken(null);
+    return saved;
   }
 
   async function saveAlignment() {
@@ -1031,7 +1032,7 @@ export function CharacterSheet({
               setError(null);
               setDraftToken(null);
             }}
-            onSave={() => void saveToken()}
+            onSave={saveToken}
           />
         )}
         {tab === "bag" && (

@@ -81,6 +81,19 @@ export async function refreshCharacters(): Promise<CharacterBuild[]> {
   return pending;
 }
 
+// A list request started before the PUT may still contain the previous token.
+export async function applySavedToken(character: CharacterBuild): Promise<void> {
+  if (pending) await pending;
+  if (!cache.some((item) => item.id === character.id)) {
+    await refreshCharacters();
+    return;
+  }
+  cache = cache.map((item) => item.id === character.id
+    ? { ...item, tokenId: character.tokenId }
+    : item);
+  emit();
+}
+
 export async function ensureCharacters(): Promise<CharacterBuild[]> {
   if (loaded) return cache;
   return refreshCharacters();

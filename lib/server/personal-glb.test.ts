@@ -102,14 +102,22 @@ test("biblioteca por conta, envio, troca, acesso da mesa e exclusão", async () 
       "90",
     );
     session.id = "a";
+    form.set("name", "Guerreiro");
+    const added = await (await upload(url)).json();
+    expect(added.items).toHaveLength(2);
+    const other = added.items[0];
+    expect(other.id).not.toBe(token.id);
+    expect(await canEquip("a", other.id)).toBe(true);
     form.set("name", "Troll");
     const edited = await (await upload(path)).json();
     expect(edited.items[0]).toMatchObject({ id: token.id, name: "Troll" });
-    expect(store.size).toBe(2);
+    expect(edited.items[1]).toEqual(other);
+    expect(store.size).toBe(3);
     expect(
       (await DELETE(new Request(path, { method: "DELETE", headers }))).status,
     ).toBe(200);
     expect((await GET(new Request(path))).status).toBe(404);
+    expect((await (await GET(new Request(url))).json()).items).toEqual([other]);
     session.id = "";
     expect((await GET(new Request(url))).status).toBe(401);
   } finally {
