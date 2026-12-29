@@ -8,7 +8,9 @@ const require=createRequire(import.meta.url);
 const dbUrl=new URL(process.env.DATABASE_URL??"");
 assert.equal(dbUrl.hostname,"127.0.0.1");assert.equal(dbUrl.pathname,"/dvinte_spell_storage_qa");
 const authUrl=new URL(process.env.BETTER_AUTH_URL??"");assert.equal(authUrl.hostname,"127.0.0.1");assert.equal(authUrl.protocol,"http:");
-assert.ok(process.env.BETTER_AUTH_SECRET?.includes("synthetic"));assert.equal(process.env.GM_SPELL_STORAGE_BROWSER_QA_ENABLED,"true");
+assert.ok(process.env.BETTER_AUTH_SECRET?.includes("synthetic"));
+if(process.argv[2]==="browser"&&process.env.STORAGE_QA_FLAGS_OFF==="true"){assert.equal(process.env.GM_SPELL_STORAGE_BROWSER_QA_ENABLED,"false");assert.equal(process.env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED,"false");assert.equal(process.env.GM_SPELL_STORAGE_PILOT_ENABLED,"false");assert(!process.env.GM_SPELL_STORAGE_PILOT_CAMPAIGNS);}
+else assert.equal(process.env.GM_SPELL_STORAGE_BROWSER_QA_ENABLED,"true");
 const file=process.env.STORAGE_QA_FIXTURE;assert(file?.startsWith("/tmp/")&&file.endsWith(".json")&&!file.includes(".."));
 const origin=authUrl.origin,mode=process.argv[2],width=Number(process.env.STORAGE_QA_WIDTH),optIn=process.env.STORAGE_QA_REAL_OPTIN==="true",custodyMode=process.env.STORAGE_QA_CUSTODY_MODE==="true";
 assert([1280,390].includes(width));assert(["seed","browser"].includes(mode));
