@@ -1,3 +1,4 @@
+import {spikesSuppressionReason} from "../spells/spikes-runtime";
 import {suppressedDefensiveSpellEffects} from "../spells/defensive-amf";
 import { findStagedGrowthExit,strictGrowthExit } from "./maneuvers";
 import { applyCombatantAbilityDamage } from "../ability-damage";
@@ -144,26 +145,29 @@ export function magicCircleEvilBonus(
 
 export function activeEffectAttackBonus(
   actor: Combatant,
-  attack?: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork">>,
+  attack?: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork" | "woodenWeapon" | "woodenWeaponInstanceId">>,
+  state?:Pick<CombatState,"map"|"combatants">,
 ): number {
   if (!(actor.activeEffects?.length) && !actor.feats.includes("blessed")) return 0;
-  return activeEffectAttackBreakdown(actor, attack).total;
+  return activeEffectAttackBreakdown(actor, attack,state).total;
 }
 
 export function activeEffectMeleeDamageBonus(
   actor: Combatant,
-  attack: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork">>,
+  attack: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork" | "woodenWeapon" | "woodenWeaponInstanceId">>,
+  state?:Pick<CombatState,"map"|"combatants">,
 ): number {
   if (!(actor.activeEffects?.length)) return 0;
-  return activeEffectMeleeDamageBreakdown(actor, attack).total;
+  return activeEffectMeleeDamageBreakdown(actor, attack,state).total;
 }
 
 export function activeEffectCritRange(
   actor: Combatant,
-  attack: Pick<AttackProfile, "kind" | "critRange" | "critRangeAlreadyDoubled">,
+  attack: Pick<AttackProfile, "kind" | "critRange" | "critRangeAlreadyDoubled"> & Partial<Pick<AttackProfile,"id"|"unarmed"|"woodenWeapon"|"woodenWeaponInstanceId">>,
+  state?:Pick<CombatState,"map"|"combatants">,
 ): number {
   if (attack.kind !== "melee" || attack.critRangeAlreadyDoubled) return attack.critRange;
-  const doubled = Boolean(actor.activeEffects?.some((eff) => eff.doublesWeaponCritRange));
+  const doubled = Boolean(actor.activeEffects?.some((eff) => eff.doublesWeaponCritRange&&!spikesSuppressionReason(eff,actor,attack,state)));
   if (!doubled) return attack.critRange;
   return Math.max(15, 2 * attack.critRange - 21);
 }

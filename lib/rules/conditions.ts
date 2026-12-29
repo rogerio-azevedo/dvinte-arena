@@ -319,14 +319,14 @@ export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
   const existing = c.activeEffects ?? [];
   // Anchored casts are independent occurrences, never collapse into an ordinary
   // effect of the same spec/source. Same id is an idempotent receipt/replay.
-  if((hasConditionClock(effect)||effect.effectSpecId==="spell:spell-jump")&&existing.some(e=>e.id===effect.id))return;
+  if((hasConditionClock(effect)||effect.effectSpecId==="spell:spell-jump"||effect.effectSpecId==="spell:spikes")&&existing.some(e=>e.id===effect.id))return;
   const rawClaims=existing.flatMap(e=>e.untrackedConditionClaims??[]).filter(c=>effect.conditions.includes(c));
   if(rawClaims.length)effect={...effect,untrackedConditionClaims:[...new Set([...(effect.untrackedConditionClaims??[]),...rawClaims])]};
   // Atualiza efeito equivalente (mesmo specId + origem) mantendo a maior duração restante.
   const idx = existing.findIndex(
     (item) =>
       // Salto conserva suas ocorrencias: apenas o maior bonus vigente se aplica.
-      effect.effectSpecId !== "spell:spell-jump" &&
+      effect.effectSpecId !== "spell:spell-jump" && effect.effectSpecId!=="spell:spikes" &&
       !hasConditionClock(item)&&!hasConditionClock(effect)&&
       item.effectSpecId === effect.effectSpecId &&
       (item.sourceActorId ?? "") === (effect.sourceActorId ?? ""),

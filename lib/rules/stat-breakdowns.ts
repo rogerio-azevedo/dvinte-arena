@@ -1,3 +1,4 @@
+import {spikesSuppressionReason} from "./spells/spikes-runtime";
 import {suppressedDefensiveSpellEffects} from "./spells/defensive-amf";
 import { defendingValue,mercifulActive } from "./equipment-property-runtime/weapon-v9-runtime";
 import { weaponRangeIncrement } from "./equipment-property-runtime/weapon-v7-riders";
@@ -1204,7 +1205,8 @@ export interface ActiveEffectAttackBreakdown {
  */
 export function activeEffectAttackBreakdown(
   actor: Combatant,
-  attack?: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork">>,
+  attack?: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork" | "woodenWeapon" | "woodenWeaponInstanceId">>,
+  state?:Pick<CombatState,"map"|"combatants">,
 ): ActiveEffectAttackBreakdown {
   const isMelee =
     !attack || attack.kind === "melee" || attack.kind === "natural" || attack.kind === "touch";
@@ -1236,6 +1238,8 @@ export function activeEffectAttackBreakdown(
   let hasBlessEffect = false;
 
   for (const eff of actor.activeEffects ?? []) {
+    const spikesReason=spikesSuppressionReason(eff,actor,attack,state);
+    if(spikesReason){contributions.push({label:"Espinhos",value:0,bonusType:"enhancement",status:"suppressed",effectiveValue:0,sourceEffectId:eff.id,reasonPt:spikesReason});continue;}
     if (eff.weaponEnhancementScope && !doesWeaponEffectApplyToAttack(eff, attack, actor)) {
       continue;
     }
@@ -1411,7 +1415,8 @@ export interface ActiveEffectDamageBreakdown {
  */
 export function activeEffectMeleeDamageBreakdown(
   actor: Combatant,
-  attack: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork">>,
+  attack: Pick<AttackProfile, "kind" | "enhancementBonus"> & Partial<Pick<AttackProfile, "id" | "name" | "unarmed" | "masterwork" | "woodenWeapon" | "woodenWeaponInstanceId">>,
+  state?:Pick<CombatState,"map"|"combatants">,
 ): ActiveEffectDamageBreakdown {
   const isMelee = attack.kind === "melee" || attack.kind === "natural";
   if (!isMelee && attack.kind !== "ranged") return { total: 0, contributions: [] };
@@ -1437,6 +1442,8 @@ export function activeEffectMeleeDamageBreakdown(
   const seenNegativeDamageSpecs = new Set<string>();
 
   for (const eff of actor.activeEffects ?? []) {
+    const spikesReason=spikesSuppressionReason(eff,actor,attack,state);
+    if(spikesReason){contributions.push({label:"Espinhos",value:0,bonusType:"enhancement",status:"suppressed",effectiveValue:0,sourceEffectId:eff.id,reasonPt:spikesReason});continue;}
     if (eff.weaponEnhancementScope && !doesWeaponEffectApplyToAttack(eff, attack, actor)) {
       continue;
     }
@@ -1598,14 +1605,14 @@ export interface AttackProfileBreakdownResult {
 export function effectiveAttackProfileBreakdown(
   actor: Combatant,
   attack: AttackProfile,
-  opts: { isTacticsV2?: boolean } = {},
+  opts: { isTacticsV2?: boolean; state?:Pick<CombatState,"map"|"combatants"> } = {},
 ): AttackProfileBreakdownResult {
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
   const strMod = effectiveAbilityBreakdown(actor, "str").modifier;
   const dexMod = effectiveAbilityBreakdown(actor, "dex").modifier;
   const chosen = finesseAbility(actor, attack, strMod, dexMod);
   const sizeMod = SIZE_ATTACK_MOD[actor.size];
-  const effectAtk = activeEffectAttackBreakdown(actor, attack);
+  const effectAtk = activeEffectAttackBreakdown(actor, attack,opts.state);
   const power = !ranged && attack.kind !== "touch" ? powerAttackValue(actor) : 0;
   const expertise = !ranged && attack.kind !== "touch" ? expertiseValue(actor) : 0;
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
@@ -1734,7 +1741,7 @@ export function effectiveAttackProfileBreakdown(
     : useStrMult && attack.strMultiplier !== undefined && strMod >= 0
       ? Math.floor(strMod * attack.strMultiplier)
       : strMod;
-  const effectDmg = activeEffectMeleeDamageBreakdown(actor, attack);
+  const effectDmg = activeEffectMeleeDamageBreakdown(actor, attack,opts.state);
   const powerDamage = powerAttackDamageBonus(actor, attack);
 
   const damageContributions: ModifierContribution[] = [];
@@ -1794,7 +1801,7 @@ export function effectiveAttackProfileBreakdown(
   // Margem de ameaça / crítico (Espinhos dobra se não já dobrado)
   const critContributions: ModifierContribution[] = [];
   let critRange = attack.critRange;
-  const doublingEffects = (actor.activeEffects ?? []).filter((e) => e.doublesWeaponCritRange);
+  const doublingEffects = (actor.activeEffects ?? []).filter((e) => e.doublesWeaponCritRange&&!spikesSuppressionReason(e,actor,attack,opts.state));
   if (attack.kind === "melee" && doublingEffects.length > 0) {
     if (attack.critRangeAlreadyDoubled) {
       for (const eff of doublingEffects) {
