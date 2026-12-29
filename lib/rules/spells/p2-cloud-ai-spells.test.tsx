@@ -1451,7 +1451,14 @@ describe("P2 — Revisão Independente (A–F: controle mental PC, projeção/es
     expect(pvpPayload.currentActorHidden).toBe(true);
     expect(pvpPayload.combat.turnIndex).toBe(-1);
     expect(pvpPayload.combat.actionLog).toEqual([]);
-    expect(pvpPayload.combat.pendingHellfireShield).toBeUndefined();
+    // O dono do reator recebe recibo sem identidade do atacante somente para
+    // recusar sem custo, evitando deadlock. Identidade continua totalmente oculta.
+    expect(pvpPayload.combat.pendingHellfireShield).toMatchObject({
+      defenderId: heroA.id, attackerId: "", attackerUnperceived: true,
+    });
+    expect(getLegalActions(pvpPayload.combat, heroA.id)).toEqual([
+      { type: "decline-hellfire-shield", actorId: heroA.id },
+    ]);
     expect(pvpPayload.combat.pendingAoo?.remainingPath).toEqual([]);
     expect(pvpPayload.builds.some((b) => b.id === hiddenEnemy.id)).toBe(false);
     expect(pvpPayload.damageHistory[hiddenEnemy.id]).toBeUndefined();
