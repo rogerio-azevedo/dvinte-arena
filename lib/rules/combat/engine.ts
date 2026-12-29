@@ -1,4 +1,4 @@
-import {exactCombatConsumable} from "../spells/spell-trigger-authorization";
+import {exactCombatConsumable,preflightSpellTrigger,adjudicateSpellTrigger,preflightHellfireEnlarge,type SpellTriggerRequest,type SpellTriggerHostWitness} from "../spells/spell-trigger-authorization";
 import {kiStrikeDrQualifiers} from "../equipment-property-runtime/ki-strike-runtime";
 import {beginDancing,planDancingRound,settleDancingRound,retrieveDancing,cancelDancingPractice,dancingHandDoesNotHold,type DancingLedger} from "../equipment-property-runtime/dancing-contract";
 import {makeCombatant} from "./factory";
@@ -11989,7 +11989,7 @@ function spendValidatedConsumable(
   }
 }
 
-function resolveItem(state: CombatState, actor: Combatant, action: CombatAction, rng: Rng): void {
+function resolveItem(state: CombatState, actor: Combatant, action: CombatAction, rng: Rng, privateEnlargedRangeFeet?: number): void {
   const found = findConsumableForAction(actor, action);
   if (!found) throw new Error("Item inválido");
   const item = found.resolved;
@@ -12038,7 +12038,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
       return;
     }
 
-    const itemRangeFeet = effectiveSpellRangeFeet(spell, item.casterLevel ?? 1);
+    const itemRangeFeet = privateEnlargedRangeFeet ?? effectiveSpellRangeFeet(spell, item.casterLevel ?? 1);
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
     const itemEffect = getSpellEffect(spell.id);
@@ -15692,6 +15692,35 @@ export function beginVerifiedInvisibilityPurgeSelfCast(state:CombatState,input:{
   caster.activeEffects=[...(caster.activeEffects??[]),effect];
   log(next,{type:"cast",actorId:caster.id,message:`${caster.name} conjura Purga de Invisibilidade (em si).`});
   return next;
+}
+
+/** Detached narrow proof of one real Hellfire Infusion. NOT a CombatAction
+ * or legal/public host. Caller must retain the resulting wand custody and
+ * receipt together via a future CAS journal. The only supported sequence is
+ * draw a certified wand from a free hand (move), Enlarge infusion (swift),
+ * then voluntary Deceive Item Take 10 and activate (standard). No dice are
+ * rolled for UMD Take 10; all other UMD paths require a future P3 host.
+ * The state remains unchanged if any preflight or canonical resolution fails. */
+export function executeDetachedHellfireWandEnlarge(state:CombatState,input:{authorizedHost:boolean;request:SpellTriggerRequest;witness:SpellTriggerHostWitness;operationId:string;targetId:string;expectedRound:number;expectedTurnIndex:number;expectedRngState:number;expectedCharges:number;expectedRemaining:number;method:"umd-take10";metamagic:"enlarge"}):{combat:CombatState;receipt:{operationId:string;instanceId:string;actorId:string;held:true;chargesSpent:1;dailySpent:1;rangeFeet:number}} {
+  const {request,witness}=input, actor=state.combatants.find(c=>c.id===request.actorId),target=state.combatants.find(c=>c.id===input.targetId);
+  if(!input.authorizedHost||!input.operationId||input.method!=="umd-take10"||input.metamagic!=="enlarge"||state.weaponThrowingPractice!==true||state.status!=="active"||state.round!==input.expectedRound||state.turnIndex!==input.expectedTurnIndex||state.rngState!==input.expectedRngState||state.initiative[state.turnIndex]?.id!==request.actorId||state.combatants.filter(c=>c.team==="party").length!==1||!actor||actor.ownerId!==request.ownerId||actor.kind!=="pc"||actor.team!=="party"||actor.size!=="medium"||actor.activeEffects?.length||actor.activeTransformation||actor.meldedEquipment||(!actor.weaponItemId||actor.weaponTwoHanded!==false||actor.attacks.length!==1)||actor.weaponInFlight||actor.weaponThrownEmptyHand||actor.weaponDancingEmptyHand||state.localDancingPractice||actor.shieldItemId&&actor.shieldItemId!=="none"||actor.pendingSpellCast||actor.attackSequence||!canAct(actor)||hasCondition(actor,"disabled")||hasCondition(actor,"staggered")||hasCondition(actor,"grappled")||isGloballyGrappled(state,actor.id)||!canSpendMoveAction(actor)||!hasStandardAction(actor)||actor.usedSwiftAction||actor.usedImmediateAction||threatenedByEnemy(state,actor)||isCombatantSilenced(state,actor)||hasAntimagicSuppressionAt(state,actor)||hasPendingCombatResolution(state)||hasBlockingPendingRolls(state))throw Error("Infusão de treino indisponível.");
+  if(!target||target.ownerId||target.team===actor.team||!isTargetableEnemy(target)||!seekingTargetPerceived(state,actor,target)||hasAntimagicSuppressionAt(state,target))throw Error("Alvo indisponível.");
+  const eligibility=preflightSpellTrigger(actor.consumableInstances??[],witness,request,input.method);
+  if(!eligibility||witness.warlockClassLevel!==actor.warlockClassLevel||eligibility.item.spellId!=="magic-missile"||eligibility.item.casterLevel!==5||eligibility.item.charges!==input.expectedCharges||input.expectedRemaining!==actor.hellfireInfusionRemaining||!adjudicateSpellTrigger(eligibility)?.authorized)throw Error("Ativação da varinha indisponível.");
+  const plan=preflightHellfireEnlarge(eligibility,{realHellfireLevel:actor.hellfireWarlockLevel??0,remaining:actor.hellfireInfusionRemaining??0,swiftAvailable:true,antimagic:false});
+  if(!plan||combatDistanceFeet(state,actor,target)>plan.enlargedRangeFeet)throw Error("Alvo fora do alcance ampliado.");
+  // The private host cannot yet coordinate P3 RM. This narrow witness is an
+  // ownerless target without RM; reject rather than silently auto-roll.
+  if((target.spellResistance??0)>0)throw Error("Resistência à magia requer host de rolagem.");
+  const next=cloneState(state),owner=currentActor(next),rng=restoreRng(next.rngState);
+  owner.usedMove=true;
+  owner.usedSwiftAction=true;
+  owner.hellfireInfusionRemaining!--;
+  log(next,{type:"info",tag:"hellfire-infusion",actorId:owner.id,message:`${owner.name}: Infusão Infernal (Ampliar alcance).`});
+  resolveItem(next,owner,{type:"use-item",actorId:owner.id,itemId:request.itemId,consumableInstanceId:request.instanceId,targetId:target.id},rng,plan.enlargedRangeFeet);
+  spendStandardAction(owner);
+  next.rngState=rng.state();
+  return {combat:next,receipt:{operationId:input.operationId,instanceId:request.instanceId,actorId:owner.id,held:true,chargesSpent:1,dailySpent:1,rangeFeet:plan.enlargedRangeFeet}};
 }
 
 /** Detached isolated training bridge, never exposed in legal actions or a
