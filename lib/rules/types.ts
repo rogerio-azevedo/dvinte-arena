@@ -2207,6 +2207,8 @@ export interface CombatState {
   fleshrakerPoisonPractice?: true;
   /** First opposed trip of MM III Bote, in newly created isolated practice only. */
   fleshrakerPounceTripPractice?: true;
+  /** Server-authoritative fresh Story main encounter, P1A only. */
+  fleshrakerStoryTrip?: true;
   /** Fresh isolated local P1B host only; never copied into public combat payloads. */
   fleshrakerPounceGrapplePractice?: true;
   fleshrakerPinnedRakePractice?: true;

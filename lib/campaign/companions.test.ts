@@ -1116,3 +1116,57 @@ describe("Story companion poison ward Phase A — dormant serialized receipt",()
     expect(sanitizeStoryCompanionWardTree(sanitized)).toEqual(sanitized);
   });
 });
+
+test("Story authoritative main P1A: actual charge by Dino, owner P3 ACL/reload, no fake pin",()=>{
+  const owner=cloneHeroForCoop(makeSyntheticSummit("source-a","u1"),"u1","summit-story");
+  const other=cloneHeroForCoop(makeSyntheticRamza("source-b","u2"),"u2","ramza-story");
+  const companion=createStoryCompanionSnapshot({sourceCompanion:makeSyntheticFleshrakerRecord("source-dino","source-a","u1"),ownerHero:owner,ownerUserId:"u1",timestamp:NOW})!;
+  let pre=initialSave(owner,{version:1,difficulty:"adventurer",startingLevel:13},NOW);
+  pre={...pre,phase:"chapter_intro",party:[owner,other],companions:[companion],companionSources:{[owner.id]:"source-a"}};
+  const config={interactiveRolls:{enabled:true as const,defaultTimeoutMs:10000,nowMs:Date.parse(NOW)}};
+  const start=transition(pre,"u1",true,{type:"start"},NOW,config);
+  expect(start.activeCombat?.fleshrakerStoryTrip).toBe(true);
+  let ready=start.activeCombat!;
+  while(ready.interactiveRolls?.phase==="initiative"){
+    const r=ready.interactiveRolls.pending[0]!;
+    ready=applyAction(ready,{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id},{nowMs:Date.parse(NOW)});
+  }
+  const dino=ready.combatants.find(c=>c.companionMeta?.speciesId==="fleshraker")!,target=ready.combatants.find(c=>c.team==="monsters")!;
+  expect(dino.ownerId).toBe("u1");
+  // Synthetic encounter geometry and stats only; no pre-created trip, pin,
+  // damage, action, or roll. The actual action must be legal and witnessed.
+  ready.map={width:12,height:12,walls:[]};
+  ready.combatants.forEach((c,i)=>{c.position={x:9,y:i+1};});
+  dino.position={x:1,y:2};dino.bab=40;dino.abilities.str=50;dino.usedStandard=false;dino.usedMove=false;dino.usedFullRound=false;
+  target.position={x:5,y:2};target.size="medium";target.hp=5000;target.maxHp=5000;target.abilities.str=2;target.abilities.dex=2;target.poisonImmune=true;
+  ready.turnIndex=ready.initiative.findIndex(i=>i.id===dino.id);
+  const action=getLegalActions(ready,dino.id).find(a=>a.type==="charge"&&a.targetId===target.id&&a.attackId==="tail")!;
+  expect(action).toBeDefined();
+  const synthetic={...start,activeCombat:ready,activeCombatVision:undefined};
+  expect(()=>transition(synthetic,"u2",false,{type:"act",action},NOW,config)).toThrow("denied");
+  // Existing Fortitude NPC pipeline must finish before the free trip; no
+  // secondary poison pilot is silently enabled in the persistent Story host.
+  const susceptible=structuredClone(synthetic);
+  const susceptibleTarget=susceptible.activeCombat!.combatants.find(c=>c.id===target.id)!;
+  susceptibleTarget.poisonImmune=false;susceptibleTarget.saves.fort=100;
+  const poisoned=transition(susceptible,"u1",false,{type:"act",action},NOW,config);
+  expect(poisoned.activeCombat!.log.some(e=>e.type==="save"&&e.sourceAbilityId==="fleshraker-poison")).toBe(true);
+  expect(poisoned.activeCombat!.interactiveRolls?.pending.some(r=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel==="fleshraker-leaping-pounce:trip")).toBe(true);
+  expect(poisoned.activeCombat!.combatants.find(c=>c.id===target.id)!.activeEffects?.some(e=>e.effectSpecId.startsWith("poison:fleshraker-secondary:"))??false).toBe(false);
+  const charged=transition(synthetic,"u1",false,{type:"act",action},NOW,config);
+  const req=charged.activeCombat!.interactiveRolls!.pending.find(r=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel==="fleshraker-leaping-pounce:trip")!;
+  expect(req.actorId).toBe(dino.id);
+  const roll={type:"resolve-roll" as const,actorId:dino.id,rollRequestId:req.id};
+  expect(()=>transition(charged,"u2",false,{type:"act",action:roll},NOW,config)).toThrow("denied");
+  const projA=projectCoopStateForPlayer(charged,"u1").progress.activeCombat!;
+  const projB=projectCoopStateForPlayer(charged,"u2").progress.activeCombat!;
+  expect(projA.fleshrakerStoryTrip).toBeUndefined();expect(projB.fleshrakerStoryTrip).toBeUndefined();
+  expect(projA.interactiveRolls?.pending.some(r=>r.id===req.id)).toBe(true);
+  const observer=projB.interactiveRolls?.pending.find(r=>r.id===req.id)!;
+  expect(observer.authorizedOwnerUserId).toBe("u1");expect(observer.continuation).toEqual({kind:req.continuation.kind});
+  const restored=restore(snapshot(charged),charged.revision,charged.party.map(h=>({userId:h.ownerId!,hero:h,classId:h.classId})));
+  const result=transition(restored,"u1",false,{type:"act",action:roll},new Date(req.availableAtMs+1).toISOString(),config);
+  expect(result.activeCombat!.combatants.find(c=>c.id===target.id)!.conditions).toContain("prone");
+  expect(result.activeCombat!.holds??[]).toHaveLength(0);
+  expect(result.activeCombat!.log.filter(e=>e.tag==="fleshraker-leaping-pounce:trip"&&e.type==="trip")).toHaveLength(1);
+});

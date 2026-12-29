@@ -1,4 +1,4 @@
-import { FLESHRAKER_POUNCE_TRIP_SOURCE, logPounceGrappleAdjudication } from "../combat/fleshraker-pounce-trip";
+import { FLESHRAKER_POUNCE_TRIP_SOURCE,isFleshrakerTripEnabled, logPounceGrappleAdjudication } from "../combat/fleshraker-pounce-trip";
 import { FLESHRAKER_POUNCE_ID } from "../combat/fleshraker";
 import { resolveEssenceSave } from "../combat/warlock-essence-save";
 import {canResolveDisruption,resolveDisruption} from "../equipment-property-runtime/weapon-v8-riders";
@@ -2515,7 +2515,7 @@ function resolveSinglePendingRoll(
         targetTotal: check.targetTotal!,
         rerolls: check.rerolls,
       });
-      const pounceTrip=state.fleshrakerPounceTripPractice===true&&cont.sourceLabel===FLESHRAKER_POUNCE_TRIP_SOURCE;
+      const pounceTrip=isFleshrakerTripEnabled(state)&&cont.sourceLabel===FLESHRAKER_POUNCE_TRIP_SOURCE;
       const targetDefended = check.winner !== "actor";
       const msg = targetDefended
         ? `${target.name} resiste à tentativa de derrubar (${check.targetTotal} × ${check.actorTotal}). ${summary}.`
