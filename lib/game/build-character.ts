@@ -1149,6 +1149,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       ...(equipmentWeaponV11 ? {equipmentWeaponV11} : {}),
       ...(manufacturedPrimaryBase(physicalInstance?.composition?.baseId??weapon.id,weapon.kind)?{weaponPhysicalV11Version:PHYSICAL_V11}:{}),
       ...(physicalInstance?.composition && weapon.kind === "melee" ? {equipmentPhysicalInstanceId:physicalInstance.instanceId} : {}),
+      ...(physicalInstance && weapon.kind === "melee" && (WOODEN_MELEE_WEAPON_IDS.has(weapon.id)||physicalInstance.composition?.materialId==="darkwood") ? {woodenWeaponInstanceId:physicalInstance.instanceId} : {}),
       ...(special.elementalCommandWord ? { elementalCommandWord: true } : {}),
       magical: Boolean(getCatalogItem(itemId)?.magical || special.magicalFromInstance) || undefined,
     },

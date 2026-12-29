@@ -168,7 +168,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "magic-vestment":
     "Melhoria +1/4 NC (máx. +5) em armadura/roupa ou escudo (pré-validado NC 4+) automática; em Campo Antimagia, melhorias da magia de armadura/escudo são temporariamente suprimidas sem alterar efeito/relógio. Peças soltas no chão, projeção de campo oculto e QA browser ainda pendentes.",
   spikes:
-    "Pré-validação de arma corpo a corpo de madeira no menu legal e no executor, +2 ataque, +1/NC dano (máx. +10) e dobra de crítico automáticos; RD física dupla concussão/perfuração e arma solta no chão ficam ao Mestre.",
+    "Arma primária de madeira com instância física certificada, +2 ataque, +1/NC dano (máx. +10) e dobra de crítico somente nessa arma; antimagia suspende sem dissipar, vínculo preservado no preparo de História. Legado sem instância, arma solta/transferência a outro portador e RD física dupla concussão/perfuração ficam ao Mestre.",
 
   // Nuances reais registradas em automáticos existentes (sem rebaixamento cego)
   "magic-missile":

@@ -1,3 +1,4 @@
+import {getCombatantEquipmentProfile,setCombatantEquipmentProfile} from "../wild-shape-equipment";
 import { describe, expect, test } from "vitest";
 import { applyAction, getLegalActions, publicAc, publicTouchAc, startCombat } from "./engine";
 import { makeCombatant } from "./factory";
@@ -626,6 +627,10 @@ describe("Magias suplementares prioritárias (Spell Compendium / BoED) e buffs S
         },
       ],
     });
+    const certified=combatantFromBuild({id:"wood-proof",name:"QA",raceId:"human",classId:"fighter",level:1,alignment:"NB",baseScores:{str:12,dex:12,con:12,int:12,wis:12,cha:12},feats:[],skillRanks:{},weaponId:"quarterstaff",armorId:null,shieldId:null,spells:[],xp:0,inventoryInstances:[{instanceId:"wood-one",itemId:"quarterstaff",quantity:1,identified:true,origin:"starting",rulesVersion:"1",boundSlot:"weapon"}]},{x:4,y:5});
+    clericWood.weaponItemId=certified.weaponItemId;
+    clericWood.attacks=certified.attacks;
+    setCombatantEquipmentProfile(clericWood,getCombatantEquipmentProfile(certified));
     const metalAlly = makeCleric({
       id: "metal",
       name: "Espadachim",
@@ -681,10 +686,10 @@ describe("Magias suplementares prioritárias (Spell Compendium / BoED) e buffs S
 
     // Em arma +1 já com crítico dobrado (Afiada/Sucesso Decisivo Aprimorado): não empilha melhoria nem dobra 2x
     expect(
-      activeEffectAttackBonus(spiked, { kind: "melee", enhancementBonus: 1 }),
+      activeEffectAttackBonus(spiked, { ...spiked.attacks[0]!, enhancementBonus: 1 }),
     ).toBe(1);
     expect(
-      activeEffectMeleeDamageBonus(spiked, { kind: "melee", enhancementBonus: 1 }),
+      activeEffectMeleeDamageBonus(spiked, { ...spiked.attacks[0]!, enhancementBonus: 1 }),
     ).toBe(9);
     expect(
       activeEffectCritRange(spiked, {
@@ -693,6 +698,21 @@ describe("Magias suplementares prioritárias (Spell Compendium / BoED) e buffs S
         critRangeAlreadyDoubled: true,
       }),
     ).toBe(19);
+
+    // Troca real pelo executor, não apenas comparação de perfis clonados.
+    let swapping=nextTurnOf(state,"ramza");
+    const wielding=swapping.combatants.find(c=>c.id==="ramza")!;
+    wielding.spareWeapons=[{itemId:"longsword",attack:metalAlly.attacks[0]!,twoHanded:false,ready:true}];
+    swapping=applyAction(swapping,{type:"swap-weapon",actorId:"ramza",itemId:"longsword",drop:true});
+    const metal=swapping.combatants.find(c=>c.id==="ramza")!;
+    expect(activeEffectAttackBonus(metal,metal.attacks[0])).toBe(0);
+    expect(activeEffectMeleeDamageBonus(metal,metal.attacks[0]!)).toBe(0);
+    swapping=nextTurnOf(swapping,"ramza");
+    swapping=applyAction(swapping,{type:"swap-weapon",actorId:"ramza",itemId:"quarterstaff",drop:true});
+    const recovered=swapping.combatants.find(c=>c.id==="ramza")!;
+    expect(recovered.attacks[0]?.woodenWeaponInstanceId).toBe("wood-one");
+    expect(activeEffectAttackBonus(recovered,recovered.attacks[0])).toBe(2);
+    expect(activeEffectMeleeDamageBonus(recovered,recovered.attacks[0]!)).toBe(10);
   });
 
   test("Grimório + Domínio da Purificação + Graça de Eldranor aceitam as novas magias e bloqueiam Santificada para não-Bondosos", () => {
@@ -714,6 +734,7 @@ describe("Magias suplementares prioritárias (Spell Compendium / BoED) e buffs S
       skillRanks: { concentration: 13, heal: 5, "knowledge-religion": 13 },
       feats: ["extra-turning", "toughness"],
       weaponId: "quarterstaff",
+      inventoryInstances:[{instanceId:"proof-grimoire-staff",itemId:"quarterstaff",quantity:1,identified:true,origin:"starting",rulesVersion:"1",boundSlot:"weapon"}],
       armorId: null,
       shieldId: "heavy-steel",
       spells: [],

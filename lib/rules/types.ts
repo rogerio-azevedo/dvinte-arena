@@ -505,6 +505,8 @@ export interface ActiveEffect {
   weaponEnhancementScope?: "manufactured" | "natural-single" | "natural-all";
   /** ID do perfil de ataque alvo para bônus de arma única (Arma Mágica / Presa Mágica). */
   weaponTargetAttackId?: string;
+  /** Espinhos: receipt de uma arma de madeira física, não do ID do catálogo. */
+  spikesWeaponInstanceId?: string;
   alignedWeapon?: {instanceId:string;alignment:import("./spells/align-weapon-runtime").WeaponAlignment};
   /** Torna o ataque afetado mágico para superar RD/mágico. */
   makesWeaponMagical?: boolean;
@@ -1146,6 +1148,8 @@ export interface AttackProfile {
   critRangeAlreadyDoubled?: boolean;
   /** Indica se a arma corpo a corpo é de madeira (elegível para Espinhos). */
   woodenWeapon?: boolean;
+  /** Evidência exata de instância de madeira empunhada, inclusive mundana. */
+  woodenWeaponInstanceId?: string;
   /** Identificador do membro natural (ex.: tentaculo-esq) quando curado. */
   slotId?: string;
   /** Primário (sem penalidade) ou secundário (-5 ou -2 com Multiattack). */

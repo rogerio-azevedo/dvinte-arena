@@ -630,3 +630,48 @@ test.each(["extend-spell","persistent-spell"] as const)("Escudo Entrópico na pr
   expect(entered.preparedEntries!.find(e=>e.entryId===option.preparedEntryId)?.spent).toBe(true);
   expect(entered.activeEffects!.find(e=>e.effectSpecId==="spell:entropic-shield")).toMatchObject({remainingSeconds:rounds*6-60,rangedAttackRollMissChancePercent:20});
 });
+
+test.each([false,true])("Espinhos Estendido no preparo Story: slot e vínculo físico (DMM=%s)",async dmm=>{
+  const {combatantFromBuild}=await import("@/lib/game/build-character");
+  const {applyGrimoireCommand}=await import("@/lib/server/grimoire");
+  const {activeEffectAttackBonus,activeEffectMeleeDamageBonus,activeEffectCritRange}=await import("@/lib/rules/combat/monster-specials");
+  const {projectEffectiveSheetView}=await import("@/lib/rules/effective-sheet");
+  const {applyActiveEffect}=await import("@/lib/rules/conditions");
+  const {ramza:base,gunther}=makeParty();
+  const wanted=["extend-spell","persistent-spell","divine-metamagic","extra-turning"];
+  const wood={instanceId:"qa-wood-a",itemId:"quarterstaff",quantity:1,identified:true,origin:"starting" as const,rulesVersion:"1",boundSlot:"weapon" as const};
+  let ramza:CharacterBuild={...base,weaponId:"quarterstaff",shieldId:null,inventoryInstances:[wood,{...wood,instanceId:"qa-wood-b",boundSlot:undefined}],feats:[...wanted,...base.feats.filter(f=>!wanted.includes(f))].slice(0,base.feats.length),divineMetamagicFeatId:"extend-spell",bag:["nightstick","nightstick"],spells:["spikes"],grimoire:{revision:1,preparedSpells:{"cleric:3":dmm?["spikes"]:[]}}};
+  if(!dmm){const p=applyGrimoireCommand(ramza,{action:"prepare",spellId:"spikes",slotCircle:4,metamagicFeatId:"extend-spell"});expect(p.ok).toBe(true);if(!p.ok)throw Error(p.error);ramza=p.build;}
+  const save={...createInitialCampaignSave([ramza,gunther],T0),phase:"chapter_intro" as const};
+  const choice=listHeroOutOfCombatOptions(save,ramza.id)!.spells.find(s=>s.spellId==="spikes"&&(dmm?Boolean(s.metamagic):s.preparedMetamagic==="extend-spell"))!;
+  expect(choice.eligibleTargetIds).toEqual([ramza.id]);expect(choice.circle).toBe(dmm?3:4);
+  const action={kind:"cast" as const,actorId:ramza.id,targetId:ramza.id,spellId:"spikes",preparedEntryId:choice.preparedEntryId,metamagic:choice.metamagic};
+  const before=structuredClone(save);
+  expect(()=>executeOutOfCombatAction(save,{...action,targetId:gunther.id},T1)).toThrow();
+  expect(()=>transition(save,gunther.ownerId!,true,{type:"prepare-action",action},T1)).toThrow();
+  expect(save).toEqual(before);
+  const after=transition(save,ramza.ownerId!,false,{type:"prepare-action",action},T1);
+  const v=after.partyVitals![ramza.id]!,e=v.activeEffects!.find(e=>e.effectSpecId==="spell:spikes")!;
+  expect(e).toMatchObject({spikesWeaponInstanceId:wood.instanceId,durationRounds:15600,remainingSeconds:93600,meleeAttackBonus:2,meleeDamageBonus:10});
+  expect(v.spentPreparedEntryIds).toEqual([choice.preparedEntryId]);expect(v.dailyClassResources?.turnUndeadSpent??0).toBe(dmm?2:0);
+  expect(after.journeyClock!.elapsedSeconds-save.journeyClock!.elapsedSeconds).toBe(6);
+  const restored=parseCampaignSave(JSON.stringify(after)).save;
+  expect(()=>executeOutOfCombatAction(restored,action,T1)).toThrow();
+  const next=startChapterCombat(advanceJourneyGameTime(restored,60,T1),FIRST_CHAPTER_ID,T1,{enabled:true,defaultTimeoutMs:10000,nowMs:Date.parse(T1)});
+  const c=next.activeCombat!.combatants.find(c=>c.id===ramza.id)!,atk=c.attacks[0]!;
+  expect(c.activeEffects!.find(e=>e.effectSpecId==="spell:spikes")!.remainingSeconds).toBe(93540);
+  expect(activeEffectAttackBonus(c,atk)).toBe(2);expect(activeEffectMeleeDamageBonus(c,atk)).toBe(10);expect(activeEffectCritRange(c,atk)).toBe(19);
+  const copy=combatantFromBuild({...ramza,inventoryInstances:[{...wood,boundSlot:undefined},{...wood,instanceId:"qa-wood-b"}]},{x:1,y:1});copy.activeEffects=structuredClone(c.activeEffects);
+  expect(activeEffectAttackBonus(copy,copy.attacks[0])).toBe(0);expect(activeEffectMeleeDamageBonus(copy,copy.attacks[0]!)).toBe(0);expect(activeEffectCritRange(copy,copy.attacks[0]!)).toBe(20);
+  expect(activeEffectAttackBonus(c,{...atk,kind:"natural"})).toBe(0);expect(activeEffectMeleeDamageBonus(c,{...atk,kind:"natural"})).toBe(0);
+  const legacy={...c,activeEffects:[{...e,spikesWeaponInstanceId:undefined}]};expect(activeEffectAttackBonus(legacy,atk)).toBe(0);
+  const restoredActor=JSON.parse(JSON.stringify(c)) as typeof c;expect(activeEffectAttackBonus(restoredActor,restoredActor.attacks[0])).toBe(2);
+  const field={...c,id:"qa-amf",position:{x:3,y:2},activeEffects:[{id:"field",effectSpecId:"spell:antimagic-field",appliedRound:1,conditions:[],remainingRounds:10,antimagicFieldRadiusFeet:10}]};c.position={x:1,y:2};
+  const state={...next.activeCombat!,map:{width:12,height:12,walls:[] as string[]},combatants:[c,field]};
+  expect(activeEffectAttackBonus(c,atk,state)).toBe(0);expect(activeEffectMeleeDamageBonus(c,atk,state)).toBe(0);expect(activeEffectCritRange(c,atk,state)).toBe(20);
+  const live=projectEffectiveSheetView({combatant:c,combat:state,context:"arena-local",viewerRole:"owner"});expect(live.activeEffects.find(x=>x.effectSpecId==="spell:spikes")?.effectiveState).toBe("suppressed");
+  state.map.walls=["2,2"];expect(activeEffectAttackBonus(c,atk,state)).toBe(2);expect(activeEffectCritRange(c,atk,state)).toBe(19);
+  const original=c.activeEffects!.find(x=>x.effectSpecId==="spell:spikes")!;
+  applyActiveEffect(c,{...original,id:"recast",remainingSeconds:600,remainingRounds:100,durationRounds:100});expect(c.activeEffects!.filter(x=>x.effectSpecId==="spell:spikes")).toHaveLength(2);expect(activeEffectMeleeDamageBonus(c,atk,state)).toBe(10);
+  original.remainingSeconds=0;c.activeEffects!.find(x=>x.id==="recast")!.remainingSeconds=0;expect(activeEffectAttackBonus(c,atk,state)).toBe(0);
+});

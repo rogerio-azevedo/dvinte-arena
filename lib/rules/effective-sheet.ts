@@ -1162,6 +1162,7 @@ function buildEffectDescriptionPt(eff: ActiveEffect): string {
   if (eff.weaponDamageBonus) parts.push(`dano de arma ${formatSigned(eff.weaponDamageBonus)}`);
   if (eff.meleeDamageBonus) parts.push(`dano corpo a corpo ${formatSigned(eff.meleeDamageBonus)}`);
   if (eff.doublesWeaponCritRange) parts.push("dobra margem de ameaça da arma de madeira");
+  if(eff.effectSpecId==="spell:spikes")parts.push(eff.spikesWeaponInstanceId?"vinculado à arma física encantada":"legado sem arma física certificada");
   if (eff.saveBonus) parts.push(`TRs ${formatSigned(eff.saveBonus)}`);
   if (eff.fearSaveBonus) parts.push(`TRs vs medo ${formatSigned(eff.fearSaveBonus)}`);
   if (eff.refBonus) parts.push(`Reflexos ${formatSigned(eff.refBonus)}`);
@@ -1928,7 +1929,7 @@ export function projectEffectiveSheetView(input: ProjectEffectiveSheetInput): Ef
         : null;
 
     for (const atk of evalCombatant.attacks) {
-      const cur = effectiveAttackProfileBreakdown(evalCombatant, atk, { isTacticsV2: isTactics });
+      const cur = effectiveAttackProfileBreakdown(evalCombatant, atk, { isTacticsV2: isTactics,state:combat??undefined });
       const matchingBaseAtk = baseAttacksMap.get(atk.id);
       const basePreview =
         unbuffedCombatant && matchingBaseAtk

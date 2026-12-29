@@ -1,3 +1,4 @@
+import {eligibleSpikesWeapon} from "../spells/spikes-runtime";
 import {SPELL_STORING_ID,projectSpellStoragePreviewForOwner,offerSpellStorageDischarge,declineSpellStorageDischarge,planSpellStorageDischarge,settleSpellStorageDischarge,type SpellStoragePreview,type SpellStorageAuthority,type InstanceEvidence,type SettledItemCast} from "../equipment-property-runtime/spell-storing-contract";
 import {exactCombatConsumable,preflightSpellTrigger,adjudicateSpellTrigger,preflightHellfireEnlarge,type SpellTriggerRequest,type SpellTriggerHostWitness} from "../spells/spell-trigger-authorization";
 import {kiStrikeDrQualifiers} from "../equipment-property-runtime/ki-strike-runtime";
@@ -1088,13 +1089,14 @@ function previewSlotAttackBonus(
   attack: AttackProfile,
   slot: AttackSequenceSlot,
   stylePenalty: number,
+  state:CombatState,
 ): number {
   const ranged = isRangedAttack(attack);
   const strMod = abilityModifier(abilityScore(actor, "str"));
   const dexMod = abilityModifier(abilityScore(actor, "dex"));
   const sizeMod = SIZE_ATTACK_MOD[actor.size];
   const chosen = finesseAbility(actor, attack, strMod, dexMod);
-  const bless = activeEffectAttackBonus(actor, attack);
+  const bless = activeEffectAttackBonus(actor, attack,state);
   const power = !ranged && attack.kind !== "touch" ? powerAttackValue(actor) : 0;
   const expertise = !ranged && attack.kind !== "touch" ? expertiseValue(actor) : 0;
   const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
@@ -1137,7 +1139,7 @@ export function getAttackSequenceSummary(
       origin: slot.origin,
       attackId: attack.id,
       attackName: attack.name,
-      totalBonus: previewSlotAttackBonus(actor, attack, slot, seq.stylePenalty),
+      totalBonus: previewSlotAttackBonus(actor, attack, slot, seq.stylePenalty,state),
       ...(slot.slotId ? { slotId: slot.slotId } : {}),
     });
   }
@@ -4135,7 +4137,7 @@ function resolveAttack(
   const distancePenalty = opts.physicalThrowIncrement?-2*Math.floor(dist/opts.physicalThrowIncrement):distanceAttackPenalty(attacker,attack,state,dist);
   const baneDelta = !spellHitOnly&&!suppressWeaponRiders&&attack.equipmentWeaponV2?.baneDesignation ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
   const baneAttack = baneDelta ? {...attack,enhancementBonus:(attack.enhancementBonus??0)+baneDelta} : attack;
-  const bless = activeEffectAttackBonus(attacker, baneAttack);
+  const bless = activeEffectAttackBonus(attacker, baneAttack,state);
   const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target,state) : 0;
   const pointBlank = (attack.kind === "ranged" || (spellHitOnly && ranged)) && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
   const favored =
@@ -4222,7 +4224,7 @@ function resolveAttack(
     attackRange: ranged ? "ranged" : "melee",
     ...(brilliant==="living"?{ignoreArmorShield:true}:{}),
   });
-  const effectiveCritRange = activeEffectCritRange(attacker, attack);
+  const effectiveCritRange = activeEffectCritRange(attacker, attack,state);
   const threat = d20 >= effectiveCritRange;
   const autoHit = d20 === 20;
   const autoMiss = d20 === 1;
@@ -4503,7 +4505,7 @@ function resolveAttack(
       : isTacticsV2(state) && attack.strMultiplier !== undefined && strMod >= 0
         ? Math.floor(strMod * attack.strMultiplier)
         : strMod;
-  const spellMeleeDamage = activeEffectMeleeDamageBonus(attacker, baneAttack);
+  const spellMeleeDamage = activeEffectMeleeDamageBonus(attacker, baneAttack,state);
   for (let i = 0; i < multiplier; i++) {
     const rolled = rollDice(rng, effectiveDamageDiceExpr);
     const favoredDamage = favored ? 2 : 0;
@@ -6649,12 +6651,6 @@ function resolveManyshot(
   }
 }
 
-const KNOWN_WOODEN_MELEE_WEAPON_IDS = new Set([
-  "club",
-  "greatclub",
-  "quarterstaff",
-  "nunchaku",
-]);
 
 function hasAuthoritativePreparedEntries(actor: Combatant): boolean {
   return (
@@ -6900,17 +6896,6 @@ function isConstructCombatant(target: Combatant): boolean {
   return Boolean(target.construct || /\bconstruct\b/i.test(target.creatureType ?? ""));
 }
 
-function hasEligibleWoodenMeleeWeapon(target: Combatant): boolean {
-  const primaryMelee = target.attacks.find((a) => a.kind === "melee");
-  if (!primaryMelee) return false;
-  if (primaryMelee.woodenWeapon === true) return true;
-  if (primaryMelee.woodenWeapon === false) return false;
-  return (
-    KNOWN_WOODEN_MELEE_WEAPON_IDS.has(primaryMelee.id) ||
-    primaryMelee.id.includes("--mat-darkwood")
-  );
-}
-
 function spellTargetEligibilityError(
   actor: Combatant,
   target: Combatant,
@@ -7011,8 +6996,8 @@ function spellTargetEligibilityError(
     if (effect.requiresGoodCasterAndTarget && target.alignment && !target.alignment.endsWith("B")) {
       return `${spell.name} só pode ser conjurada sobre um alvo de tendência Bondosa.`;
     }
-    if (effect.requiresWoodenMeleeWeapon && !hasEligibleWoodenMeleeWeapon(target)) {
-      return `${spell.name} exige uma arma corpo a corpo de madeira equipada (ex.: bordão, clava, clava grande).`;
+    if (effect.requiresWoodenMeleeWeapon && !eligibleSpikesWeapon(target)) {
+      return `${spell.name} exige uma arma corpo a corpo de madeira equipada com instância física certificada (ex.: bordão, clava, clava grande).`;
     }
     if (effect.magicVestment) {
       const bonus = Math.min(
@@ -8189,6 +8174,7 @@ function resolveSpell(
       action,
     });
     if (eligErr) throw new Error(eligErr);
+    if(spell.id==="spikes"&&(visionMagicSuppressedAt(state,actor)||visionMagicSuppressedAt(state,targetForCheck)))throw new Error("Espinhos indisponível sob Campo Antimagia.");
   }
   if (spellTarget) faceToward(actor, spellTarget.position);
   const threatened = state.combatants.some(
@@ -9159,9 +9145,9 @@ function resolveSpellEffect(
       throw new Error(`${spell.name} só pode ser conjurada sobre um alvo de tendência Bondosa.`);
     }
 
-    if (effect.requiresWoodenMeleeWeapon && !hasEligibleWoodenMeleeWeapon(primaryTarget)) {
+    if (effect.requiresWoodenMeleeWeapon && (!eligibleSpikesWeapon(primaryTarget)||visionMagicSuppressedAt(state,primaryTarget)||visionMagicSuppressedAt(state,actor))) {
       throw new Error(
-        `${spell.name} exige uma arma corpo a corpo de madeira equipada (ex.: bordão, clava, clava grande).`,
+        `${spell.name} exige uma arma corpo a corpo de madeira equipada com instância física certificada (ex.: bordão, clava, clava grande).`,
       );
     }
 
@@ -9395,6 +9381,7 @@ function resolveSpellEffect(
         ...(effect.meleeAttackerPenalty ? { meleeAttackerPenalty: effect.meleeAttackerPenalty } : {}),
         ...(effect.sacrificeOnEnd ? { sacrificeOnEnd: { ...effect.sacrificeOnEnd } } : {}),
         ...(effect.doublesWeaponCritRange ? { doublesWeaponCritRange: true } : {}),
+        ...(spell.id==="spikes" ? {spikesWeaponInstanceId:eligibleSpikesWeapon(target)!} : {}),
         ...(effect.magicCircleAgainstEvilRadiusFeet
           ? { magicCircleAgainstEvilRadiusFeet: effect.magicCircleAgainstEvilRadiusFeet }
           : {}),
@@ -13632,6 +13619,7 @@ function getLegalActionsImpl(state: CombatState, actorId?: string): CombatAction
         for (const ally of allies) {
           if (cureConversion && (!isLivingCureTarget(ally) || combatDistanceFeet(state, actor, ally) > rangeFeet)) continue;
           if (spellTargetEligibilityError(actor, ally, def, cl, { cureConversion, inflictConversion })) continue;
+          if(def.id==="spikes"&&(visionMagicSuppressedAt(state,actor)||visionMagicSuppressedAt(state,ally)))continue;
           if (
             combatDistanceFeet(state, actor, ally) <= rangeFeet &&
             hasCombatantLineOfSight(state, actor, ally) &&

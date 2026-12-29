@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {getCombatantEquipmentProfile,setCombatantEquipmentProfile} from "../wild-shape-equipment";
 import { describe, expect, test } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ActionBar } from "@/components/arena/ActionBar";
@@ -313,6 +314,10 @@ describe("P0 — Sondagem sintética integral dos 75 registros com débito exato
           },
         ],
       });
+      const certified=combatantFromBuild({id:"wood-proof",name:"QA",raceId:"human",classId:"fighter",level:1,alignment:"NB",baseScores:HERO_SCORES,feats:[],skillRanks:{},weaponId:"quarterstaff",armorId:null,shieldId:null,spells:[],xp:0,inventoryInstances:[{instanceId:"wood-one",itemId:"quarterstaff",quantity:1,identified:true,origin:"starting",rulesVersion:"1",boundSlot:"weapon"}]},{x:5,y:4});
+      woundedAlly.weaponItemId=certified.weaponItemId;
+      woundedAlly.attacks=certified.attacks;
+      setCombatantEquipmentProfile(woundedAlly,getCombatantEquipmentProfile(certified));
       woundedAlly.alignment = "LB";
       woundedAlly.hp = 20;
       woundedAlly.conditions = ["shaken"];
@@ -615,6 +620,10 @@ describe("P0 — Pré-validação de Spikes, casos de cura/energia negativa e al
         },
       ],
     });
+    const certified=combatantFromBuild({id:"wood-proof",name:"QA",raceId:"human",classId:"fighter",level:1,alignment:"NB",baseScores:HERO_SCORES,feats:[],skillRanks:{},weaponId:"quarterstaff",armorId:null,shieldId:null,spells:[],xp:0,inventoryInstances:[{instanceId:"wood-one",itemId:"quarterstaff",quantity:1,identified:true,origin:"starting",rulesVersion:"1",boundSlot:"weapon"}]},{x:4,y:5});
+    woodAlly.weaponItemId=certified.weaponItemId;
+    woodAlly.attacks=certified.attacks;
+    setCombatantEquipmentProfile(woodAlly,getCombatantEquipmentProfile(certified));
     const foe = makeCombatant({
       id: "foe",
       name: "Alvo",
