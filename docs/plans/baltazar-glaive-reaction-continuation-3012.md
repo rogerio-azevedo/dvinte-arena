@@ -15,3 +15,7 @@ O `provokeAoo` interno agora recebe atestado de fronteira **somente de suas cham
 ## Evidência inicial
 
 28/28 suíte Baltazar (7 novos), 60 focais em 4 suítes (12 testes/1 suíte condicionais não executados). Typegen/TypeScript aprovados; lint dos arquivos alterados sem erros (aviso histórico `living`); harness de Chrome PvP 1280/390 preparado. Gate PG/Chrome e full/build aguardam execução serial.
+
+## Homologação real PvP (30/12)
+
+**2/2 Chrome, 1280 e 390, duas contas sintéticas por encontro; PG descartável 44/44 migrações publicadas.** Clique real Levantar → outro usuário escolhe AoO da Glaive → primeira resistência Fortitude privada do dono → segunda reação Glaive NPC automática e segunda resistência manual → uma única ação Levantar. A ação original fica pendente/prone entre os dois saves, sem movimento debitado antes, dois registros de AoO e apenas um levantar. Reload conserva a primeira resistência, owner incorreto recebe rejeição, projeção de continuação só `kind`, ambas fichas globais intactas, sem overflow ou pageerror. Uma tentativa de teste anterior excedeu timeout PvP 90s por compilação dev inicial; fixture sintética restaurada após aquecer ambas páginas, sem alterar proteção do produto. Outra tentativa identificou rótulo real `LevantarL` sem espaço; seletor corrigido. Terceira passagem integral aprovada. Next/PG encerrados, fixture removida. Full/build do pacote integrado será serial, não declarar este gate isolado como full/build ou como homologação dos demais hosts.
