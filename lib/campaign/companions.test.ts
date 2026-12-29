@@ -1162,7 +1162,8 @@ test("Story authoritative main P1A: actual charge by Dino, owner P3 ACL/reload, 
   const projB=projectCoopStateForPlayer(charged,"u2").progress.activeCombat!;
   expect(projA.fleshrakerStoryTrip).toBeUndefined();expect(projB.fleshrakerStoryTrip).toBeUndefined();
   expect(projA.interactiveRolls?.pending.some(r=>r.id===req.id)).toBe(true);
-  const observer=projB.interactiveRolls?.pending.find(r=>r.id===req.id)!;
+  const observer=projB.interactiveRolls?.pending.find(r=>r.id===req.id);
+  expect(observer).toBeDefined();if(!observer)throw Error("Story P3 observer roll missing");
   expect(observer.authorizedOwnerUserId).toBe("u1");expect(observer.continuation).toEqual({kind:req.continuation.kind});
   const restored=restore(snapshot(charged),charged.revision,charged.party.map(h=>({userId:h.ownerId!,hero:h,classId:h.classId})));
   const result=transition(restored,"u1",false,{type:"act",action:roll},new Date(req.availableAtMs+1).toISOString(),config);

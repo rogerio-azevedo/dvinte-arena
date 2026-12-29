@@ -18,13 +18,14 @@ const {applyAction,getLegalActions}=require("../lib/rules/combat/engine.ts");
 const tag="fleshraker-leaping-pounce:trip";
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:["--enable-unsafe-swiftshader","--disable-background-timer-throttling"]});
 const errors=[];
+const widths=process.env.STORY_QA_WIDTH?[Number(process.env.STORY_QA_WIDTH)]:[1280,390];assert(widths.every(w=>w===1280||w===390));
 async function until(fn,label,timeout=90000){const deadline=Date.now()+timeout;while(Date.now()<deadline){const res=await fn();if(res)return res;await sleep(200);}throw Error("Timeout "+label);}
 async function request(p,path,method="GET",data,expected=200){const r=await p.context.request.fetch(origin+path,{method,headers:{origin},...(data?{data}:{}),timeout:90000});assert.equal(r.status(),expected,path+" "+(await r.text()).slice(0,160));return r.json();}
 async function person(width){const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage();page.setDefaultTimeout(90000);page.on("pageerror",e=>errors.push(e.message));await page.route("**/*",r=>r.request().url().startsWith(origin+"/")?r.continue():r.abort());await page.addInitScript(()=>document.addEventListener("DOMContentLoaded",()=>{const s=document.createElement("style");s.textContent="nextjs-portal{display:none!important}";document.head.append(s);}));const p={context,page};p.id=(await request(p,"/api/auth/sign-up/email","POST",{name:"Story QA",email:randomUUID()+"@example.invalid",password:randomUUID()+"QA!"})).user.id;return p;}
 const raw=async(id)=>(await db.select({snapshot:schema.campaign.snapshot}).from(schema.campaign).where(eq(schema.campaign.id,id)))[0].snapshot;
 const command=(id,sid,revision,p,command,key=randomUUID())=>store.executeCampaign(p.id,{campaignId:id,sessionId:sid,expectedRevision:revision,key,command});
 try{
- for(const width of [1280,390]){
+ for(const width of widths){
   const a=await person(width),b=await person(width===1280?390:1280);
   const build={...generateCharacter({classId:"druid",raceId:"human",level:8,seed:314}),id:"pc_"+randomUUID(),ownerId:a.id,name:"Summit QA"};
   await request(a,"/api/characters","POST",build);

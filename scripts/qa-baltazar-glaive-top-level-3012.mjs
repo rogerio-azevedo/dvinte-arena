@@ -8,11 +8,12 @@ import {setTimeout as sleep} from "node:timers/promises";
 const require=createRequire(import.meta.url),dbUrl=new URL(process.env.DATABASE_URL??"");assert.equal(dbUrl.hostname,"127.0.0.1");assert.equal(dbUrl.pathname,"/dvinte_baltazar_glaive_qa");const uri=new URL(process.env.BETTER_AUTH_URL??"");assert.equal(uri.hostname,"127.0.0.1");assert.equal(uri.protocol,"http:");assert(process.env.BETTER_AUTH_SECRET?.includes("baltazar-glaive-synthetic"));
 const origin=uri.origin,file=process.env.BALTAZAR_GLAIVE_FIXTURE;assert(file?.startsWith("/tmp/")&&file.endsWith(".json")&&!file.includes(".."));
 const {db}=require("../lib/db/client.ts"),schema=require("../lib/db/schema/index.ts");const {eq}=require("drizzle-orm");const unit=(c,id)=>c.combatants.find(a=>a.id===id);
+const widths=process.env.GLAIVE_QA_WIDTH?[Number(process.env.GLAIVE_QA_WIDTH)]:[1280,390];assert(widths.every(w=>w===1280||w===390));
 if(process.argv[2]==="seed"){
  const {auth}=require("../lib/auth.ts"),{generateCharacter}=require("../lib/game/generate-character.ts"),{compileAndValidateCharacterBlueprint}=require("../lib/server/gm-copilot/character-build.ts"),{buildBaltazarCandidateExecutableBlueprint}=require("../lib/game/baltazar-legacy.ts"),{startPvpCombatWithCompanions}=require("../lib/game/pvp.ts"),{applyAction,getLegalActions}=require("../lib/rules/combat/engine.ts"),{createInteractiveRollsState}=require("../lib/rules/interactive-rolls/core.ts"),{addCondition}=require("../lib/rules/conditions.ts");
  const {build}=compileAndValidateCharacterBlueprint(buildBaltazarCandidateExecutableBlueprint({bindNaberius:false,ectoplasmicSkinAsfAppliesToWarlock:true}),{seed:2701,allowLegacyImport:true,legacyImportActor:{userId:"synthetic",campaignId:"synthetic"}});assert(build);
  const create=async(name)=>{const email=randomUUID()+"@example.invalid",password=randomUUID()+"QA!";const {user}=await auth.api.signUpEmail({body:{name,email,password}});return {id:user.id,email,password};};const fixtures=[];
- for(const width of [1280,390]){
+ for(const width of widths){
   const owner=await create("Bruxo QA"),opponent=await create("Oponente QA");const o={...structuredClone(build),id:"pc_"+randomUUID(),ownerId:owner.id,name:"Bruxo QA"},other={...generateCharacter({classId:"fighter",level:13,seed:801,raceId:"human"}),id:"pc_"+randomUUID(),ownerId:opponent.id,name:"Alvo sintético"};
   for(const b of [o,other])await db.insert(schema.character).values({id:b.id,ownerId:b.ownerId,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b});
   const combat=startPvpCombatWithCompanions([o,other],{[owner.id]:"vermelho",[opponent.id]:"azul"},7001).combat,a=unit(combat,o.id),foe=unit(combat,other.id);assert.equal(a.team,"monsters");assert.equal(foe.team,"party");
