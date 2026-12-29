@@ -1281,6 +1281,8 @@ export type CombatActionType =
   | "use-item"
   | "major-cloak-command"
   | "throw-weapon"
+  | "dancing-practice-launch"
+  | "dancing-practice-retrieve"
   | "weapon-defending-allocation"
   | "weapon-element-command"
   | "grapple-start"
@@ -1801,6 +1803,8 @@ export interface Combatant {
   weaponTwoHanded?: boolean;
   weaponInFlight?: import("./equipment-property-runtime/weapon-v12-throwing").InFlightWeapon;
   weaponThrownEmptyHand?: boolean;
+  /** Private local Dancing release: actual empty hand without forbidding ordinary unarmed attacks. */
+  weaponDancingEmptyHand?: true;
   spareWeapons?: { itemId: string; attack: AttackProfile; twoHanded: boolean; ready?: boolean }[];
   /** Armas largadas no chão durante a luta. */
   droppedWeapons?: {
@@ -2190,6 +2194,8 @@ export interface CombatState {
   dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
   /** Explicit host-provided durable day ledger; never initialized by combat entry. */
   weaponThrowingPractice?: true;
+  /** Local isolated journal only; never initialized or accepted by server modes. */
+  localDancingPractice?: import("../game/local-dancing-practice").LocalDancingPracticeHost;
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
   /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
   alignWeaponPilot?: true;

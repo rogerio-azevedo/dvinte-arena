@@ -11,16 +11,16 @@ export const DANCING_ID="ability-weap-dancing";
 const id=z.string().min(1).max(256);
 const round=z.number().int().positive();
 const position=z.object({x:z.number().int().nonnegative(),y:z.number().int().nonnegative()}).strict();
-const receipt=z.object({operationId:id,kind:z.enum(["launch","strike","idle","retrieve","drop"]),round,instanceId:id}).strict();
+const receipt=z.object({operationId:id,kind:z.enum(["launch","strike","idle","retrieve","drop","cancel"]),round,instanceId:id}).strict();
 const strikeData=z.object({attackId:id,baseId:id,bab:z.number().int().min(0).max(20),enhancement:z.number().int().min(1).max(5),damageDice:z.string().regex(/^\d+d\d+$/),damageType:z.enum(["slashing","piercing","bludgeoning"]),critRange:z.number().int().min(1).max(20),critMultiplier:z.number().int().min(2).max(4),reachFeet:z.literal(5)}).strict();
 export const DancingLedgerSchema=z.object({
  version:z.literal("dancing-preview-v1"),scopeId:id,runId:id,ownerId:id,actorId:id,instanceId:id,canonicalItemId:id,revision:z.number().int().nonnegative(),
- phase:z.enum(["dancing","retrieved","dropped"]),launchRound:round,lastRound:round.optional(),roundsCompleted:z.number().int().min(0).max(4),cooldownUntilRound:round.optional(),position:position,
+ phase:z.enum(["dancing","retrieved","dropped","cancelled"]),launchRound:round,lastRound:round.optional(),roundsCompleted:z.number().int().min(0).max(4),cooldownUntilRound:round.optional(),position:position,
  weapon:strikeData,receipts:z.array(receipt)
 }).strict().superRefine((s,ctx)=>{
  const fail=(message:string)=>ctx.addIssue({code:"custom",message});
  if(s.revision!==s.receipts.length||s.receipts[0]?.kind!=="launch"||s.receipts[0]?.round!==s.launchRound||new Set(s.receipts.map(r=>r.operationId)).size!==s.receipts.length||s.receipts.some(r=>r.instanceId!==s.instanceId))return fail("invalid receipt history");
- let phase:"dancing"|"retrieved"|"dropped"="dancing",completed=0,last:number|undefined,cooldown:number|undefined,needDrop=false;
+ let phase:"dancing"|"retrieved"|"dropped"|"cancelled"="dancing",completed=0,last:number|undefined,cooldown:number|undefined,needDrop=false;
  for(const r of s.receipts.slice(1)){
   if(phase!=="dancing")return fail("no transition after custody finalization");
   if(r.kind==="strike"||r.kind==="idle"){
@@ -28,6 +28,8 @@ export const DancingLedgerSchema=z.object({
    completed++;last=r.round;needDrop=completed===4;
   }else if(r.kind==="drop"){
    if(!needDrop||r.round!==last)return fail("drop not paired with fourth round");phase="dropped";
+  }else if(r.kind==="cancel"){
+   if(needDrop||r.round<(last??s.launchRound))return fail("invalid cancelled boundary");phase="cancelled";
   }else if(r.kind==="retrieve"){
    if(needDrop||r.round<(last??s.launchRound)||r.round>s.launchRound+completed)return fail("retrieval outside held turn");
    phase="retrieved";cooldown=r.round+4;
@@ -63,7 +65,7 @@ function exactWeapon(c:Context,instanceId:string):{item:InventoryItemInstance;at
 /** Verify host removed the canonical item from all held inventories/profiles
  * while it dances. Physical inventory custody remains a future host writer,
  * not a property of this detached reducer. */
-function handDoesNotHold(c:Combatant,s:Pick<DancingLedger,"instanceId"|"canonicalItemId"|"weapon">){
+export function dancingHandDoesNotHold(c:Combatant,s:Pick<DancingLedger,"instanceId"|"canonicalItemId"|"weapon">){
  const matches=(a:AttackProfile)=>a.id===s.weapon.attackId||a.equipmentPhysicalInstanceId===s.instanceId;
  return c.weaponItemId!==s.weapon.attackId&&c.weaponItemId!==s.canonicalItemId&&c.weaponItemId!==s.instanceId&&
   !c.attacks.some(matches)&&!c.spareWeapons?.some(w=>matches(w.attack))&&!c.droppedWeapons?.some(w=>matches(w.attack));
@@ -80,11 +82,11 @@ export function beginDancing(auth:Authority,before:Context,instanceId:string,aft
   critRange:stats.critRange,critMultiplier:stats.critMultiplier,reachFeet:5 as const};
  const ledger:DancingLedger={version:"dancing-preview-v1",scopeId:auth.scopeId,runId:auth.runId,ownerId:auth.ownerId,actorId:auth.actorId,instanceId,canonicalItemId:item.itemId,revision:1,phase:"dancing",launchRound:before.round,roundsCompleted:0,position:{...before.actor.position},weapon,
   receipts:[{operationId:before.opId,kind:"launch",round:before.round,instanceId}]};
- if(!handDoesNotHold(after,ledger))return refuse("weapon-still-held");
+ if(!dancingHandDoesNotHold(after,ledger))return refuse("weapon-still-held");
  return safe(ledger);
 }
 function ready(auth:Authority,c:Context,s:DancingLedger,revision:number):Reject|undefined{
- if(!DancingLedgerSchema.safeParse(s).success||s.revision!==revision||s.phase!=="dancing"||!authorized(auth,c)||s.scopeId!==auth.scopeId||s.runId!==auth.runId||s.ownerId!==auth.ownerId||s.actorId!==auth.actorId||s.receipts.some(r=>r.operationId===c.opId)||!handDoesNotHold(c.actor,s))return refuse("stale-or-ineligible");
+ if(!DancingLedgerSchema.safeParse(s).success||s.revision!==revision||s.phase!=="dancing"||!authorized(auth,c)||s.scopeId!==auth.scopeId||s.runId!==auth.runId||s.ownerId!==auth.ownerId||s.actorId!==auth.actorId||s.receipts.some(r=>r.operationId===c.opId)||!dancingHandDoesNotHold(c.actor,s))return refuse("stale-or-ineligible");
 }
 type TargetEvidence={targetId:string;preciselyPerceived:boolean;edgeDistanceFeet:number;lineOfEffect:boolean;hostileCreature:boolean};
 /** The owner is not an armed combatant in this weapon's name: the scheduler
@@ -92,20 +94,20 @@ type TargetEvidence={targetId:string;preciselyPerceived:boolean;edgeDistanceFeet
  * enchantment, NEVER owner feats, strength, offhand, actions or AoO. The
  * first recorte excludes Reach, elevation, AMF and other weapon riders.
  * A future engine must settle targets/attack/confirmation/DR canonically. */
-export function planDancingRound(auth:Authority,c:Context,s:DancingLedger,revision:number,targets:readonly TargetEvidence[],noEligibleTargetUnderLock:boolean){
+export function planDancingRound(auth:Authority,c:Context,s:DancingLedger,revision:number,targets:readonly TargetEvidence[],noEligibleTargetUnderLock:boolean,shortenedCanonicalTail=false){
  const err=ready(auth,c,s,revision);if(err)return err;
  if(c.round!==s.launchRound+s.roundsCompleted||s.roundsCompleted>=4)return refuse("wrong-round");
  const bonuses=Array.from({length:Math.max(1,Math.ceil(s.weapon.bab/5))},(_,index)=>s.weapon.bab+s.weapon.enhancement-index*5);
  if(!targets.length){
   if(noEligibleTargetUnderLock!==true)return refuse("no-target-proof");
- }else if(noEligibleTargetUnderLock||targets.length!==bonuses.length||targets.some(t=>!t.targetId||t.targetId===s.actorId||!t.preciselyPerceived||!t.lineOfEffect||!t.hostileCreature||t.edgeDistanceFeet!==5))return refuse("invalid-target-or-sequence");
+ }else if(noEligibleTargetUnderLock||targets.length>bonuses.length||(!shortenedCanonicalTail&&targets.length!==bonuses.length)||targets.some(t=>!t.targetId||t.targetId===s.actorId||!t.preciselyPerceived||!t.lineOfEffect||!t.hostileCreature||t.edgeDistanceFeet!==5))return refuse("invalid-target-or-sequence");
  return {ok:true as const,runId:s.runId,instanceId:s.instanceId,round:c.round,
   // Position follows the activator, including movement before later rounds.
   position:{...c.actor.position},attackBonuses:bonuses,targets:targets.map(t=>t.targetId),weapon:{...s.weapon},source:"dancing-weapon" as const,cost:"independent" as const,allowsOpportunityAttack:false as const};
 }
 type Attempt={targetId:string;attackBonus:number};
-export function settleDancingRound(auth:Authority,c:Context,s:DancingLedger,revision:number,targets:readonly TargetEvidence[],noEligibleTargetUnderLock:boolean,proof:{runId:string;instanceId:string;round:number;attempts:Attempt[];source:"dancing-weapon";noOwnerSpend:boolean;noAoo:boolean;canonicalExecuted:boolean;droppedAtOwnerPosition?:Position}):Success|Reject{
- const plan=planDancingRound(auth,c,s,revision,targets,noEligibleTargetUnderLock);if(!plan.ok)return plan;
+export function settleDancingRound(auth:Authority,c:Context,s:DancingLedger,revision:number,targets:readonly TargetEvidence[],noEligibleTargetUnderLock:boolean,proof:{runId:string;instanceId:string;round:number;attempts:Attempt[];source:"dancing-weapon";noOwnerSpend:boolean;noAoo:boolean;canonicalExecuted:boolean;droppedAtOwnerPosition?:Position;shortenedCanonicalTail?:boolean}):Success|Reject{
+ const plan=planDancingRound(auth,c,s,revision,targets,noEligibleTargetUnderLock,proof.shortenedCanonicalTail===true);if(!plan.ok)return plan;
  if(proof.runId!==plan.runId||proof.instanceId!==plan.instanceId||proof.round!==plan.round||proof.source!==plan.source||!proof.noOwnerSpend||!proof.noAoo||!proof.canonicalExecuted||
   proof.attempts.length!==plan.targets.length||proof.attempts.some((r,i)=>r.targetId!==plan.targets[i]||r.attackBonus!==plan.attackBonuses[i]))return refuse("canonical-round-proof-required");
  const completed=s.roundsCompleted+1;
@@ -128,4 +130,17 @@ export function retrieveDancing(auth:Authority,c:Context,s:DancingLedger,revisio
 }
 export function retrievedCooldownAllowsNewLaunch(s:DancingLedger,currentRound:number){
  return DancingLedgerSchema.safeParse(s).success&&s.phase==="retrieved"&&Number.isSafeInteger(currentRound)&&currentRound>=s.cooldownUntilRound!;
+}
+
+/** The isolated host must abandon unsupported transitions without pretending
+ * to adjudicate death, transformation or AMF at the real table. Cancellation
+ * ends this private pilot cycle, drops the exact still-unheld weapon and
+ * never authorizes relaunch. This is not the general SRD rule. */
+export function cancelDancingPractice(auth:Authority,s:DancingLedger,actor:Combatant,currentRound:number,opId:string):Success|Reject{
+ if(!DancingLedgerSchema.safeParse(s).success||s.phase!=="dancing"||auth.authorizedHost!==true||auth.isolatedPractice!==true||auth.scopeId!==s.scopeId||auth.runId!==s.runId||auth.actorId!==s.actorId||auth.ownerId!==s.ownerId||actor.id!==s.actorId||actor.ownerId!==s.ownerId||!dancingHandDoesNotHold(actor,s)||!Number.isSafeInteger(currentRound)||currentRound<(s.lastRound??s.launchRound)||s.receipts.some(r=>r.operationId===opId))return refuse("cancellation-proof-required");
+ const entries=[...s.receipts,{operationId:opId,kind:"cancel" as const,round:currentRound,instanceId:s.instanceId}];
+ return safe({...s,phase:"cancelled",position:{...actor.position},receipts:entries,revision:entries.length});
+}
+export function hasExactDancingSource(actor:Combatant,items:readonly InventoryItemInstance[],instanceId:string):boolean{
+ return Boolean(exactWeapon({actor,items,round:1,ownerTurn:true,antimagic:false,opId:"source"},instanceId));
 }

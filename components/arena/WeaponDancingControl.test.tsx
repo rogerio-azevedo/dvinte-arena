@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import {cleanup,fireEvent,render,screen} from "@testing-library/react";
+import {afterEach,expect,it,vi} from "vitest";
+import {ActionBar} from "./ActionBar";
+import type {CombatAction} from "@/lib/rules/types";
+import {generateCharacter} from "@/lib/game/generate-character";
+import {applyEconomyCommand} from "@/lib/server/economy";
+import {equipItemByInstance} from "@/lib/game/inventory";
+import {combatantFromBuild} from "@/lib/game/build-character";
+import {startCombat} from "@/lib/rules/combat/engine";
+import {makeCombatant} from "@/lib/rules/combat/factory";
+import {commitLocalDancingPractice,dispatchLocalDancingPractice,getLocalDancingPracticeActions,startLocalDancingPractice} from "@/lib/game/local-dancing-practice";
+afterEach(cleanup);
+for(const phone of [false,true])it("Armas local menu dispatches authorized Dancing launch/retrieve, phone="+phone,()=>{
+ const build={...generateCharacter({classId:"fighter",raceId:"human",seed:91,level:8}),id:"dancing-owner",ownerId:"qa-owner",goldCp:50_000_000,armorId:null,shieldId:null,gear:{}};
+ const bought=applyEconomyCommand(build,{action:"compose-buy",baseId:"club",enhancement:1,masterwork:true,specialAbilityIds:["ability-weap-dancing"]});
+ if(!bought.ok||!bought.ledgerEntry?.instanceId)throw Error("fixture purchase");
+ const equipped=equipItemByInstance(bought.build,{slot:"weapon",instanceId:bought.ledgerEntry.instanceId});if(!equipped.ok)throw Error(equipped.error);
+ const actor=combatantFromBuild(equipped.build,{x:2,y:2});
+ const target=makeCombatant({id:"foe",name:"Humanoide QA",creatureType:"Humanoid",hp:1000,bab:1,team:"monsters",position:{x:3,y:2},abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},attacks:[]});
+ const base=startCombat({seed:13,party:[actor],monsters:[target],map:{width:10,height:10,walls:[]},rulesVersion:"checks-v3"});
+ base.weaponThrowingPractice=true;base.turnIndex=base.initiative.findIndex(i=>i.id===actor.id);
+ const memory=new Map<string,string>(),storage={getItem:(k:string)=>memory.get(k)??null,setItem:(k:string,v:string)=>{memory.set(k,v);},removeItem:(k:string)=>{memory.delete(k);}};
+ let state=startLocalDancingPractice(base,[equipped.build],storage,"control-qa",true);
+ const onAction=vi.fn<(action:CombatAction)=>void>(action=>{state=commitLocalDancingPractice(state,dispatchLocalDancingPractice(state,action),storage);});
+ const bar=()=> <ActionBar actor={state.combatants.find(c=>c.id===actor.id)!} legal={getLocalDancingPracticeActions(state,actor.id)} mode="attack" spellId={null} hint="Escolha" phone={phone} disabled={false} onMode={()=>{}} onSpell={()=>{}} onAction={onAction}/>;
+ const view=render(bar());fireEvent.click(screen.getByRole("button",{name:/^Armas$/}));
+ fireEvent.click(screen.getByRole("button",{name:/Liberar arma dançarina/}));
+ expect(state.localDancingPractice?.custody?.ledger.phase).toBe("dancing");
+ view.rerender(bar());fireEvent.click(screen.getByRole("button",{name:/^Armas$/}));
+ fireEvent.click(screen.getByRole("button",{name:/Recuperar arma dançarina/}));
+ expect(state.localDancingPractice?.custody?.ledger.phase).toBe("retrieved");
+ expect(state.combatants.find(c=>c.id===actor.id)?.attacks[0]?.equipmentPhysicalInstanceId).toBe(bought.ledgerEntry.instanceId);
+ expect(onAction.mock.calls.map(c=>c[0].type)).toEqual(["dancing-practice-launch","dancing-practice-retrieve"]);
+ view.rerender(bar());expect(screen.queryByRole("button",{name:/Liberar arma dançarina/})).toBeNull();
+});
