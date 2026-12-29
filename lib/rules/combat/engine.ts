@@ -1,3 +1,5 @@
+import {GHOST_TOUCH_ID,SEEKING_ID,incorporealTarget,incorporealWeaponGate,isVersionedManufacturedPhysical,validWeaponV11Certificate} from "../equipment-property-runtime/weapon-v11-riders";
+import { availableThrow,dropOrLaunch,markThrownMovement,settleReturningAtTurnStart } from "../equipment-property-runtime/weapon-v12-throwing";
 import { BRILLIANT_ENERGY_ID, MIGHTY_CLEAVING_ID, brilliantEnergyTarget, validWeaponV10Certificate } from "../equipment-property-runtime/weapon-v10-riders";
 import { DISRUPTION_DC, DISRUPTION_ID, VICIOUS_ID, disruptionTarget, disruptionSaveContext, resolveDisruption, validWeaponV8Certificate, type DisruptionContinuation } from "../equipment-property-runtime/weapon-v8-riders";
 import {combatantVisionObserver} from "../combat-vision";
@@ -468,6 +470,7 @@ import {
   resolveBindVestigeCombatAction,
   resolveEldritchBlastAction,
   resolveEldritchGlaiveAction,
+  resolveWarlockUtilityAction,
   resolveFiendishResilienceAction,
   resolveHellfireInfusionAction,
   resolveHellfireShieldBlast,
@@ -475,7 +478,7 @@ import {
   tickTurnStartWarlockBinder,
   type WarlockCombatHooks,
 } from "./warlock-binder";
-import { resolveEldritchBlastMetrics } from "../warlock";
+import { getWarlockInvocation, resolveEldritchBlastMetrics } from "../warlock";
 import type {
   Ability,
   AbilitySpec,
@@ -1567,6 +1570,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     const actor=state.combatants.find(c=>c.id===((pilot?currentSummonSubturnActorId(state):undefined)??state.initiative[state.turnIndex]?.id));
     if(!actor){stepTurnIndex(state);guard+=1;continue;}
+    const returning=settleReturningAtTurnStart(state,actor);
+    if(returning)log(state,{type:"swap",actorId:actor.id,tag:"equipment-v12-return-"+returning,message:returning==="caught"?`${actor.name} apanha a arma de Retorno.`:`A arma de ${actor.name} cai no chão; recolha-a.`});
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
       revertTransformationIfDead(state, actor);
       suspendMajorCloakIfIncompatible(state,actor);
@@ -2377,6 +2382,7 @@ function aooMax(c: Combatant): number {
 function meleeAttack(c: Combatant, state?: CombatState): AttackProfile | undefined {
   const occupied = state ? occupiedMemberIds(state, c.id) : null;
   return c.attacks.find((attack) => {
+    if(c.weaponThrownEmptyHand&&attack.unarmed&&!hasFeat(c,"improved-unarmed-strike"))return false;
     if (isRangedAttack(attack)) return false;
     if (occupied && occupied.has(attack.slotId ?? attack.id)) return false;
     return true;
@@ -3872,6 +3878,25 @@ function settleSummonSmiteForAttack(state:CombatState,attacker:Combatant,target:
   return result.extraDamage;
 }
 
+/** Seeking does not authorize an unknown square or turn a hidden identity into an attack.
+ * A host detector is authoritative; fallback to personal sight in existing unlit-policy-free modes. */
+function seekingTargetPerceived(state:CombatState,actor:Combatant,target:Combatant|undefined):boolean{
+  if(!target||!canTargetSingleConditionSpell(state,actor,target)||hideWardBlocksObserver(state,actor.id,target.id)||!hasCombatantLineOfSight(state,actor,target)||!hasCombatantLineOfEffect(state,actor,target))return false;
+  if(activeActionOptions?.isTargetDetectable)return true;
+  const observer=combatantVisionObserver(state.map,actor,undefined,state);
+  const visual={enabled:false,width:state.map.width,height:state.map.height,cells:[]};
+  return isTargetPreciselyDetected({map:state.map,observer,visualProjection:visual,combat:state,gmOverride:{forcedVisible:[],forcedHidden:[]},target:{id:target.id,position:target.position,size:target.size,elevationFeet:combatantElevationFeet(state.map,target),invisible:isInvisibleInCombat(state,target)}})&&(activeActionOptions?.getConcealmentPercent?.(actor,target,state)??0)<50;
+}
+function seekingActionAllowed(state:CombatState,actor:Combatant,action:CombatAction):boolean{
+  if(action.type!=="attack"&&action.type!=="full-attack")return true;
+  const steps=action.sequence?.length?action.sequence:[{attackId:action.attackId,targetId:action.targetId}];
+  return steps.every(step=>{
+    const attack=actor.attacks.find(a=>a.id===step.attackId)??actor.attacks[0];
+    if(!attack||!validWeaponV11Certificate(actor,attack)?.propertyIds.includes(SEEKING_ID))return true;
+    return seekingTargetPerceived(state,actor,state.combatants.find(c=>c.id===step.targetId));
+  });
+}
+
 function resolveAttack(
   state: CombatState,
   attacker: Combatant,
@@ -3890,6 +3915,7 @@ function resolveAttack(
     forbidExtraAttacks?: boolean;
     grabIntent?: GrappleIntent;
     damageMode?: "lethal" | "nonlethal";
+    physicalThrowIncrement?: number;
     /** Internal spell host only. Ranged touch ends before weapon/damage/critical triggers. */
     onNonDamagingRayHit?: (criticalConfirmed: boolean) => void;
     confirmNonDamagingRayCrit?: boolean;
@@ -3901,6 +3927,12 @@ function resolveAttack(
   if (spellHitOnly && attack.kind !== "ranged-touch" && attack.kind !== "touch") throw new Error("Ataque mágico sem dano deve ser toque");
   if (!isTargetableEnemy(target)||(!spellHitOnly && !canUseFleshrakerSecondary(state,attacker,attack.id,target.id))) return;
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
+  const v11=!spellHitOnly?validWeaponV11Certificate(attacker,attack):undefined;
+  const v11Active=!!v11&&!hasAntimagicSuppressionAt(state,attacker)&&!hasAntimagicSuppressionAt(state,target);
+  const seeking=v11Active&&v11?.propertyIds.includes(SEEKING_ID);
+  const ghostTouch=v11Active&&v11?.propertyIds.includes(GHOST_TOUCH_ID);
+  // Recheck each autonomous sequence strike after effects/reload.
+  if(v11?.propertyIds.includes(SEEKING_ID)&&!seekingTargetPerceived(state,attacker,target))return;
   const merciful=!spellHitOnly&&mercifulActive(attacker,attack,state,target);
   const defending=defendingValue(attacker,state,attack);
   const effectiveDamageMode: "lethal" | "nonlethal" =
@@ -3940,7 +3972,7 @@ function resolveAttack(
   }
   faceToward(attacker, target.position);
   const dist = combatDistanceFeet(state, attacker, target);
-  if (ranged && isDistanceScoped(attack) && dist > weaponMaximumRangeFeet(attacker,attack,state)) {
+  if (ranged && ((opts.physicalThrowIncrement&&dist>5*opts.physicalThrowIncrement)||(isDistanceScoped(attack) && dist > weaponMaximumRangeFeet(attacker,attack,state)))) {
     log(state,{type:"miss",actorId:attacker.id,targetId:target.id,message:`${attacker.name} está fora do alcance máximo da arma.`});return;
   }
   if (!ranged && !canCombatantMeleeReach(state,attacker,target,attackReachFeet)) {
@@ -4001,7 +4033,7 @@ function resolveAttack(
   const brilliant=v10?.propertyIds.includes(BRILLIANT_ENERGY_ID)?brilliantEnergyTarget(target):undefined;
   const mightyTargetWasDown=v10?.propertyIds.includes(MIGHTY_CLEAVING_ID)&&foeDown(target);
   const weaponV7 = !spellHitOnly ? activeWeaponV7(attacker,attack,target,state) : undefined;
-  const distancePenalty = distanceAttackPenalty(attacker,attack,state,dist);
+  const distancePenalty = opts.physicalThrowIncrement?-2*Math.floor(dist/opts.physicalThrowIncrement):distanceAttackPenalty(attacker,attack,state,dist);
   const baneDelta = !spellHitOnly&&!suppressWeaponRiders&&attack.equipmentWeaponV2?.baneDesignation ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
   const baneAttack = baneDelta ? {...attack,enhancementBonus:(attack.enhancementBonus??0)+baneDelta} : attack;
   const bless = activeEffectAttackBonus(attacker, baneAttack);
@@ -4211,16 +4243,20 @@ function resolveAttack(
     enforceInvisibility: activeActionOptions?.enforceAdjudicatedInvisibility !== false,
     isRangedAttackRoll: attack.kind === "ranged" || attack.kind === "ranged-touch",
   });
+  // Keep actual concealment for sneak/exaurir eligibility; Seeking changes the roll only.
   const concealment = Math.max(externalConcealment, p2Concealment.percent);
-  if (concealment > 0) {
+  const rollConcealment=seeking?computeP2SpellConcealment(state,attacker,target,{attackerHasBlindsight,strikesEthereal:attack.damageType==="force",enforceInvisibility:activeActionOptions?.enforceAdjudicatedInvisibility!==false,isRangedAttackRoll:true,seekingWeapon:true}):p2Concealment;
+  const missChance=seeking?rollConcealment.percent:concealment;
+  if(seeking&&missChance<concealment)log(state,{type:"info",tag:"equipment-v11-seeking",actorId:attacker.id,targetId:target.id,message:"Seeking: a arma supera a chance de falha compatível; não revela criaturas nem atravessa planos."});
+  if (missChance > 0) {
     const pctRoll = rollDie(rng, 100);
-    const missedByConcealment = pctRoll <= concealment;
+    const missedByConcealment = pctRoll <= missChance;
     const label =
-      p2Concealment.percent >= externalConcealment && p2Concealment.sourceLabelPt
-        ? p2Concealment.sourceLabelPt
-        : concealment >= 50
+      (seeking||rollConcealment.percent >= externalConcealment) && rollConcealment.sourceLabelPt
+        ? rollConcealment.sourceLabelPt
+        : missChance >= 50
           ? "Camuflagem total (escuridão 50%)"
-          : `Camuflagem (penumbra ${concealment}%)`;
+          : `Camuflagem (penumbra ${missChance}%)`;
     const check = {
       kind: "special" as const,
       subkind: "custom" as const,
@@ -4229,7 +4265,7 @@ function resolveAttack(
       sourceLabel: label,
       dice: [{ sides: 100, value: pctRoll }],
       total: pctRoll,
-      dc: concealment,
+      dc: missChance,
       status: missedByConcealment ? ("fail" as const) : ("success" as const),
       appliedSummary: missedByConcealment ? "Erro por camuflagem" : "Supera a camuflagem",
       rulesVersion: state.rulesVersion,
@@ -4240,12 +4276,12 @@ function resolveAttack(
       targetId: target.id,
       attackKind: attack.kind,
       dice: [{ sides: 100, value: pctRoll }],
-      dc: concealment,
+      dc: missChance,
       total: pctRoll,
       check,
       message: missedByConcealment
-        ? `${label}: d% ${pctRoll} ≤ ${concealment}% — o golpe de ${attacker.name} erra ${target.name}!`
-        : `${label}: d% ${pctRoll} > ${concealment}% — ${attacker.name} supera a camuflagem.`,
+        ? `${label}: d% ${pctRoll} ≤ ${missChance}% — o golpe de ${attacker.name} erra ${target.name}!`
+        : `${label}: d% ${pctRoll} > ${missChance}% — ${attacker.name} supera a camuflagem.`,
     });
     if (missedByConcealment) return;
   }
@@ -4253,6 +4289,17 @@ function resolveAttack(
   if(brilliant==="immune"||brilliant==="unknown"){
     log(state,{type:"info",tag:"equipment-v10-brilliant-no-harm",actorId:attacker.id,targetId:target.id,message:"Energia Brilhante: nenhum dano aplicado (alvo não vivo ou tipo não comprovado)."});
     return;
+  }
+
+  if(!spellHitOnly&&isVersionedManufacturedPhysical(attacker,attack)&&incorporealTarget(target)){
+    const magical=!hasAntimagicSuppressionAt(state,attacker)&&!hasAntimagicSuppressionAt(state,target)&&(Boolean(attack.magical)||(attack.enhancementBonus??0)>0||isAttackMagicalFromEffects(attacker,attack));
+    const gate=incorporealWeaponGate(attacker,attack,target,{magical,ghostTouch:!!ghostTouch});
+    if(gate==="immune"){log(state,{type:"info",tag:"equipment-v11-incorporeal-immune",actorId:attacker.id,targetId:target.id,message:"Incorporeidade: arma não mágica não causa dano."});return;}
+    if(gate==="avoid-half"){
+      const pct=rollDie(rng,100),avoided=pct<=50;
+      log(state,{type:avoided?"miss":"check",tag:"equipment-v11-incorporeal-avoidance",actorId:attacker.id,targetId:target.id,dice:[{sides:100,value:pct}],dc:50,total:pct,message:`Incorporeidade: d% ${pct} ${avoided?"≤ 50 — dano ignorado":"> 50 — dano normal"}.`});
+      if(avoided)return;
+    }
   }
 
   // No damage, damage-dependent riders, critical confirmations or extra attacks.
@@ -4352,7 +4399,7 @@ function resolveAttack(
   const damageDice: DieRoll[] = [];
   let damage = 0;
   const effectiveStrDamage =
-    ranged
+    ranged&&!opts.physicalThrowIncrement
       ? 0
       : isTacticsV2(state) && attack.strMultiplier !== undefined && strMod >= 0
         ? Math.floor(strMod * attack.strMultiplier)
@@ -11617,6 +11664,7 @@ function findSwapTarget(actor: Combatant, itemId: string | undefined, map?: Aren
   // and does not reconcile the snapshot or occupied natural slots; fail closed.
   const activeEqState = getWildShapeEquipmentState(actor);
   if (!itemId || activeEqState?.polymorphCaveTrollFit || activeEqState?.polymorphTrollGearMask) return null;
+  if(actor.activeTransformation&&(actor.weaponThrownEmptyHand||actor.weaponInFlight||(actor.droppedWeapons??[]).some(w=>w.attack.equipmentWeaponV12)))return null;
   const spare = actor.spareWeapons ?? [];
   const spareIndex = spare.findIndex((weapon) => weapon.itemId === itemId);
   if (spareIndex >= 0) {
@@ -11658,7 +11706,7 @@ export function swapCost(actor: Combatant, itemId: string | undefined, drop = fa
 
   let moves = 0;
   let provokes = false;
-  if (!drop) {
+  if (!drop && !actor.weaponThrownEmptyHand) {
     moves += 1;
     provokes = true;
   }
@@ -11705,6 +11753,7 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
     attack: actor.attacks[0]!,
     twoHanded: actor.weaponTwoHanded ?? false,
   };
+  const emptyHand=actor.weaponThrownEmptyHand&&actor.weaponItemId==="unarmed-strike";
   let nextWeapon: { itemId: string; attack: AttackProfile; twoHanded: boolean };
   if (target.source === "spare") {
     const spare = actor.spareWeapons ?? [];
@@ -11714,24 +11763,25 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
       actor.spareWeapons = rest;
       actor.droppedWeapons = [
         ...(actor.droppedWeapons ?? []),
-        { ...current, position: { ...actor.position } },
+        ...(emptyHand?[]:[{ ...current, position: { ...actor.position } }]),
       ];
     } else {
-      actor.spareWeapons = [...rest, { ...current, ready: true }];
+      actor.spareWeapons = [...rest, ...(emptyHand?[]:[{ ...current, ready: true }])];
     }
   } else {
     const dropped = actor.droppedWeapons ?? [];
     nextWeapon = dropped[target.index]!;
     const rest = [...dropped.slice(0, target.index), ...dropped.slice(target.index + 1)];
     if (drop) {
-      actor.droppedWeapons = [...rest, { ...current, position: { ...actor.position } }];
+      actor.droppedWeapons = [...rest, ...(emptyHand?[]:[{ ...current, position: { ...actor.position } }])];
     } else {
       actor.droppedWeapons = rest;
-      actor.spareWeapons = [...(actor.spareWeapons ?? []), { ...current, ready: true }];
+      actor.spareWeapons = [...(actor.spareWeapons ?? []), ...(emptyHand?[]:[{ ...current, ready: true }])];
     }
   }
   actor.attacks = [nextWeapon.attack, ...actor.attacks.slice(1)];
   actor.weaponItemId = nextWeapon.itemId;
+  delete actor.weaponThrownEmptyHand;
   actor.weaponTwoHanded = nextWeapon.twoHanded;
   refreshShield(actor);
   const release = drop ? "larga" : "guarda";
@@ -11739,8 +11789,23 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
   log(state, {
     type: "swap",
     actorId: actor.id,
-    message: `${actor.name} ${release} ${current.attack.name} e ${acquire} ${nextWeapon.attack.name}.`,
+    message: emptyHand?`${actor.name} ${acquire} ${nextWeapon.attack.name} com a mão livre.`:`${actor.name} ${release} ${current.attack.name} e ${acquire} ${nextWeapon.attack.name}.`,
   });
+}
+
+function resolvePracticeThrow(state:CombatState,actor:Combatant,action:CombatAction,rng:Rng):void{
+  const available=availableThrow(state,actor),target=state.combatants.find(c=>c.id===action.targetId);
+  if(!available||available.cert.instanceId!==action.itemId||available.attack.id!==action.attackId||!canTargetSingleConditionSpell(state,actor,target)||!target||
+    combatDistanceFeet(state,actor,target)>5*available.cert.increment||!hasCombatantLineOfSight(state,actor,target)||!hasCombatantLineOfEffect(state,actor,target))
+    throw new Error("Arremesso indisponível.");
+  const original=available.attack,landing={...target.position};
+  const rangedAttack:AttackProfile={...original,kind:"ranged",name:original.name+" (arremesso)",rangeIncrement:available.cert.increment,reachFeet:5,finesse:false};
+  resolveAttack(state,actor,target,rangedAttack,rng,{skipProvoke:true,forbidExtraAttacks:true,physicalThrowIncrement:available.cert.increment});
+  dropOrLaunch(state,actor,original,available.cert,landing);
+  refreshShield(actor);
+  clearAttackSequence(actor);
+  spendStandardAction(actor);
+  log(state,{type:"swap",actorId:actor.id,tag:"equipment-v12-throw",message:available.cert.returning?"Arma arremessada: retorna antes do próximo turno.":"Arma arremessada: está no chão junto ao alvo."});
 }
 
 function resolveSwap(state: CombatState, actor: Combatant, action: CombatAction): void {
@@ -12757,6 +12822,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   if (state.pendingHellfireShield) {
     const defenderId = state.pendingHellfireShield.defenderId;
     if (actorId && actorId !== defenderId) return [];
+    if (state.pendingHellfireShield.attackerUnperceived ||
+        !state.combatants.some(c => c.id === state.pendingHellfireShield!.attackerId)) {
+      return [{ type: "decline-hellfire-shield", actorId: defenderId }];
+    }
     return [
       {
         type: "hellfire-shield-react",
@@ -12995,12 +13064,13 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         .map((weapon) => weapon.itemId),
     ];
     for (const itemId of swapIds) {
-      for (const drop of [true, false]) {
+      for (const drop of actor.weaponThrownEmptyHand?[false]:[true, false]) {
         if (!swapCost(actor, itemId, drop, state.map).allowed) continue;
         actions.push({ type: "swap-weapon", actorId: actor.id, itemId, drop });
       }
     }
   }
+  if(canStandard&&!disabledOnly&&!globallyGrappled){const throwing=availableThrow(state,actor);if(throwing)for(const enemy of enemies){if(canTargetSingleConditionSpell(state,actor,enemy)&&combatDistanceFeet(state,actor,enemy)<=5*throwing.cert.increment&&hasCombatantLineOfSight(state,actor,enemy)&&hasCombatantLineOfEffect(state,actor,enemy))actions.push({type:"throw-weapon",actorId:actor.id,targetId:enemy.id,attackId:throwing.attack.id,itemId:throwing.cert.instanceId});}}
   if(!disabledOnly&&!globallyGrappled){for(const amount of defendingOptions(actor,state))actions.push({type:"weapon-defending-allocation",actorId:actor.id,itemId:defendingInstance(actor),amount});}
   if (canStandard && hasFeat(actor, "power-attack") && !actor.usedFullRound) {
     for (let amount = 0; amount <= effectiveBab(actor); amount++) {
@@ -14145,7 +14215,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       return different?[first,{...action,attackId:"bite",sequence:alternate}]:[first];
     });
   }
-  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a));
+  // This local ownership pilot cannot promise the specific AoO of an ordinary
+  // unarmed strike. Keep spells/movement/pickup legal rather than grant a free punch.
+  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a)&&seekingActionAllowed(state,actor,a)&&
+    !(actor.weaponThrownEmptyHand&&!hasFeat(actor,"improved-unarmed-strike")&&["attack","full-attack","charge","spring-attack"].includes(a.type)));
 }
 
 function chargeAction(
@@ -14911,6 +14984,8 @@ function finishInterruptedAction(
     actor.movedThisTurn = true;
     actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(state, actor, action.path);
     clearAttackSequence(actor);
+  } else if(action.type==="throw-weapon"){
+    if(canAct(actor))resolvePracticeThrow(state,actor,action,rng);
   } else if (action.type === "attack") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
@@ -15002,6 +15077,26 @@ function finishInterruptedAction(
   } else if (action.type === "cast") {
     resolveSpell(state, actor, action, rng, { skipProvoke: true });
     spendCastActionForSpell(actor, action.spellId);
+  } else if (action.type === "warlock-invocation") {
+    const damageTaken = initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
+    const inv = getWarlockInvocation(action.abilityId ?? "");
+    let disrupted = false;
+    if (damageTaken > 0 && inv) {
+      const dc = 10 + damageTaken + inv.equivalentSpellLevel;
+      const roll = rollD20(rng);
+      const bonus = concentrationBonus(actor);
+      const total = roll + bonus;
+      disrupted = total < dc;
+      log(state, {
+        type: "concentration", actorId: actor.id, dice: [{ sides: 20, value: roll }],
+        bonus, dc, total,
+        message: disrupted
+          ? `${actor.name} perde ${inv.namePt} após sofrer ${damageTaken} de dano (${total} vs CD ${dc}).`
+          : `${actor.name} mantém Concentração para ${inv.namePt} (${total} vs CD ${dc}).`,
+      });
+    }
+    if (!disrupted && canAct(actor)) resolveWarlockUtilityAction(state, actor, action, rng, warlockHooks(), { skipConcentration: true });
+    spendStandardAction(actor);
   } else if (action.type === "eldritch-blast") {
     const damageTaken =
       initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
@@ -15630,6 +15725,7 @@ export function applyAction(
   activeActionOptions = options;
   try {
     const result=applyActionImpl(state, action, options);
+    markThrownMovement(state,result);
     reconcileEnlargePersonSuppression(result,ev=>log(result,ev));
     reconcileWeaponAlignmentInCombat(result);
     return result;
@@ -15740,6 +15836,7 @@ function applyActionImpl(
 
   const actor = currentActor(next);
   if (action.actorId !== actor.id) throw new Error("Não é o turno deste combatente");
+  if(!seekingActionAllowed(next,actor,action))throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
   if(action.spellId&&isSelfUtilitySpellId(canonicalizeSpellId(action.spellId))&&
     (action.type==="artifact-cast"||(action.type==="cast"&&((action.targetId&&action.targetId!==actor.id)||action.targetIds?.length||hasAntimagicSuppressionAt(next,actor)))))
     throw Error("Conjuração pessoal indisponível.");
@@ -16682,6 +16779,9 @@ function applyActionImpl(
       spendStandUp(actor);
       log(next, { type: "stand-up", actorId: actor.id, message: `${actor.name} se levanta.` });
     }
+  } else if (action.type === "throw-weapon") {
+    if(threatenedByEnemy(next,actor)){const result=provokeAoo(next,actor,actor.position,rng,"arremesso em combate corpo a corpo",{aooMode,interrupted:chosen,remainingPath:[],moveOpts:{}});if(result==="paused")paused=true;else if(result==="ok"&&canAct(actor))resolvePracticeThrow(next,actor,chosen,rng);}
+    else resolvePracticeThrow(next,actor,chosen,rng);
   } else if (action.type === "attack") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === chosen.attackId) ?? actor.attacks[0];
@@ -17080,6 +17180,18 @@ function applyActionImpl(
       resolveItem(next, actor, action, rng);
       spendStandardAction(actor);
     }
+  } else if (action.type === "warlock-invocation") {
+    const hpBefore = actor.hp;
+    if (!chosen.defensive && threatenedByEnemy(next, actor)) {
+      const result = provokeAoo(next, actor, actor.position, rng, "invocação", {
+        aooMode, interrupted: chosen, remainingPath: [], moveOpts: {}, initiatorHpBefore: hpBefore,
+      });
+      if (result === "paused") paused = true;
+      else if (result === "ok" && canAct(actor)) finishInterruptedAction(next, actor, chosen, rng, hpBefore);
+    } else {
+      resolveWarlockUtilityAction(next, actor, chosen, rng, warlockHooks());
+      spendStandardAction(actor);
+    }
   } else if (action.type === "eldritch-blast") {
     const hpBefore = actor.hp;
     if (!chosen.defensive && threatenedByEnemy(next, actor)) {
@@ -17121,7 +17233,7 @@ function applyActionImpl(
   } else if (action.type === "fiendish-resilience") {
     resolveFiendishResilienceAction(next, actor, warlockHooks());
   } else if (action.type === "hellfire-infusion") {
-    resolveHellfireInfusionAction(next, actor, chosen, warlockHooks());
+    resolveHellfireInfusionAction();
   } else if (action.type === "toggle-hellfire-shield") {
     if ((actor.hellfireWarlockLevel ?? 0) < 3) {
       throw new Error("Escudo Infernal exige Bruxo do Fogo Infernal 3º nível.");
@@ -17206,6 +17318,7 @@ function applyActionImpl(
   if (!paused) syncMoveFlag(actor);
 
   const strenuous =
+    action.type === "throw-weapon" ||
     action.type === "attack" ||
     action.type === "full-attack" ||
     action.type === "charge" ||
@@ -17218,6 +17331,7 @@ function applyActionImpl(
     action.type === "greater-turn-undead" ||
     action.type === "eldritch-blast" ||
     action.type === "eldritch-glaive" ||
+    action.type === "warlock-invocation" ||
     action.type === "use-item" ||
     action.type === "stabilize" ||
     action.type === "wake-ally" ||

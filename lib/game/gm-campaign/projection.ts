@@ -1,3 +1,4 @@
+import { projectPendingHellfireShield } from "@/lib/rules/hellfire-shield-projection";
 import {permitsSnaMesaPublicActionType,type SnaMesaPublicTurnView,type SnaMesaOwnerPilotView,type SnaMesaGmPilotView} from "./sna-pilot-contract";
 import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
@@ -503,12 +504,10 @@ export function projectCombatForPlayer(
         }
       : undefined;
 
-  const safePendingHellfireShield =
-    combat.pendingHellfireShield &&
-    visibleIds.has(combat.pendingHellfireShield.defenderId) &&
-    visibleIds.has(combat.pendingHellfireShield.attackerId)
-      ? structuredClone(combat.pendingHellfireShield)
-      : undefined;
+  const pending = combat.pendingHellfireShield;
+  const safePendingHellfireShield = projectPendingHellfireShield(
+    pending, visibleIds, pending ? Boolean(viewerHeroSet?.has(pending.defenderId) && combat.combatants.find(c => c.id === pending.defenderId)?.ownerId === viewerUserId): false,
+  );
 
   const safeInteractiveRolls = combat.interactiveRolls
     ? projectInteractiveRollsForViewer(combat.interactiveRolls, {

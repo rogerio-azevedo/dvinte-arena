@@ -29,6 +29,7 @@ import type {
 } from "@/lib/rules/types";
 import {
   actorHasMagic,
+  canCastDefensively,
   attackChoiceAvailable,
   matchesAttackChoice,
   readySpells,
@@ -185,7 +186,7 @@ export function useTacticalControls({
       : "lethal";
   const fleshChoice=useFleshrakerAttackChoice({state:combat,actor,legal:maneuverLegal,enabled:canActNow&&!presenting,mode:effectiveMode,attackChoice:activeAttackChoice,damageMode:activeDamageMode,maneuver:naturalManeuver.choice});
   const activeDefensiveCast =
-    defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
+    defensiveCast && canCastDefensively(legal);
 
   const combatantNames = useMemo(
     () =>

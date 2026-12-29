@@ -29,11 +29,16 @@ import type {
   PendingHellfireShield,
 } from "../types";
 import {
+  getWarlockInvocation,
   hellfireBlastExtraDice,
   hellfireShieldSaveDc,
   resolveEldritchBlastMetrics,
 } from "../warlock";
 import { concentrationBonus, hasFeat, penetrationBonus } from "./feats";
+import { visionMagicSuppressedAt } from "../vision-magic";
+import { computeHiddenEnemyIdsForTeam } from "../combat-vision";
+import { canCastSpellInCurrentForm } from "../transformation";
+import { activeNegativeLevels } from "../negative-levels";
 import { effectiveAbilityScore, effectiveRulesVersion } from "./maneuvers";
 import { activeEffectAttackBonus, adjustDamageForType } from "./monster-specials";
 
@@ -106,6 +111,8 @@ const EXECUTABLE_ESSENCE_IDS = new Set([
   "vitriolic-blast",
 ]);
 
+const EXECUTABLE_UTILITY_IDS = new Set(["see-the-unseen", "fell-flight"]);
+
 export function actorKnowsInvocation(actor: Combatant, id: string): boolean {
   return Boolean(actor.warlockInvocations?.includes(id));
 }
@@ -165,6 +172,60 @@ function rollArcaneSpellFailureForInvocation(
       : `Falha arcana (${asf}%): d% ${pct} > ${asf}% — ${actor.name} supera a interferência de armadura.`,
   });
   return !failed;
+}
+
+/** Utility invocations are spell-like, at will, self-only and pay a standard action
+ * through the same host/AoO continuation used by blast. One atomic effect per
+ * invocation: dispelling See the Unseen removes both of its benefits. */
+export function resolveWarlockUtilityAction(
+  state: CombatState, actor: Combatant, action: CombatAction, rng: Rng,
+  hooks: WarlockCombatHooks, opts: { skipConcentration?: boolean } = {},
+): void {
+  const id = action.abilityId ?? "";
+  const inv = getWarlockInvocation(id);
+  if (!EXECUTABLE_UTILITY_IDS.has(id) || !inv || !actorKnowsInvocation(actor, id) ||
+      (id === "fell-flight" && actor.speed < 5) ||
+      (actor.effectiveInvokingLevel ?? actor.warlockClassLevel ?? 0) <= 0 ||
+      action.targetId !== actor.id || !canCastSpellInCurrentForm(actor).allowed) {
+    throw new Error("Invocação utilitária indisponível.");
+  }
+  if (visionMagicSuppressedAt(state, actor)) return;
+  if (!opts.skipConcentration && action.defensive) {
+    const dc = 15 + inv.equivalentSpellLevel;
+    const roll = rollD20(rng);
+    const bonus = concentrationBonus(actor);
+    const total = roll + bonus;
+    hooks.log(state, {
+      type: "concentration", actorId: actor.id, dice: [{ sides: 20, value: roll }],
+      bonus, dc, total,
+      message: total >= dc
+        ? `${actor.name} invoca ${inv.namePt} na defensiva (${total} vs CD ${dc}).`
+        : `${actor.name} falha na Concentração (${total} vs CD ${dc}) e perde ${inv.namePt}.`,
+    });
+    if (total < dc) return;
+  }
+  if (!rollArcaneSpellFailureForInvocation(state, actor, rng, inv.namePt, hooks)) return;
+  const durationRounds = 14400; // 24h at six seconds per round, independent of CL
+  const cl = Math.max(1, (actor.invocationCasterLevel ?? actor.effectiveInvokingLevel ?? actor.casterLevel) - activeNegativeLevels(actor));
+  const spec = `invocation:${id}`;
+  applyActiveEffect(actor, {
+    id: `eff-${id}-${actor.id}-${state.round}-${state.log.length}`,
+    effectSpecId: spec, rulesVersion: effectiveRulesVersion(state),
+    sourceActorId: actor.id, sourceLabel: "Invocação", label: inv.namePt,
+    appliedRound: state.round, durationKind: "hours", durationRounds,
+    remainingRounds: durationRounds, durationSeconds: 86400, remainingSeconds: 86400,
+    casterLevel: cl, dispellable: true, school: id === "fell-flight" ? "transmutation" : "divination",
+    conditions: [],
+    ...(id === "fell-flight" ? { grantsFlight: {
+      sourceKind: "ability" as const, sourceId: spec, labelPt: inv.namePt,
+      speedFeet: Math.max(5, actor.speed), maneuverability: "good" as const,
+      suppressedByAntimagic: true,
+    } } : {}),
+  });
+  hooks.log(state, {
+    type: "buff", actorId: actor.id, targetId: actor.id, tag: "warlock-invocation",
+    message: `${actor.name} invoca ${inv.namePt} durante 24 horas.`,
+  });
 }
 
 function checkInvocationSpellResistance(
@@ -923,7 +984,17 @@ export function resolveFiendishResilienceAction(
     throw new Error("Resiliência Infernal indisponível.");
   }
   actor.fiendishResilienceRemaining = (actor.fiendishResilienceRemaining ?? 1) - 1;
-  actor.fiendishResilienceRounds = 20;
+  // Efeito Su real, 2 min: persistência e Cura Acelerada já modeladas pelo host.
+  // Contador legado permanece apenas para replays/snapshots antigos.
+  actor.fiendishResilienceRounds = 0;
+  applyActiveEffect(actor, {
+    id: `eff-fiendish-resilience-${actor.id}-${state.round}-${state.log.length}`,
+    effectSpecId: "ability:fiendish-resilience", sourceActorId: actor.id,
+    sourceLabel: "Habilidade sobrenatural", label: "Resiliência Infernal",
+    appliedRound: state.round, durationKind: "rounds", durationRounds: 20,
+    remainingRounds: 20, durationSeconds: 120, remainingSeconds: 120,
+    dispellable: false, conditions: [], fastHealing: actor.fiendishResilienceHeal,
+  });
   hooks.log(state, {
     type: "info",
     actorId: actor.id,
@@ -932,30 +1003,10 @@ export function resolveFiendishResilienceAction(
   });
 }
 
-export function resolveHellfireInfusionAction(
-  state: CombatState,
-  actor: Combatant,
-  action: CombatAction,
-  hooks: WarlockCombatHooks,
-): void {
-  if ((actor.hellfireWarlockLevel ?? 0) < 2) {
-    throw new Error("Infusão Infernal exige Bruxo do Fogo Infernal 2º nível.");
-  }
-  if ((actor.hellfireInfusionRemaining ?? 0) <= 0) {
-    throw new Error("Sem usos diários restantes de Infusão Infernal.");
-  }
-  if (actor.usedSwiftAction) {
-    throw new Error("Ação rápida já utilizada neste turno.");
-  }
-  const meta = action.infusionMetamagic ?? "empower";
-  actor.hellfireInfusionRemaining = (actor.hellfireInfusionRemaining ?? 1) - 1;
-  actor.usedSwiftAction = true;
-  hooks.log(state, {
-    type: "info",
-    actorId: actor.id,
-    tag: "hellfire-infusion",
-    message: `${actor.name} canaliza Infusão Infernal (${meta}, ação rápida; usos restantes: ${actor.hellfireInfusionRemaining}).`,
-  });
+/** No item-charge/metamagic transaction exists yet. Never charge a resource
+ * or an action for a log-only imitation of the real item infusion. */
+export function resolveHellfireInfusionAction(): never {
+  throw new Error("Infusão Infernal exige item com cargas e metamagia; arbitragem do Mestre.");
 }
 
 export function buildPendingHellfireShield(
@@ -1211,23 +1262,12 @@ export function listWarlockBinderLegalActions(
   const essences = executableEssencesForActor(actor);
 
   // Resiliência Infernal (ação livre, 1/dia)
-  if ((actor.fiendishResilienceRemaining ?? 0) > 0 && (actor.fiendishResilienceHeal ?? 0) > 0) {
+  if ((actor.fiendishResilienceRemaining ?? 0) > 0 && (actor.fiendishResilienceHeal ?? 0) > 0 && !visionMagicSuppressedAt(state, actor)) {
     actions.push({ type: "fiendish-resilience", actorId: actor.id });
   }
 
-  // Infusão Infernal (Hellfire Warlock 2+, ação rápida, Car/dia mín. 1)
-  if (
-    (actor.hellfireWarlockLevel ?? 0) >= 2 &&
-    (actor.hellfireInfusionRemaining ?? 0) > 0 &&
-    !actor.usedSwiftAction
-  ) {
-    actions.push({
-      type: "hellfire-infusion",
-      actorId: actor.id,
-      infusionMetamagic: "empower",
-    });
-  }
-
+  // Infusão Infernal requer efeito real sobre item com cargas. Não ofertar
+  // ação de mero consumo até existir o contrato de item/metamagia.
   // Consentimento explícito para Escudo Infernal (Hellfire Warlock 3+, ação livre de toggle)
   if ((actor.hellfireWarlockLevel ?? 0) >= 3) {
     actions.push({
@@ -1236,6 +1276,21 @@ export function listWarlockBinderLegalActions(
       armed: !actor.hellfireShieldArmed,
     });
   }
+
+  // Utilidades Sp não verbais, pessoais (sem alvo inimigo nem slot de magia).
+  // Não oferecer no antimagia nem se a forma/agarre impede invocar.
+  if (effInv > 0 && opts.canStandard && !opts.globallyGrappled &&
+      canCastSpellInCurrentForm(actor).allowed && !visionMagicSuppressedAt(state, actor)) {
+    for (const id of actor.warlockInvocations ?? []) {
+      if (!EXECUTABLE_UTILITY_IDS.has(id) || (id === "fell-flight" && actor.speed < 5)) continue;
+      actions.push({ type: "warlock-invocation", actorId: actor.id, targetId: actor.id, abilityId: id });
+      if (opts.threatened) actions.push({ type: "warlock-invocation", actorId: actor.id, targetId: actor.id, abilityId: id, defensive: true });
+    }
+  }
+
+  // A mesma projeção de percepção do host impede alvos não percebidos de aparecerem no menu.
+  const hidden = effInv > 0 ? computeHiddenEnemyIdsForTeam(state, actor.team) : new Set<string>();
+  const perceivedEnemies = enemies.filter((enemy) => !hidden.has(enemy.id));
 
   // Rajada Mística (Sp, ação padrão, alcance 60 pés ou 250 pés com Lança Mística)
   if (effInv > 0 && opts.canStandard && !opts.globallyGrappled) {
@@ -1247,7 +1302,7 @@ export function listWarlockBinderLegalActions(
 
     for (const shapeId of shapes) {
       const range = shapeId === "eldritch-spear" ? 250 : 60;
-      for (const enemy of enemies) {
+      for (const enemy of perceivedEnemies) {
         if (combatDistanceFeet(state, actor, enemy) > range) continue;
         if (combatCoverBonus(state, actor, enemy, { melee: false }) >= 99) continue;
         if (!hasCombatantLineOfSight(state, actor, enemy) || !hasCombatantLineOfEffect(state, actor, enemy)) {
@@ -1284,9 +1339,9 @@ export function listWarlockBinderLegalActions(
     const hellfireOptions = canPayHellfire ? [false, true] : [false];
     const defensiveOptions = opts.threatened ? [false, true] : [false];
 
-    for (const enemy of enemies) {
+    for (const enemy of perceivedEnemies) {
       if (combatDistanceFeet(state, actor, enemy) > reach) continue;
-      if (combatCoverBonus(state, actor, enemy, { melee: true }) >= 99) continue;
+      if (combatCoverBonus(state, actor, enemy, { melee: true }) >= 99 || !hasCombatantLineOfEffect(state, actor, enemy)) continue;
       for (const essenceId of essenceOptions) {
         for (const hellfire of hellfireOptions) {
           for (const defensive of defensiveOptions) {

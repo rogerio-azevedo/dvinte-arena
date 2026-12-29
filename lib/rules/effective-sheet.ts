@@ -1058,7 +1058,7 @@ function resolveEffectAffectedFields(eff: ActiveEffect): string[] {
   if (eff.effectSpecId.startsWith("spell:light") || eff.effectSpecId.startsWith("spell:daylight") || eff.effectSpecId.startsWith("spell:dark")) {
     fields.push("Visão/Luz");
   }
-  if (eff.effectSpecId === "spell:see-invisibility") {
+  if (eff.effectSpecId === "spell:see-invisibility" || eff.effectSpecId === "invocation:see-the-unseen") {
     fields.push("Percepção");
   }
   return Array.from(new Set(fields));

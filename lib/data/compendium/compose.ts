@@ -1,3 +1,4 @@
+import {RETURNING_ID,THROWING_ID,returningForgeEligible} from "./throwing-property";
 import {BRILLIANT_ENERGY_PROPERTY_ID,brilliantEnergyForgeEligible} from "./weapon-v10-eligibility";
 import {
   isDragonhideEligibleBase,
@@ -190,7 +191,11 @@ export function composeWeapon(
   for (const abilityId of specialAbilityIds) {
     const rawSpec = specialAbilityCatalog.get(abilityId);
     if (!rawSpec) throw new Error(`Propriedade especial desconhecida: ${abilityId}`);
-    if ("appliesTo" in rawSpec && !rawSpec.appliesTo.includes(weaponTarget)) {
+    const returningEligible=abilityId===RETURNING_ID&&returningForgeEligible(base.id,base.attackKind,specialAbilityIds);
+    if(!options.legacyReadOnlyV8 && abilityId===RETURNING_ID&&!returningEligible)throw new Error("Retorno exige uma arma de arremesso ou a propriedade Arremessável.");
+    if(!options.legacyReadOnlyV8 && (abilityId===THROWING_ID||abilityId===RETURNING_ID) && specialAbilityIds.filter(id=>id===abilityId).length!==1)throw new Error("Propriedade especial duplicada.");
+    if(!options.legacyReadOnlyV8 && abilityId===THROWING_ID && ["unarmed-strike","gauntlet"].includes(base.id))throw new Error("Arremessável exige arma física empunhada.");
+    if ("appliesTo" in rawSpec && !rawSpec.appliesTo.includes(weaponTarget) && !returningEligible) {
       throw new Error(
         `A propriedade ${rawSpec.namePt} não se aplica a armas ${base.attackKind === "ranged" ? "à distância" : "corpo a corpo"}.`,
       );

@@ -183,6 +183,12 @@ export function matchesAttackChoice(
   return action.type === "full-attack" && action.style === choice;
 }
 
+/** A defensiva é compartilhada por magias e invocações Sp. */
+export function canCastDefensively(legal: readonly CombatAction[]): boolean {
+  return legal.some(action => Boolean(action.defensive) &&
+    ["cast", "eldritch-blast", "eldritch-glaive", "warlock-invocation"].includes(action.type));
+}
+
 /** Retorna verdadeiro apenas para combatentes que realmente possuem conjuração ou magias na ficha. */
 export function actorHasMagic(actor: Combatant | null): boolean {
   if (!actor) return false;
@@ -456,6 +462,7 @@ function swapLabel(actor: Combatant | null, action: CombatAction): string {
   const onGround = actor.droppedWeapons?.some((weapon) => weapon.itemId === action.itemId);
   const verb = onGround
     ? `pegar ${name.toLowerCase()}`
+    : actor.weaponThrownEmptyHand ? `sacar ${name.toLowerCase()}`
     : action.drop
       ? `largar ${current.toLowerCase()}`
       : `guardar ${current.toLowerCase()}`;
@@ -714,8 +721,9 @@ export function ActionBar({
   const divineWholeness = legal.find((action) => action.type === "divine-wholeness");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
   const weaponCommands=legal.filter(a=>a.type==="weapon-element-command"&&isElementCommandProperty(a.abilityId)&&typeof a.armed==="boolean");
+  const throwActions=legal.filter(a=>a.type==="throw-weapon");
   const defendingActions=legal.filter(a=>a.type==="weapon-defending-allocation");
-  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0||defendingActions.length>0;
+  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0||defendingActions.length>0||throwActions.length>0;
   const items = legal.filter((action) => action.type === "use-item");
   const escapeGrapple = legal.find(
     (action) => action.type === "grapple-escape" && action.escapeMethod === "grapple",
@@ -736,6 +744,11 @@ export function ActionBar({
   const wakes = legal.filter((action) => action.type === "wake-ally");
   const blastActions = legal.filter((action) => action.type === "eldritch-blast");
   const glaiveActions = legal.filter((action) => action.type === "eldritch-glaive");
+  const utilityInvocationActions = legal.filter((action) => action.type === "warlock-invocation");
+  const knownInvocations = (actor?.warlockInvocations ?? []).flatMap((id) => {
+    const inv = getWarlockInvocation(id);
+    return inv ? [inv] : [];
+  });
   const fiendishResilienceAction = legal.find((action) => action.type === "fiendish-resilience");
   const hellfireInfusionAction = legal.find((action) => action.type === "hellfire-infusion");
   const toggleShieldAction = legal.find((action) => action.type === "toggle-hellfire-shield");
@@ -761,18 +774,19 @@ export function ActionBar({
   const hfExtraDice = hellfireBlastExtraDice(hellfireLvl);
   const availableEssenceIds = Array.from(
     new Set(
-      [...blastActions, ...glaiveActions]
-        .map((a) => a.essenceId)
-        .filter((id): id is string => Boolean(id)),
+      [
+        ...knownInvocations.filter((inv) => inv.category === "eldritch-essence" && inv.support === "executable").map((inv) => inv.id),
+        ...[...blastActions, ...glaiveActions].map((a) => a.essenceId).filter((id): id is string => Boolean(id)),
+      ],
     ),
   );
   const activeEssenceId =
     selectedEssenceId && availableEssenceIds.includes(selectedEssenceId)
       ? selectedEssenceId
       : null;
-  const hasSpearOption = blastActions.some((a) => a.shapeId === "eldritch-spear");
+  const hasSpearOption = knownInvocations.some((inv) => inv.id === "eldritch-spear") || blastActions.some((a) => a.shapeId === "eldritch-spear");
   const activeSpearShape = useSpearShape && hasSpearOption;
-  const canInvocationDefensive = [...blastActions, ...glaiveActions].some((a) => a.defensive);
+  const canInvocationDefensive = [...blastActions, ...glaiveActions, ...utilityInvocationActions].some((a) => a.defensive);
   const matchedBlastTargets = Array.from(
     new Map(
       blastActions
@@ -1690,6 +1704,7 @@ export function ActionBar({
 
   const swapList = (
     <div className="space-y-1.5">
+      {throwActions.map(action=><button key={`throw:${action.itemId}:${action.targetId}`} type="button" disabled={disabled} className="block w-full min-h-10 rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] px-3 py-2" onClick={()=>{onAction(action);setDrawer(null);}}>Arremessar em {combatantNames?.[action.targetId??""]??"alvo"}<span className="block text-xs text-[#b9a48a]">Ação padrão · perde a arma da mão</span></button>)}
       {defendingActions.map(action=><button key={`defending:${action.itemId}:${action.amount}`} type="button" disabled={disabled} className="block w-full min-h-10 rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] px-3 py-2" onClick={()=>{onAction(action);setDrawer(null);}}>Defensora +{action.amount} CA <span className="block text-xs text-[#b9a48a]">–{action.amount} ataque e dano · ação livre até próximo turno</span></button>)}
       {weaponCommands.map(action=>isElementCommandProperty(action.abilityId)&&(
         <button key={`${action.itemId}:${action.abilityId}`} type="button" disabled={disabled}
@@ -1945,10 +1960,76 @@ export function ActionBar({
             ))
           ) : (
             <p className="text-xs text-[#b9a48a]">
-              Exige ação de rodada completa e inimigo a até 3 m (sem cobertura total).
+              {actor.usedStandard || actor.usedMove || actor.usedFullRound || actor.movedThisTurn
+                ? "Rodada completa indisponível neste turno. Use a Glaive antes de gastar movimento ou ação padrão."
+                : "Requer inimigo percebido a até 3 m e sem cobertura total."}
             </p>
           )}
         </section>
+      )}
+
+      {knownInvocations.some((inv) => inv.category === "utility") && (
+        <section aria-label="Invocações utilitárias" className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+            Invocações utilitárias · à vontade
+          </p>
+          {knownInvocations.filter((inv) => inv.category === "utility").map((inv) => {
+            const active = actor.activeEffects?.some((eff) => eff.effectSpecId === `invocation:${inv.id}` &&
+              (eff.remainingRounds == null || eff.remainingRounds > 0) &&
+              (eff.remainingSeconds == null || eff.remainingSeconds > 0));
+            const act = utilityInvocationActions.find((a) => a.abilityId === inv.id &&
+              Boolean(a.defensive) === (defensiveCast && canInvocationDefensive));
+            const hint = inv.support !== "executable"
+              ? (inv.support === "manual" ? "Arbitragem do Mestre" : "Somente na ficha")
+              : !act ? "Temporariamente indisponível" : "Ação padrão · sem slot";
+            return (
+              <button
+                key={inv.id}
+                type="button"
+                disabled={disabled || !act}
+                title={inv.summaryPt}
+                onClick={() => { if (act) { onAction(act); setDrawer(null); } }}
+                className="flex w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-purple-500/45 bg-purple-950/70 p-2.5 text-left text-sm text-purple-100 disabled:opacity-55"
+              >
+                <span className="min-w-0">
+                  <span className="block font-medium">{inv.namePt}{active ? " · Ativa" : ""}</span>
+                  <span className="block text-xs text-purple-200">{hint}</span>
+                </span>
+              </button>
+            );
+          })}
+        </section>
+      )}
+      {(hellfireLvl >= 2 || (actor.fiendishResilienceHeal ?? 0) > 0) && (
+        <section aria-label="Habilidades infernais" className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">Habilidades infernais</p>
+          {(actor.fiendishResilienceHeal ?? 0) > 0 && (
+            <button type="button" disabled={disabled || !fiendishResilienceAction}
+              onClick={() => { if (fiendishResilienceAction) { onAction(fiendishResilienceAction); setDrawer(null); } }}
+              className="w-full rounded-xl border border-emerald-500/50 bg-emerald-950/75 px-3 py-2 text-left text-sm text-emerald-100 disabled:opacity-55">
+              <span className="block font-medium">Resiliência Infernal</span>
+              <span className="block text-xs">Ação livre · Cura Acelerada {actor.fiendishResilienceHeal}/rod durante 2 min · {actor.fiendishResilienceRemaining ?? 0} uso(s) restante(s)</span>
+            </button>
+          )}
+          {hellfireLvl >= 2 && (
+            <div className="rounded-xl border border-[#d4a054]/30 bg-[#201912] px-3 py-2 text-xs text-[#e6d7be]">
+              <p className="font-medium">Infusão Infernal · Arbitragem do Mestre</p>
+              <p>Exige item com cargas e metamagia. Automação indisponível; nenhum uso é consumido.</p>
+            </div>
+          )}
+          {hellfireLvl >= 3 && (
+            <button type="button" disabled={disabled || !toggleShieldAction}
+              onClick={() => { if (toggleShieldAction) { onAction(toggleShieldAction); setDrawer(null); } }}
+              aria-pressed={Boolean(actor.hellfireShieldArmed)}
+              className="w-full rounded-xl border border-red-500/50 bg-red-950/70 px-3 py-2 text-left text-sm text-red-100 disabled:opacity-55">
+              <span className="block font-medium">Escudo Infernal ({actor.hellfireShieldArmed ? "Armado" : "Desarmado"})</span>
+              <span className="block text-xs">Confirmação reativa a ataque corpo a corpo · ação imediata · −1 CON se ativado</span>
+            </button>
+          )}
+        </section>
+      )}
+      {knownInvocations.length === 0 && (
+        <p role="status" className="text-xs text-[#b9a48a]">Nenhuma invocação conhecida consta nesta ficha de combate. Confira a seleção na ficha e inicie um combate novo.</p>
       )}
     </div>
   );
@@ -2749,7 +2830,7 @@ export function ActionBar({
       }`}
       onClick={() => toggleDrawer("invocations")}
     >
-      {effectiveHellfire ? `Infernal ${baseBlastDice + hfExtraDice}d6` : `Rajada ${baseBlastDice}d6`}
+      Invocações · {effectiveHellfire ? `Infernal ${baseBlastDice + hfExtraDice}d6` : `Rajada ${baseBlastDice}d6`}
     </button>
   );
 
@@ -3316,7 +3397,7 @@ export function ActionBar({
       }`}
       onClick={() => toggleDrawer("swap")}
     >
-      {phone || (weaponCommands.length>0||defendingActions.length>0) ? "Armas" : "Trocar arma"}
+      {phone || (weaponCommands.length>0||defendingActions.length>0||throwActions.length>0) ? "Armas" : "Trocar arma"}
     </button>
   );
 
@@ -4217,7 +4298,7 @@ export function ActionBar({
           </BottomSheet>
         )}
         {activeDrawer === "swap" && hasWeaponDrawer && (
-          <BottomSheet title={(weaponCommands.length||defendingActions.length)?"Armas":"Trocar arma"} onClose={() => setDrawer(null)}>
+          <BottomSheet title={(weaponCommands.length||defendingActions.length||throwActions.length)?"Armas":"Trocar arma"} onClose={() => setDrawer(null)}>
             {swapList}
           </BottomSheet>
         )}
@@ -4243,7 +4324,7 @@ export function ActionBar({
         : activeDrawer === "tactics"
           ? "Talentos e táticas"
           : activeDrawer === "swap"
-            ? ((weaponCommands.length||defendingActions.length)?"Armas":"Trocar arma")
+            ? ((weaponCommands.length||defendingActions.length||throwActions.length)?"Armas":"Trocar arma")
             : activeDrawer === "items"
               ? "Itens"
               : activeDrawer === "transform"

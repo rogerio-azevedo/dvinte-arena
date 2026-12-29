@@ -296,6 +296,7 @@ export function logTag(type: string): string | null {
   if (type === "stunned") return "Atordoado";
   if (type === "rebuked") return "Repreendido";
   if (type === "fall") return "Queda";
+  if (type === "warlock-invocation") return "Invocação de Bruxo";
   if (type === "eldritch-blast") return "Rajada Mística";
   if (type === "hellfire-blast") return "Fogo Infernal";
   if (type === "eldritch-glaive") return "Glaive Mística";

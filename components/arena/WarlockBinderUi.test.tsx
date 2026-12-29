@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CompendiumProvider } from "@/components/compendium/CompendiumContext";
-import { ActionBar } from "@/components/arena/ActionBar";
+import { ActionBar, canCastDefensively } from "@/components/arena/ActionBar";
 import { HeroLine } from "@/components/arena/HeroCard";
 import { ClassesPanel } from "@/components/sheet/ClassesPanel";
 import { StatBlock } from "@/components/sheet/StatBlock";
@@ -121,6 +121,51 @@ describe("Fatia F — Warlock, Hellfire, Binder & GSA UI (390px phone + desktop 
         essenceId: "brimstone-blast",
       }),
     );
+  });
+
+  test.each([false, true])("known choices stay visible on desktop/mobile, even out of range or after the standard action (phone=%s)", (phone) => {
+    const { combat, actor } = makeBaltazarInCombat();
+    const target = combat.combatants.find((c) => c.id === "m-goblin")!;
+    target.position = { x: 11, y: 5 }; // 30 ft: no Glaive action
+    actor.usedStandard = true;
+    const legal = getLegalActions(combat, actor.id);
+    expect(legal.some(a => a.type === "eldritch-glaive" || a.type === "eldritch-blast")).toBe(false);
+    const onAction = vi.fn();
+    render(<ActionBar actor={actor} mode="attack" spellId={null} legal={legal} hint="Escolha" disabled={false}
+      phone={phone} combatantNames={{"m-goblin":"Goblin Guardião"}} onMode={() => {}} onSpell={() => {}} onAction={onAction}/>);
+    fireEvent.click(screen.getByRole("button", {name:/Invocações · Rajada 6d6/i}));
+    expect(screen.getByText(/Glaive Mística \(rodada completa/i)).toBeTruthy();
+    expect(screen.getByText(/Rodada completa indisponível/i)).toBeTruthy();
+    expect(screen.getByRole("button",{name:/Lança Mística/i})).toBeTruthy();
+    expect(screen.getByRole("button",{name:/Rajada de Enxofre/i})).toBeTruthy();
+    expect(screen.getByRole("button",{name:/Rajada de Geada Infernal/i})).toBeTruthy();
+    expect(screen.getByRole("button",{name:/Rajada Vitriólica/i})).toBeTruthy();
+    expect((screen.getByRole("button",{name:/Voo Sinistro/i}) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button",{name:/Ver o Invisível/i}) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button",{name:/→ Goblin Guardião/i})).toBeNull();
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  test("Arena/Mesa shared defensive toggle accepts Warlock-only actions, without spell slots", () => {
+    const { combat, actor } = makeBaltazarInCombat();
+    combat.combatants.find(c => c.id === "m-goblin")!.position = { x: 6, y: 5 };
+    const legal = getLegalActions(combat, actor.id);
+    expect(legal.some(a => a.type === "cast" && a.defensive)).toBe(false);
+    expect(legal.some(a => a.type === "warlock-invocation" && a.defensive)).toBe(true);
+    expect(canCastDefensively(legal)).toBe(true);
+    expect(canCastDefensively(legal.filter(a=>!a.defensive))).toBe(false);
+  });
+
+  test("clicking utility invocation uses the exact host action; the Glaive remains distinct", () => {
+    const { combat, actor } = makeBaltazarInCombat();
+    const legal = getLegalActions(combat, actor.id);
+    const onAction = vi.fn();
+    render(<ActionBar actor={actor} mode="attack" spellId={null} legal={legal} hint="Escolha" disabled={false}
+      combatantNames={{"m-goblin":"Goblin Guardião"}} onMode={() => {}} onSpell={() => {}} onAction={onAction}/>);
+    fireEvent.click(screen.getByRole("button",{name:/Invocações · Rajada 6d6/i}));
+    expect(screen.getByRole("button",{name:/Glaive Mística → Goblin Guardião/i})).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:/Voo Sinistro/i}));
+    expect(onAction).toHaveBeenCalledWith({type:"warlock-invocation",actorId:actor.id,targetId:actor.id,abilityId:"fell-flight"});
   });
 
   test("disables Fogo Infernal when actor has no CON score (Construct / GSA 10) and renders Hellfire Shield consent buttons when pending", () => {

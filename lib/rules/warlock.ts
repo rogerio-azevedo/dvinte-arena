@@ -264,7 +264,7 @@ export const WARLOCK_INVOCATIONS: readonly WarlockInvocationDef[] = [
     equivalentSpellLevel: 2,
     action: "standard",
     srApplies: false,
-    support: "sheet-only",
+    support: "executable",
     sourceRefPt: "Complete Arcane, p. 135",
     summaryPt: "Concede Visão no Escuro 18 m e Ver o Invisível por 24 horas (Sp à vontade).",
   },
@@ -329,7 +329,7 @@ export const WARLOCK_INVOCATIONS: readonly WarlockInvocationDef[] = [
     equivalentSpellLevel: 3,
     action: "standard",
     srApplies: false,
-    support: "manual",
+    support: "executable",
     sourceRefPt: "Complete Arcane, p. 133",
     summaryPt: "Concede deslocamento de voo igual ao terrestre com manobrabilidade boa por 24 horas.",
   },
@@ -730,8 +730,8 @@ export function hellfireWarlockUnlockedFeatures(
         level: 2,
         id: "hellfire-infusion",
         name: `Infusão Infernal (${uses}×/dia) (Sob)`,
-        status: "executable",
-        summaryPt: `Ação rápida (${uses}×/dia, Car mín. 1): infunde item mágico com cargas aplicando Potencializar, Ampliar, Aumentar ou Substituição de Energia.`,
+        status: "manual",
+        summaryPt: `Ação rápida (${uses}×/dia, Car mín. 1): infunde item mágico com cargas aplicando Potencializar, Ampliar, Aumentar ou Substituição de Energia. Requer arbitragem do Mestre até suporte de item com cargas/metamagia; não consome usos no motor.`,
       },
     );
   }

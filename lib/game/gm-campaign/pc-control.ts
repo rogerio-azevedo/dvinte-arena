@@ -596,6 +596,7 @@ export function classifyCombatAction(
         alwaysSafeFallback: false,
         labelPt: "Redirecionar Dominar Pessoa",
       };
+    case "throw-weapon": // Local training only; server schema rejects this action.
     case "weapon-defending-allocation":
     case "weapon-element-command": // Modifica estado persistente de equipamento: nunca por lease.
     case "swap-weapon":
@@ -622,6 +623,11 @@ export function classifyCombatAction(
         labelPt: "Habilidade especial",
       };
     }
+    case "warlock-invocation":
+      return {
+        actionKind: "spells", resourceKind: "none", alwaysSafeFallback: false,
+        labelPt: "Invocação utilitária de Bruxo à vontade",
+      };
     case "eldritch-blast":
     case "eldritch-glaive":
       if (action.hellfire) {

@@ -1,3 +1,4 @@
+import { projectPendingHellfireShield } from "@/lib/rules/hellfire-shield-projection";
 import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import { projectInteractiveRollsForViewer } from "@/lib/rules/interactive-rolls";
 import { redactAnyspellPreparationFromBuild } from "@/lib/rules/anyspell";
@@ -395,12 +396,10 @@ function projectPvpCombatForViewer(
         }
       : undefined;
 
-  const safePendingHellfireShield =
-    combat.pendingHellfireShield &&
-    visibleIds.has(combat.pendingHellfireShield.defenderId) &&
-    visibleIds.has(combat.pendingHellfireShield.attackerId)
-      ? structuredClone(combat.pendingHellfireShield)
-      : undefined;
+  const pending = combat.pendingHellfireShield;
+  const safePendingHellfireShield = projectPendingHellfireShield(
+    pending, visibleIds, pending ? Boolean(you && combat.combatants.find(c => c.id === pending.defenderId)?.ownerId === you): false,
+  );
 
   return {
     currentActorHidden,

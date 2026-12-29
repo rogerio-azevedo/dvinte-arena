@@ -1,4 +1,5 @@
 "use client";
+import { computeHiddenEnemyIdsForTeam } from "@/lib/rules/combat-vision";
 import { useFleshrakerAttackChoice, type FleshrakerRequest } from "@/components/arena/FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
 import { useMassCastSelection } from "@/components/arena/useMassCastSelection";
@@ -56,6 +57,7 @@ import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import {
   ActionBar,
   actorHasMagic,
+  canCastDefensively,
   attackChoiceAvailable,
   matchesAttackChoice,
   readySpells,
@@ -362,7 +364,7 @@ export function ArenaClient({
       : "lethal";
   const fleshChoice = useFleshrakerAttackChoice({state:combat,actor,legal:maneuverLegal,enabled:playerTurn,mode:effectiveMode,attackChoice:activeAttackChoice,damageMode:activeDamageMode,maneuver:naturalManeuver.choice});
   const activeDefensiveCast =
-    defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
+    defensiveCast && canCastDefensively(legal);
   const combatantNames = useMemo(
     () => Object.fromEntries(combat.combatants.map((combatant) => [combatant.id, combatant.name])),
     [combat.combatants],
@@ -518,6 +520,13 @@ export function ArenaClient({
       ? displayActor
       : (displayCombat.combatants.find((c) => canControl(c.id)) ?? null);
   const viewerTeam: Team = viewerTeamProp ?? ownHero?.team ?? "party";
+  const shieldAttacker = pendingShield ? combat.combatants.find(c => c.id === pendingShield.attackerId) : undefined;
+  const shieldAttackerUnperceived = Boolean(pendingShield && (
+    pendingShield.attackerUnperceived || !shieldAttacker ||
+    (!isGm && (computeHiddenEnemyIdsForTeam(combat, viewerTeam).has(shieldAttacker.id) ||
+      (effectiveVision?.enabled && !effectiveVision.gmTranslucentOverlay &&
+        shieldAttacker.team !== viewerTeam && !isPositionVisibleInProjection(effectiveVision, shieldAttacker.position, shieldAttacker.size))))
+  ));
 
   const { duck: duckMusic } = useDynamicMusic();
   const visibleMusicCombatants = useMemo(
@@ -1395,7 +1404,14 @@ export function ArenaClient({
       mode={effectiveMode}
       spellId={effectiveSpellId}
       spellEntryId={effectiveSpellEntryId}
-      legal={legal}
+      legal={legal.filter((action) => {
+        // Invocations use list buttons rather than map target selection; apply
+        // the same Fog-of-War presentation gate to avoid identifying concealed foes.
+        if (action.type !== "eldritch-blast" && action.type !== "eldritch-glaive") return true;
+        if (!effectiveVision?.enabled || effectiveVision.gmTranslucentOverlay) return true;
+        const target = combat.combatants.find((c) => c.id === action.targetId);
+        return Boolean(target && (target.team === viewerTeam || isPositionVisibleInProjection(effectiveVision, target.position, target.size)));
+      })}
       hint={massCast.selection?"Selecione os alvos da magia e confirme em Conjurar.":turnHint}
       result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine batch={view.batch} stages={view.visibleStages} /> : null}
       disabled={!playerTurn || animating || view.playing}
@@ -1686,17 +1702,17 @@ export function ArenaClient({
                   Escudo Infernal — Confirmação Necessária
                 </p>
                 <p className="mt-1 text-xs text-[#e6d7be]">
-                  {combat.combatants.find((c) => c.id === pendingShield.attackerId)?.name ?? "Inimigo"}{" "}
-                  atacou {shieldDefender.name} corpo a corpo. Ativar retaliação automática (Reflexos CD{" "}
-                  {pendingShield.saveDc} metade)?
+                  {shieldAttackerUnperceived
+                    ? "O atacante não está percebido. Recuse sem custo para continuar o combate."
+                    : `${combat.combatants.find((c) => c.id === pendingShield.attackerId)?.name ?? "Inimigo"} atacou ${shieldDefender.name} corpo a corpo. Ativar retaliação automática (Reflexos CD ${pendingShield.saveDc} metade)?`}
                 </p>
-                <p className="mt-1 text-[11px] text-rose-300">
+                {!shieldAttackerUnperceived && <p className="mt-1 text-[11px] text-rose-300">
                   Custo imediato: 1 ponto de dano de CON e a ação rápida do próximo turno.
-                </p>
+                </p>}
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || shieldAttackerUnperceived}
                     onClick={() =>
                       onAction({ type: "hellfire-shield-react", actorId: shieldDefender.id })
                     }

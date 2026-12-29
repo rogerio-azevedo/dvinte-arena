@@ -108,7 +108,13 @@ export function getMagicItemShard(): readonly MagicItemEntry[] {
 }
 
 export function getEquipmentAbilityShard(): readonly EquipmentAbilityEntry[] {
-  abilitiesCache ??= rawAbilities.map((row) => EquipmentAbilityEntrySchema.parse(row));
+  // The pinned import used the homonymous armor Ghost Touch paragraph for the weapon.
+  // Runtime erratum preserves source manifest and pricing while correcting the distinct ID.
+  abilitiesCache ??= rawAbilities.map((row) => EquipmentAbilityEntrySchema.parse(row.id==="ability-weap-ghost-touch"?{...row,
+    descriptionPt:"Toque Espectral (arma): causa dano normal a criaturas incorpóreas, sem a chance de 50% de ignorarem dano de fonte corpórea. Uma criatura incorpórea pode empunhar a arma. Equivalente a +1; NC 9º; aura moderada de Transmutação.",
+    descriptionEn:"Weapon property: normal damage against incorporeal creatures, without their 50% avoidance against corporeal sources. Incorporeal creatures may wield this weapon. Price +1 equivalent; CL 9th; moderate transmutation.",
+    casterLevel:9,aura:{strength:"moderate",schools:["transmutation"]},
+  }:row));
   return abilitiesCache;
 }
 

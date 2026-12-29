@@ -1,4 +1,5 @@
 "use client";
+import {RETURNING_ID,THROWING_ID,returningForgeEligible} from "@/lib/data/compendium/throwing-property";
 
 import {BRILLIANT_ENERGY_PROPERTY_ID,brilliantEnergyForgeEligible} from "@/lib/data/compendium/weapon-v10-eligibility";
 import { BANE_DESIGNATIONS, BANE_PROPERTY_ID } from "@/lib/data/compendium/bane-designation";
@@ -475,8 +476,8 @@ export function UniversalShopPanel({
           : composeOptions.weapons.find((w) => w.id === forgeBaseId)?.attackKind === "ranged"
             ? "ranged-weapon"
             : "melee-weapon";
-    return composeOptions.abilities.filter((ab) => ab.appliesTo.includes(targetTag) && (ab.id !== BRILLIANT_ENERGY_PROPERTY_ID || brilliantEnergyForgeEligible(forgeBaseId,targetTag==="ranged-weapon"?"ranged":"melee")) && (ab.id !== "ability-weap-disruption" || (targetTag === "melee-weapon" && (composeOptions.weapons.find(w => w.id === forgeBaseId)?.damageTypes?.includes("bludgeoning") ?? false))));
-  }, [composeOptions, forgeCategory, forgeBaseId]);
+    return composeOptions.abilities.filter((ab) => (ab.id===RETURNING_ID ? (forgeCategory==="weapon"&&returningForgeEligible(forgeBaseId,targetTag==="ranged-weapon"?"ranged":"melee",forgeAbilityIds)) : ab.appliesTo.includes(targetTag)) && (ab.id!==THROWING_ID||!["unarmed-strike","gauntlet"].includes(forgeBaseId)) && (ab.id !== BRILLIANT_ENERGY_PROPERTY_ID || brilliantEnergyForgeEligible(forgeBaseId,targetTag==="ranged-weapon"?"ranged":"melee")) && (ab.id !== "ability-weap-disruption" || (targetTag === "melee-weapon" && (composeOptions.weapons.find(w => w.id === forgeBaseId)?.damageTypes?.includes("bludgeoning") ?? false))));
+  }, [composeOptions, forgeCategory, forgeBaseId,forgeAbilityIds]);
 
   return (
     <div className="grid gap-4 text-[#f3e6d0]">
@@ -646,7 +647,7 @@ export function UniversalShopPanel({
                       }
                       onClick={() =>
                         setForgeAbilityIds((cur) =>
-                          selected ? cur.filter((id) => id !== ab.id) : [...cur, ab.id],
+                          selected ? cur.filter((id) => id !== ab.id && !(ab.id===THROWING_ID&&id===RETURNING_ID&&!returningForgeEligible(forgeBaseId,"melee",[]))) : [...cur, ab.id],
                         )
                       }
                       className={`rounded-full border px-2.5 py-0.5 text-[11px] ${
