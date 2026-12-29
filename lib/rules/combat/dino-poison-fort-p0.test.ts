@@ -27,6 +27,7 @@ import {
   applyAction,
   currentActor,
   getLegalActions,
+  previewMoveTo,
   startCombat,
 } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
@@ -43,6 +44,7 @@ import { detectTamperedCombatActionPayload } from "@/lib/rules/interactive-rolls
 import { emptyPrivatePounceGrapple,preparePrivatePounceGrapple,settlePrivateAiPounceGrapple,reconcilePrivatePounceOverlap } from "@/lib/rules/combat/fleshraker-pounce-grapple-private";
 import { canShareCell,releaseHold } from "@/lib/rules/combat/maneuvers";
 import { canOccupySpace3D } from "@/lib/rules/flight";
+import { isPounceOverlapThreat,isCombatantThreatenedBy } from "@/lib/rules/terrain";
 import { stripPrivateSummonFields } from "@/lib/rules/spells/p3b-summoning/state-projection";
 
 
@@ -1632,9 +1634,10 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     return applyAction(JSON.parse(JSON.stringify(s)),{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},
       {nowMs:mode==="timeout"?req.deadlineAtMs!+1:Math.max(3500,req.availableAtMs),rollResolutionSource:mode});
   }
-  function fixture(opts:{defenderBab?:number;sourceAi?:boolean;targetHuman?:boolean;pilot?:boolean;targetSize?:"small"|"medium";sourceHp?:number;pendingGeometry?:boolean}={}){
+  function fixture(opts:{defenderBab?:number;sourceAi?:boolean;targetHuman?:boolean;pilot?:boolean;targetSize?:"small"|"medium";sourceHp?:number;pendingGeometry?:boolean;sourceReflexes?:boolean}={}){
     const a=makeDinoCombatant(makeSummitBuild(),{x:1,y:2});
     a.bab=25;a.abilities.str=50;if(opts.sourceHp)a.hp=opts.sourceHp;
+    if(opts.sourceReflexes)a.feats=[...a.feats,"combat-reflexes"];
     if(opts.sourceAi){a.companionMeta=undefined;a.ownerId=undefined;a.kind="monster";a.templateId="fleshraker";a.team="monsters";}
     const t=makeSyntheticTarget({fort:0,dex:2,hp:5000,position:{x:5,y:2},poisonImmune:true,
       ...(opts.targetHuman?{kind:"pc",ownerId:"target-human"}:{})});
@@ -1697,6 +1700,37 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     expect(walked.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);expect(walked.fleshrakerPounceGrappleLedger?.receipts).toHaveLength(1);
     expect(walked.combatants.find(c=>c.id===f.tId)!.position).toEqual(walk.destination);
     expect(gripEvents(walked)).toHaveLength(1);
+  });
+  test("same-square threat limited to certified pair: stand-up and departure provoke real AoO, preview agrees, unrelated pair unchanged",()=>{
+    const f=fixture({defenderBab:100,sourceReflexes:true}),failed=roll(settleTrip(f.s),gripTag);
+    const lease=failed.fleshrakerPounceGrappleLedger!.leases[0]!;
+    let s=advanceToActor(failed,f.tId);
+    const source=s.combatants.find(c=>c.id===f.aId)!,victim=s.combatants.find(c=>c.id===f.tId)!;
+    expect(isCombatantThreatenedBy(s,victim,source,5)).toBe(true);
+    expect(isCombatantThreatenedBy(s,{...victim,id:"unrelated"},source,5)).toBe(false);
+    expect(isPounceOverlapThreat(s,victim.id,source.id,victim.position,source.position,0)).toBe(false);
+    expect(isPounceOverlapThreat(s,victim.id,source.id,victim.position,source.position,5,0,5)).toBe(false);
+    const stand=getLegalActions(s).find(a=>a.type==="stand-up")!;
+    s=applyAction(s,stand,{aooMode:"prompt"});
+    expect(s.pendingAoo).toMatchObject({reactorId:f.aId,moverId:f.tId,reason:"levantar"});
+    expect(s.combatants.find(c=>c.id===f.tId)!.conditions).toContain("prone");
+    s=applyAction(s,getLegalActions(s,f.aId).find(a=>a.type==="aoo")!,{aooMode:"prompt"});
+    expect(s.pendingAoo).toBeUndefined();expect(s.combatants.find(c=>c.id===f.tId)!.conditions).not.toContain("prone");
+    expect(s.log.some(e=>e.type==="aoo"&&e.actorId===f.aId&&e.targetId===f.tId)).toBe(true);
+    // Third ordinary threat covers both endpoints, but the new special
+    // departure rule cannot create an AoO for that unrelated pair.
+    const third=makeSyntheticTarget({id:"adjacent-third",team:"party",fort:0,position:{x:lease.anchor.x,y:lease.anchor.y+1}});
+    third.aooRemaining=1;third.flatFooted=false;s.combatants.push(third);
+    const preview=previewMoveTo(s,f.tId,lease.targetPreviousPosition)!;
+    expect(preview.active.aooTriggers).toHaveLength(1);expect(preview.active.aooTriggers[0]!.reactors.map(r=>r.id)).toEqual([f.aId]);
+    const walk=getLegalActions(s).find(a=>a.type==="move"&&a.destination?.x===lease.targetPreviousPosition.x&&a.destination?.y===lease.targetPreviousPosition.y)!;
+    expect(walk).toBeDefined();
+    s=applyAction(s,walk,{aooMode:"prompt"});
+    expect(s.pendingAoo).toMatchObject({reactorId:f.aId,moverId:f.tId,reason:"saiu de quadrado ameaçado"});
+    s=applyAction(s,getLegalActions(s,f.aId).find(a=>a.type==="aoo")!,{aooMode:"prompt"});
+    expect(s.pendingAoo).toBeUndefined();expect(s.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
+    expect(s.log.filter(e=>e.type==="aoo"&&e.actorId===f.aId&&e.targetId===f.tId)).toHaveLength(2);
+    expect(s.log.some(e=>e.type==="aoo"&&e.actorId===third.id)).toBe(false);
   });
   test("NPC source human defender and two humans use P3 independently",()=>{
     for(const opts of [{sourceAi:true,targetHuman:true},{targetHuman:true}]){

@@ -111,6 +111,7 @@ try{
       const stood=await until(async()=>{const s=await read();return s&&!s.combatants.find(c=>c.id===fixture.targetId).conditions.includes("prone")?s:null},"stand-up from overlap");
       assert.equal(stood.fleshrakerPounceGrappleLedger.leases.length,1);
       assert.equal((stood.holds??[]).length,0);
+      assert(stood.log.some(e=>e.type==="aoo"&&e.actorId===fixture.actorId&&e.targetId===fixture.targetId));
     }
     await p.reload({waitUntil:"domcontentloaded"});
     const restored=await until(async()=>{const s=await read();return s?.log.some(e=>e.tag==="fleshraker-pounce-private-grapple")?s:null},"reload");

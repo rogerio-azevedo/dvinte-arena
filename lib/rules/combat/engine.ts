@@ -165,6 +165,7 @@ import {
   hasTerrain,
   isCombatFlanking,
   isCombatThreatenedBy,
+  isPounceOverlapThreat,
   isCombatantAirborne,
   isCombatantThreatenedBy,
   isValidWalkPath,
@@ -2892,6 +2893,7 @@ function listAooReactors(
         effectiveThreatReachFeet(enemy),
         moverElev,
         combatantElevationFeet(state.map, enemy),
+        {targetId:mover.id,attackerId:enemy.id},
       ),
   );
 }
@@ -2977,6 +2979,7 @@ function logDeniedAoo(
         effectiveThreatReachFeet(enemy),
         moverElev,
         combatantElevationFeet(state.map, enemy),
+        {targetId:mover.id,attackerId:enemy.id},
       )
     ) {
       continue;
@@ -3015,13 +3018,14 @@ function provokeAoo(
     moveOpts: MoveOpts;
     movement?: boolean;
     onlyReactorId?: string;
+    onlyLeaseReactorId?:string;
     initiatorHpBefore?: number;
   },
 ): ProvokeResult {
   const movement = Boolean(opts.movement);
   const moverElev = opts.fromElevationFeet ?? combatantElevationFeet(state.map, mover);
   const wasProne = hasCondition(mover, "prone");
-  if (!opts.remainingReactorIds && !opts.onlyReactorId) {
+  if (!opts.remainingReactorIds && !opts.onlyReactorId && !opts.onlyLeaseReactorId) {
     logDeniedAoo(state, mover, from, movement, moverElev);
   }
   const reactors =
@@ -3043,9 +3047,10 @@ function provokeAoo(
               effectiveThreatReachFeet(c),
               moverElev,
               combatantElevationFeet(state.map, c),
+              {targetId:mover.id,attackerId:c.id},
             ),
         )
-      : listAooReactors(state, mover, from, movement, moverElev));
+      : listAooReactors(state, mover, from, movement, moverElev).filter(c=>!opts.onlyLeaseReactorId||c.id===opts.onlyLeaseReactorId));
 
   for (let i = 0; i < reactors.length; i++) {
     const reactor = reactors[i];
@@ -14682,8 +14687,11 @@ function executeMove(
             combatantElevationFeet(state.map, e),
           ),
       );
-      if (leavesThreat) {
+      const leaseReactor=state.combatants.find(e=>e.team!==actor.team&&e.id!==actor.springTargetId&&canThreaten(e,state)&&
+        isPounceOverlapThreat(state,actor.id,e.id,from,e.position,effectiveThreatReachFeet(e),elevationAt(state.map,from),combatantElevationFeet(state.map,e)));
+      if (leavesThreat||leaseReactor) {
         const result = provokeAoo(state, actor, from, rng, "saiu de quadrado ameaçado", {
+          ...(!leavesThreat&&leaseReactor?{onlyLeaseReactorId:leaseReactor.id}:{}),
           aooMode: context.aooMode,
           interrupted: context.interrupted,
           remainingPath: path.slice(i - 1),
