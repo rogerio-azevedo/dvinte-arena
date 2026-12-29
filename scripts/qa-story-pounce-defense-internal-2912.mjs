@@ -44,7 +44,7 @@ try{
   receipt=await command(id,sid,receipt.revision,a,{type:"start"});
   let authority=await raw(id);
   assert(authority.progress.activeCombat.fleshrakerStoryTrip,"fresh official start must mark host");
-  assert(!authority.progress.activeCombat.fleshrakerPounceGrapplePractice&&!authority.progress.activeCombat.fleshrakerPoisonPractice);
+  assert(authority.progress.activeCombat.fleshrakerPounceGrapplePractice&&!authority.progress.activeCombat.fleshrakerPoisonPractice&&!authority.progress.activeCombat.fleshrakerPinnedRakePractice);
   // Resolve real initiative through ACL, then install only controlled
   // synthetic geometry and stats. The actual charge and P3 remain UI/server.
   for(let i=0;i<40;i++){
@@ -55,9 +55,7 @@ try{
    authority=await raw(id);
   }
   const ready=authority.progress.activeCombat;
-  // Explicit synthetic opt-in on the disposable authority fixture ONLY.
-  // There is deliberately no public store caller for P1B today.
-  ready.fleshrakerPounceGrapplePractice=true;
+  // Marker came only from the actual fresh principal Story entry.
   assert(ready.interactiveRolls.phase!=="initiative"&&ready.interactiveRolls.pending.length===0);
   const dino=ready.combatants.find(c=>c.companionMeta?.speciesId==="fleshraker"),victim=ready.combatants.find(c=>c.ownerId===b.id&&!c.companionMeta),lead=ready.combatants.find(c=>c.ownerId===a.id&&!c.companionMeta);
   assert(dino.ownerId===a.id&&victim&&lead);
@@ -112,7 +110,7 @@ try{
   assert(!(await load(b)).progress.activeCombat.fleshrakerOverlapView);
   await a.page.reload({waitUntil:"domcontentloaded"});await b.page.reload({waitUntil:"domcontentloaded"});
   const restored=await raw(id);assert.equal(restored.progress.activeCombat.log.filter(e=>e.tag==="fleshraker-pounce-private-grapple").length,1);
-  console.log(width,"Story internal NPC defense P3/stand UI/Fog legal exit + two AoO/reload");
+  console.log(width,"Story principal NPC defense P3/stand UI/Fog legal exit + two AoO/reload");
   await a.context.close();await b.context.close();
  }
  assert.deepEqual(errors,[]);

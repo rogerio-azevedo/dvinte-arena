@@ -782,8 +782,6 @@ export function transition(
     interactiveRolls?: InteractiveRollConfig;
     onlineOtherUserIds?: readonly string[];
     requestKey?: string;
-    /** Internal P1B QA opt-in, no public/store caller. Do not promote until full host gate. */
-    storyPounceGrappleQa?: true;
     /** Internal hook only, no client DTO or production caller in C1b. */
     prepareFreshStoryCombat?: StoryFreshCombatHook;
     executeStoryPreparation?: (save:CampaignSaveV1,action:OutOfCombatActionInput,now:string)=>CampaignSaveV1;
@@ -801,11 +799,11 @@ export function transition(
     if(freshPrepared||!freshKind)return candidate;
     freshPrepared=true;
     const prepared=applyFreshStoryCombatHook(save,candidate,options?.prepareFreshStoryCombat);
-    // P1A definitive server Story main encounter only. Existing saves, night
+    // P1A/P1B definitive server Story main encounter only. Existing saves, night
     // encounters and other hosts are untouched; no client-supplied marker.
     const combat=prepared.activeCombat;
     if(freshKind==="main"&&combat?.status==="active"&&combat.interactiveRolls?.enabled&&combat.interactiveRolls.phase==="initiative"&&combat.actionLog.length===0){
-      return {...prepared,activeCombat:{...combat,fleshrakerStoryTrip:true as const,...(options?.storyPounceGrappleQa===true?{fleshrakerPounceGrapplePractice:true as const}:{})}};
+      return {...prepared,activeCombat:{...combat,fleshrakerStoryTrip:true as const,fleshrakerPounceGrapplePractice:true as const}};
     }
     return prepared;
   };

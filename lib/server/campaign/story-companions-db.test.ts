@@ -497,6 +497,8 @@ describe.skipIf(!HAS_QA_DB)(
       const combat = live.progress.activeCombat!;
       const [authority] = await db.select({snapshot:schema.campaign.snapshot}).from(schema.campaign).where(eq(schema.campaign.id,coopId));
       expect((authority!.snapshot as {progress:{activeCombat:typeof combat}}).progress.activeCombat.fleshrakerStoryTrip).toBe(true);
+      expect((authority!.snapshot as {progress:{activeCombat:typeof combat}}).progress.activeCombat.fleshrakerPounceGrapplePractice).toBe(true);
+      expect(combat.fleshrakerPounceGrapplePractice).toBeUndefined();
       expect(combat.fleshrakerStoryTrip).toBeUndefined(); // host-only, even owner projection
       const dinoUnit = combat.combatants.find((c) => c.companionMeta && c.name === "Dino")!;
       const wolfUnit = combat.combatants.find((c) => c.companionMeta && c.name === "Lobo B")!;

@@ -201,5 +201,7 @@ export function settleLocalPounceGrappleP3(s:CombatState,sourceId:string,targetI
     return s.log.at(-1)!.message;
   }
   commitCanonicalPounceGrapple(s,l,p,check);l.witness=null;delete l.pendingPlan;
-  return s.log.at(-1)!.message;
+  // The later-damage note is informational; the actual P3 result is the
+  // canonical pin/failure event, not its scope caveat.
+  return (s.log.at(-1)?.tag==="fleshraker-story-rake-manual"?s.log.at(-2):s.log.at(-1))!.message;
 }

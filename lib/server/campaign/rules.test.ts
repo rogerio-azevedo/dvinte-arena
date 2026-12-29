@@ -307,18 +307,18 @@ test("Wilding Clasp só altera o snapshot do herói correto no Story Solo/Coop e
   expect(buildContainsSandboxArtifacts(linked)).toBe(false);
 });
 
-test("Story server fresh main encounter authorizes P1A only, never in old active state or projection",()=>{
+test("Story server fresh main encounter authorizes P1A/P1B only, never in old active state",()=>{
   const base=group();
   const config={interactiveRolls:{enabled:true as const,defaultTimeoutMs:10000,nowMs:Date.parse(now)}};
   const save=transition(base,"a",true,{type:"start"},now,config);
   expect(save.activeCombat?.fleshrakerStoryTrip).toBe(true);
-  expect(save.activeCombat?.fleshrakerPounceGrapplePractice).toBeUndefined();
+  expect(save.activeCombat?.fleshrakerPounceGrapplePractice).toBe(true);
   expect(save.activeCombat?.fleshrakerPinnedRakePractice).toBeUndefined();
   expect(save.activeCombat?.fleshrakerPoisonPractice).toBeUndefined();
   const saved=restore(snapshot(save),save.revision,members(save));
   expect(saved.activeCombat?.fleshrakerStoryTrip).toBe(true);
-  const old=structuredClone(save);delete old.activeCombat!.fleshrakerStoryTrip;
+  const old=structuredClone(save);delete old.activeCombat!.fleshrakerStoryTrip;delete old.activeCombat!.fleshrakerPounceGrapplePractice;
   const req=old.activeCombat!.interactiveRolls!.pending[0]!;
   const after=transition(old,req.authorizedOwnerUserId!,false,{type:"act",action:{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id}},now,config);
-  expect(after.activeCombat?.fleshrakerStoryTrip).toBeUndefined();
+  expect(after.activeCombat?.fleshrakerStoryTrip).toBeUndefined();expect(after.activeCombat?.fleshrakerPounceGrapplePractice).toBeUndefined();
 });

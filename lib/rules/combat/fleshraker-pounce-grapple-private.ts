@@ -206,6 +206,10 @@ export function commitCanonicalPounceGrapple(combat:CombatState,ledger:PounceGra
     actorId:source.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,...(receipt.holdId?{holdId:receipt.holdId}:{}),
     dice:[{sides:20,value:check.actorRoll}],bonus:check.actorBonus,total:check.actorTotal,opposed:check,
     message:receipt.outcome==="pinned"?`Bote Saltador imobilizou ${target.name}. ${summary}.`:`Bote Saltador não agarrou ${target.name}; permanece caído no espaço do Fleshraker. ${summary}.`});
+  if(receipt.outcome==="pinned"&&combat.fleshrakerStoryTrip&&!combat.fleshrakerPinnedRakePractice){
+    combat.log.push({type:"monster-ability",actorId:source.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,
+      tag:"fleshraker-story-rake-manual",manualAdjudication:true,message:"Garra + Rasgar automáticos nas rodadas seguintes ainda não estão automatizados na História. Dano no agarrar permanece o dano comum."});
+  }
   return receipt;
 }
 

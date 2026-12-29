@@ -22,7 +22,7 @@ type Log = (event: CombatEvent) => void;
 export function logPounceGrappleAdjudication(attacker: Combatant, target: Combatant, log: Log, tryGrapple=false): void {
   log({type:"monster-ability",actorId:attacker.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,
     tag:"fleshraker-grapple-chain-manual",
-    message:tryGrapple?"Bote Saltador: Derrubar concluído. Verificando Agarrar/Imobilizar neste treino.":"Bote Saltador: Derrubar concluído. Agarrar/Imobilizar e a posição sobreposta ainda exigem adjudicação do Mestre."});
+    message:tryGrapple?"Bote Saltador: Derrubar concluído. Verificando Agarrar/Imobilizar.":"Bote Saltador: Derrubar concluído. Agarrar/Imobilizar e a posição sobreposta ainda exigem adjudicação do Mestre."});
 }
 
 export function tryTrainingPounceTrip(state:CombatState, attacker:Combatant, target:Combatant, rng:Rng, log:Log, nowMs?:number):boolean {

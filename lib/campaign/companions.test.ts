@@ -1173,15 +1173,14 @@ test("Story authoritative main P1A: actual charge by Dino, owner P3 ACL/reload, 
   expect(result.activeCombat!.log.filter(e=>e.tag==="fleshraker-leaping-pounce:trip"&&e.type==="trip")).toHaveLength(1);
 });
 
-test("Story P1B internal opt-in only: real companion charge, P3 trip→grapple success/failure, projected geometry and ACL",()=>{
+test("Story P1B fresh principal: real companion charge, P3 trip→grapple success/failure, projected geometry and ACL",()=>{
   const owner=cloneHeroForCoop(makeSyntheticSummit("source-a","u1"),"u1","summit-story");
   const other=cloneHeroForCoop(makeSyntheticRamza("source-b","u2"),"u2","ramza-story");
   const companion=createStoryCompanionSnapshot({sourceCompanion:makeSyntheticFleshrakerRecord("source-dino","source-a","u1"),ownerHero:owner,ownerUserId:"u1",timestamp:NOW})!;
   let pre=initialSave(owner,{version:1,difficulty:"adventurer",startingLevel:13},NOW);
   pre={...pre,phase:"chapter_intro",party:[owner,other],companions:[companion],companionSources:{[owner.id]:"source-a"}};
   const config={interactiveRolls:{enabled:true as const,defaultTimeoutMs:10000,nowMs:Date.parse(NOW)}};
-  expect(transition(pre,"u1",true,{type:"start"},NOW,config).activeCombat!.fleshrakerPounceGrapplePractice).toBeUndefined();
-  const started=transition(pre,"u1",true,{type:"start"},NOW,{...config,storyPounceGrappleQa:true});
+  const started=transition(pre,"u1",true,{type:"start"},NOW,config);
   expect(started.activeCombat!.fleshrakerStoryTrip).toBe(true);
   expect(started.activeCombat!.fleshrakerPounceGrapplePractice).toBe(true);
   expect(started.activeCombat!.fleshrakerPounceTripPractice).toBeUndefined();
@@ -1235,14 +1234,14 @@ test("Story P1B internal opt-in only: real companion charge, P3 trip→grapple s
   }
 });
 
-test("Story P1B internal NPC→human failed grapple: actual Fog movement, stand/exit and exact AoO",()=>{
+test("Story P1B principal NPC→human failed grapple: actual Fog movement, stand/exit and exact AoO",()=>{
   const owner=cloneHeroForCoop(makeSyntheticSummit("source-a","u1"),"u1","summit-story");
   const other=cloneHeroForCoop(makeSyntheticRamza("source-b","u2"),"u2","ramza-story");
   const companion=createStoryCompanionSnapshot({sourceCompanion:makeSyntheticFleshrakerRecord("source-dino","source-a","u1"),ownerHero:owner,ownerUserId:"u1",timestamp:NOW})!;
   let pre=initialSave(owner,{version:1,difficulty:"adventurer",startingLevel:13},NOW);
   pre={...pre,phase:"chapter_intro",party:[owner,other],companions:[companion],companionSources:{[owner.id]:"source-a"}};
   const config={interactiveRolls:{enabled:true as const,defaultTimeoutMs:10000,nowMs:Date.parse(NOW)}};
-  const started=transition(pre,"u1",true,{type:"start"},NOW,{...config,storyPounceGrappleQa:true});
+  const started=transition(pre,"u1",true,{type:"start"},NOW,config);
   let ready=started.activeCombat!;
   while(ready.interactiveRolls?.phase==="initiative"){
     const r=ready.interactiveRolls.pending[0]!;
