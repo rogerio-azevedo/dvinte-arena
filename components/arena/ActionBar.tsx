@@ -2026,8 +2026,19 @@ export function ActionBar({
           )}
           {hellfireLvl >= 2 && (
             <div className="rounded-xl border border-[#d4a054]/30 bg-[#201912] px-3 py-2 text-xs text-[#e6d7be]">
-              <p className="font-medium">Infusão Infernal · Arbitragem do Mestre</p>
-              <p>Exige item com cargas e metamagia. Automação indisponível; nenhum uso é consumido.</p>
+              {legal.some(a=>a.type==="hellfire-practice-enlarge"||a.type==="hellfire-practice-stow") ? <>
+                <p className="font-medium">Infusão Infernal · Treino local</p>
+                <p>Ampliar Alcance · Enganar Item (Take 10 voluntário). Sacar movimento + Infusão rápida + ativar padrão. 1 carga e 1 uso diário.</p>
+                {legal.filter(a=>a.type==="hellfire-practice-enlarge"||a.type==="hellfire-practice-stow").map(a=>{
+                  const wand=actor.consumableInstances?.find(i=>i.instanceId===a.consumableInstanceId);
+                  const name=combatantNames?.[a.targetId??""]??targets.find(t=>t.id===a.targetId)?.name;
+                  return <button key={`${a.type}:${a.consumableInstanceId}:${a.targetId}`} type="button" disabled={disabled} className="mt-2 block w-full min-h-10 rounded-lg border border-amber-500/40 p-2 text-left text-sm" onClick={()=>{onAction(a);setDrawer(null);}}>{a.type==="hellfire-practice-stow"?"Guardar varinha (movimento)":`Sacar e infundir ${wand?.namePt??"Varinha"} (${wand?.charges??0} cargas) → ${name??"Alvo"}`}<span className="block text-xs opacity-80">Instância: {a.consumableInstanceId?.slice(-8)}</span></button>;
+                })}
+              </> : massCastCombat?.localHellfireWandPractice?.actorId===actor.id ? <>
+                <p className="font-medium">Infusão Infernal · Treino local</p>
+                <p>{massCastCombat.localHellfireWandPractice.heldInstanceId?"Varinha permanece empunhada. Guarde-a com ação de movimento quando disponível.":"Sem ativação elegível neste turno."} {actor.hellfireInfusionRemaining??0} uso(s) diário(s) restante(s).</p>
+              </> : <p className="font-medium">Infusão Infernal · Arbitragem do Mestre</p>}
+              {!massCastCombat?.localHellfireWandPractice&&!legal.some(a=>a.type==="hellfire-practice-enlarge"||a.type==="hellfire-practice-stow")&&<p>Exige item com cargas e metamagia. Fora do piloto elegível, nenhum uso é consumido.</p>}
             </div>
           )}
           {hellfireLvl >= 3 && (

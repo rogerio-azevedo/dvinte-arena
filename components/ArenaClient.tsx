@@ -1,4 +1,5 @@
 "use client";
+import {getLocalHellfireWandActions,localHellfireAcceptsOrdinaryAction} from "@/lib/game/local-hellfire-wand-host";
 import { computeHiddenEnemyIdsForTeam } from "@/lib/rules/combat-vision";
 import { useFleshrakerAttackChoice, type FleshrakerRequest } from "@/components/arena/FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
@@ -261,7 +262,7 @@ export function ArenaClient({
     [canResolveRoll, isGm, you, canControl],
   );
   const legal = useMemo(
-    () => (ownTurn && actor ? [...getLegalActions(combat, actor.id),...(sheetContext==="arena-local"&&sandbox?getLocalDancingPracticeActions(combat,actor.id):[])].filter(action =>
+    () => (ownTurn && actor ? [...getLegalActions(combat, actor.id).filter(a=>sheetContext!=="arena-local"||!sandbox||localHellfireAcceptsOrdinaryAction(combat,a)),...(sheetContext==="arena-local"&&sandbox?[...getLocalDancingPracticeActions(combat,actor.id),...getLocalHellfireWandActions(combat,actor.id)]:[])].filter(action =>
       (action.type !== "turn-undead" && action.type !== "greater-turn-undead") || !vision?.enabled ||
       (sheetContext !== "story-combat" && sheetContext !== "arena-coop")) : []),
     [ownTurn, actor, combat, vision?.enabled, sheetContext,sandbox],
@@ -730,7 +731,7 @@ export function ArenaClient({
       !blockingRolls &&
       idleActorId &&
       !presenting &&
-      !legal.some(a=>a.type==="dancing-practice-launch"||a.type==="dancing-practice-retrieve")&&
+      !legal.some(a=>a.type==="dancing-practice-launch"||a.type==="dancing-practice-retrieve"||a.type==="hellfire-practice-enlarge"||a.type==="hellfire-practice-stow")&&
       onlyEndTurnRemains(combat, idleActorId),
   );
   useEffect(() => {
@@ -1417,7 +1418,7 @@ export function ArenaClient({
       legal={legal.filter((action) => {
         // Invocations use list buttons rather than map target selection; apply
         // the same Fog-of-War presentation gate to avoid identifying concealed foes.
-        if (action.type !== "eldritch-blast" && action.type !== "eldritch-glaive") return true;
+        if (action.type !== "eldritch-blast" && action.type !== "eldritch-glaive" && action.type !== "hellfire-practice-enlarge") return true;
         if (!effectiveVision?.enabled || effectiveVision.gmTranslucentOverlay) return true;
         const target = combat.combatants.find((c) => c.id === action.targetId);
         return Boolean(target && (target.team === viewerTeam || isPositionVisibleInProjection(effectiveVision, target.position, target.size)));
