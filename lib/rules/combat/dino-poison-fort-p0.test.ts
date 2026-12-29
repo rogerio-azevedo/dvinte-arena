@@ -4,7 +4,7 @@ import {
   startArenaCombat,
   startTacticalScenarioCombat,
 } from "@/lib/game/arena-session";
-import { segmentByTurn, stageSummary } from "@/lib/game/dice-feed";
+import { segmentByTurn, stageSummary, logUsesExplicitSeq, unseenEventsForPlayback } from "@/lib/game/dice-feed";
 import { startEncounterFromRevision } from "@/lib/game/gm-campaign/engine";
 import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
 import { DEFAULT_GM_CAMPAIGN_SETTINGS } from "@/lib/game/gm-campaign/types";
@@ -1686,6 +1686,8 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
   test("falha do Agarrar: lease distinta sobrevive reload, permite levantar e deslocamento normal sem congelar turno; quilha após separação",()=>{
     const f=fixture({defenderBab:100}),afterTrip=settleTrip(f.s),failed=roll(afterTrip,gripTag);
     expect(gripEvents(failed)).toHaveLength(1);expect(failed.holds??[]).toHaveLength(0);
+    expect(logUsesExplicitSeq(failed.log)).toBe(false);
+    expect(unseenEventsForPlayback(failed.log,afterTrip.log.length,0).some(e=>e.tag==="fleshraker-pounce-private-grapple")).toBe(true);
     const ledger=failed.fleshrakerPounceGrappleLedger!;expect(ledger.leases).toHaveLength(1);
     const target=failed.combatants.find(c=>c.id===f.tId)!,source=failed.combatants.find(c=>c.id===f.aId)!;
     expect(target.position).toEqual(source.position);expect(target.conditions).toContain("prone");

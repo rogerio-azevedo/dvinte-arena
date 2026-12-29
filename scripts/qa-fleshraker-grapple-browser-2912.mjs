@@ -80,7 +80,7 @@ try{
    const s=await until(async()=>{const s=await read();return s?.fleshrakerPounceGrapplePractice?s:null},"actual tactical host");
    assert(s.interactiveRolls.enabled);console.log(width,"real new local host flag");
   });
-  for(const [kind,fixture] of [["success",success],["failure",failure]]){
+  for(const [kind,fixture] of [["success",success],["failure",failure]].filter(([k])=>!process.env.QA_KIND||k===process.env.QA_KIND)){
    await run(width,fixture,async(p,read,button)=>{
     if(kind==="success"){
      await button(/^Atacar(?: A)?$/).click();
@@ -106,7 +106,8 @@ try{
       assert(resolved.holds[0].pinned&&t.conditions.includes("pinned"));assert.equal(resolved.fleshrakerPounceGrappleLedger.leases.length,0);
     }else{
       assert.equal((resolved.holds??[]).length,0);assert.equal(resolved.fleshrakerPounceGrappleLedger.leases.length,1);assert(!t.conditions.includes("grappled"));
-      await button(/^Levantar(?: L)?$/).click();
+      await until(async()=>{const s=await read();return s?.initiative[s.turnIndex]?.id===fixture.targetId?s:null;},"AI concludes its completed round");
+      await button(/^Levantar/).click({timeout:90000});
       // Existing stand-up may provoke an ordinary opportunity reaction; no fake hold blocks the action.
       const stood=await until(async()=>{const s=await read();return s&&!s.combatants.find(c=>c.id===fixture.targetId).conditions.includes("prone")?s:null},"stand-up from overlap");
       assert.equal(stood.fleshrakerPounceGrappleLedger.leases.length,1);

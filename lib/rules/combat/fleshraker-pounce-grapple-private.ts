@@ -190,7 +190,9 @@ export function commitCanonicalPounceGrapple(combat:CombatState,ledger:PounceGra
   ledger.receipts.push(receipt);
   const summary=formatOpposedCheck({actorName:source.name,targetName:target.name,actorRoll:check.actorRoll,actorBonus:check.actorBonus,actorTotal:check.actorTotal,
     targetRoll:check.targetRoll!,targetBonus:check.targetBonus!,targetTotal:check.targetTotal!,rerolls:check.rerolls});
-  combat.log.push({seq:(combat.log.at(-1)?.seq??combat.log.length)+1,type:receipt.outcome==="pinned"?"grapple-pin":"grapple-fail",tag:"fleshraker-pounce-private-grapple",
+  // Local authoritative log uses array offsets; never introduce a lone seq,
+  // which would switch presentation into server/fog projection mode mid-turn.
+  combat.log.push({type:receipt.outcome==="pinned"?"grapple-pin":"grapple-fail",tag:"fleshraker-pounce-private-grapple",
     actorId:source.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,...(receipt.holdId?{holdId:receipt.holdId}:{}),
     dice:[{sides:20,value:check.actorRoll}],bonus:check.actorBonus,total:check.actorTotal,opposed:check,
     message:receipt.outcome==="pinned"?`Bote Saltador imobilizou ${target.name}. ${summary}.`:`Bote Saltador não agarrou ${target.name}; permanece caído no espaço do Fleshraker. ${summary}.`});
