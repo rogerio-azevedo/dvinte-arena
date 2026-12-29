@@ -3026,6 +3026,7 @@ function provokeAoo(
     onlyReactorId?: string;
     onlyLeaseReactorId?:string;
     initiatorHpBefore?: number;
+    initiatorDamageBaseline?: {tempHp:number;nonlethal:number};
     /** Only the top-level caller may certify that its action suspends/resumes. */
     warlockEssencePauseAllowed?: true;
   },
@@ -3086,6 +3087,7 @@ function provokeAoo(
         moveOpts: { ...opts.moveOpts },
         ...(opts.warlockEssencePauseAllowed?{warlockEssencePauseAllowed:true as const}:{}),
         ...(opts.initiatorHpBefore !== undefined ? { initiatorHpBefore: opts.initiatorHpBefore } : {}),
+        ...(opts.initiatorDamageBaseline?{initiatorDamageBaseline:{...opts.initiatorDamageBaseline}}:{}),
       };
       log(state, {
         type: "aoo-window",
@@ -3108,6 +3110,7 @@ function provokeAoo(
           interrupted: structuredClone(opts.interrupted), moveOpts:{ ...opts.moveOpts },
           ...(opts.warlockEssencePauseAllowed?{warlockEssencePauseAllowed:true as const}:{}),
           ...(opts.initiatorHpBefore !== undefined ? {initiatorHpBefore:opts.initiatorHpBefore} : {}),
+          ...(opts.initiatorDamageBaseline?{initiatorDamageBaseline:{...opts.initiatorDamageBaseline}}:{}),
         }
       } : undefined;
     if (resolveOneAoo(state, reactor, mover, rng, reason, resumableEssence)) {
@@ -13741,23 +13744,22 @@ function getLegalActionsImpl(state: CombatState, actorId?: string): CombatAction
           if ((!entry.viaAnyspell && !entry.preparedMetamagic) || entry.spent || !entry.executable || isSelfUtilitySpellId(canonicalizeSpellId(entry.spellId))) continue;
           pushCastActionsForSpell(entry.spellId, defensive, entry.entryId);
         }
-        // Threatened conversion is intentionally defensive only until the engine's
-        // ordinary damage-interrupt concentration contract is complete.
-        if (actor.clericCureConversionEnabled && !globallyGrappled &&
-            (defensive || !threatenedByEnemy(state, actor))) {
+        // Under threat, legacy/non-P3 and unsupported conversions stay defensive-only.
+        // Explicit normal single-target conversion is legal when the exact
+        // post-opportunity concentration continuation is available.
+        if (actor.clericCureConversionEnabled && !globallyGrappled) {
           for (const entry of actor.preparedEntries!) {
             for (const cureId of CLERIC_SPONTANEOUS_CURES) {
-              if (resolveClericCureConversion(actor,cureId,entry.entryId)) {
+              if (resolveClericCureConversion(actor,cureId,entry.entryId) && (defensive||!threatenedByEnemy(state,actor)||state.interactiveRolls?.enabled&&interruptedPreparedPlan(actor,{type:"convert-cleric-cure",actorId:actor.id,spellId:cureId,preparedEntryId:entry.entryId}))) {
                 pushCastActionsForSpell(cureId, defensive, entry.entryId, true);
               }
             }
           }
         }
-        if (actor.clericInflictConversionEnabled && !globallyGrappled &&
-            (defensive || !threatenedByEnemy(state, actor))) {
+        if (actor.clericInflictConversionEnabled && !globallyGrappled) {
           for (const entry of actor.preparedEntries!) {
             for (const inflictId of CLERIC_SPONTANEOUS_INFLICTS) {
-              if (resolveClericInflictConversion(actor, inflictId, entry.entryId)) {
+              if (resolveClericInflictConversion(actor, inflictId, entry.entryId) && (defensive||!threatenedByEnemy(state,actor)||state.interactiveRolls?.enabled&&interruptedPreparedPlan(actor,{type:"convert-cleric-inflict",actorId:actor.id,spellId:inflictId,preparedEntryId:entry.entryId}))) {
                 pushCastActionsForSpell(inflictId, defensive, entry.entryId, false, true);
               }
             }
@@ -15129,12 +15131,75 @@ function spendGeometryInterruptedMove(state:CombatState,actor:Combatant,action:C
   syncMoveFlag(actor);
 }
 
+function warlockInterruptedEquivalentLevel(actor:Combatant,action:CombatAction):number {
+  if(action.type==="warlock-invocation")return getWarlockInvocation(action.abilityId??"")?.equivalentSpellLevel??0;
+  return resolveEldritchBlastMetrics({effectiveInvokingLevel:actor.effectiveInvokingLevel??actor.warlockClassLevel??1,invocationCasterLevel:actor.invocationCasterLevel??1,hellfireWarlockLevel:actor.hellfireWarlockLevel??0,chaScore:abilityScore(actor,"cha"),shapeId:action.type==="eldritch-glaive"?"eldritch-glaive":action.shapeId,essenceId:action.essenceId,hellfire:action.hellfire}).equivalentSpellLevel;
+}
+
+/** After all opportunity reactions finish, one concentration check precedes
+ * the original invocation. Human authority comes from the existing P3 host;
+ * no user-supplied die, no post-failure Hellfire CON debit. */
+function settleInterruptedWarlock(state:CombatState,actor:Combatant,action:CombatAction,rng:Rng,damage:number,level:number,allowPrompt:boolean):boolean {
+  const name=action.type==="warlock-invocation"?getWarlockInvocation(action.abilityId??"")?.namePt??"Invocação":action.type==="eldritch-glaive"?"Glaive Mística":"Rajada Mística";
+  let disrupted=false;
+  if(damage>0){
+    const dc=10+damage+level,bonus=concentrationBonus(actor);
+    if(allowPrompt&&canAct(actor)&&state.interactiveRolls?.enabled&&!activeActionOptions?.bypassInteractivePrompt&&!activeActionOptions?.aiAuto&&shouldPromptInteractiveRollForCombatant(state,actor)){
+      enqueuePendingRoll(state.interactiveRolls,{kind:"concentration",subkind:"post-aoo-invocation",actor,dieSides:20,bonus,modifiers:[{label:"Concentração",value:bonus}],dc,sourceRef:action.abilityId??action.type,title:"Concentração — Sofreu dano durante a invocação!",narrative:`${actor.name} sofreu ${damage} de dano. Role 1d20 para manter ${name} (CD ${dc}).`,nowMs:activeActionOptions?.nowMs,continuation:{kind:"combat-action-check",checkType:"post-aoo-warlock-concentration",action:structuredClone(action),effectiveSpellLevel:level,opportunityDamage:damage},blocksTurnProgression:true});
+      return true;
+    }
+    const roll=rollD20(rng),total=roll+bonus;disrupted=total<dc;
+    log(state,{type:"concentration",actorId:actor.id,dice:[{sides:20,value:roll}],bonus,dc,total,message:disrupted?`${actor.name} perde ${name} após sofrer ${damage} de dano (Concentração ${total} vs CD ${dc}).`:`${actor.name} mantém Concentração para ${name} (${total} vs CD ${dc}).`});
+  }
+  if(!disrupted&&canAct(actor)){
+    if(action.type==="warlock-invocation")resolveWarlockUtilityAction(state,actor,action,rng,warlockHooks(),{skipConcentration:true});
+    else if(action.type==="eldritch-blast")resolveEldritchBlastAction(state,actor,action,rng,warlockHooks(),{skipConcentration:true});
+    else if(action.type==="eldritch-glaive")resolveEldritchGlaiveAction(state,actor,action,rng,warlockHooks(),{skipConcentration:true});
+    else throw Error("Invocação interrompida inválida.");
+  }
+  if(action.type==="eldritch-glaive"){actor.usedFullRound=true;actor.usedStandard=true;actor.usedMove=true;}
+  else spendStandardAction(actor);
+  return false;
+}
+
+/** Narrow first prepared-spell slice: exact single-target missiles and
+ * single cure/inflict spells, no special host, metamagic, Anyspell or long cast. */
+function interruptedPreparedPlan(actor:Combatant,action:CombatAction):{entry:CombatPreparedSpellEntry;spellId:string;level:number}|null {
+  if(!["cast","convert-cleric-cure","convert-cleric-inflict"].includes(action.type)||!action.spellId||action.continueCast||action.metamagic||action.targetIds?.length||(action.type!=="cast"&&!action.preparedEntryId))return null;
+  const spell=getSpell(action.spellId),id=spell.id;
+  if(!["magic-missile","cure-light-wounds","cure-moderate-wounds","cure-serious-wounds","cure-critical-wounds","inflict-light-wounds","inflict-moderate-wounds","inflict-serious-wounds","inflict-critical-wounds"].includes(id)||spell.completesNextTurn||(spell.castingTimeRounds??0)>1)return null;
+  const conversion=action.type!=="cast";
+  const entry=action.type==="convert-cleric-cure"?resolveClericCureConversion(actor,id,action.preparedEntryId):action.type==="convert-cleric-inflict"?resolveClericInflictConversion(actor,id,action.preparedEntryId):resolvePreparedEntryForCast(actor,id,action.preparedEntryId);
+  if(!entry||(actor.preparedEntries??[]).filter(e=>e.entryId===entry.entryId).length!==1||entry.spent||entry.viaAnyspell||entry.preparedMetamagic||!entry.executable)return null;
+  const level=conversion?(spell.levelsByList?.cleric??spell.level):(entry.nativeDomainCircle??spell.levelsByList?.[entry.progressionId]??spell.level);
+  if(!Number.isSafeInteger(level)||level<0||!idiocyCastAbilityAllowed(actor,entry,level,conversion))return null;
+  return {entry,spellId:id,level};
+}
+function settleInterruptedPrepared(state:CombatState,actor:Combatant,action:CombatAction,rng:Rng,damage:number,plan:NonNullable<ReturnType<typeof interruptedPreparedPlan>>,allowPrompt:boolean):boolean {
+  const spell=getSpell(plan.spellId),dc=10+damage+plan.level,bonus=concentrationBonus(actor);
+  if(damage>0&&allowPrompt&&canAct(actor)&&state.interactiveRolls?.enabled&&!activeActionOptions?.bypassInteractivePrompt&&!activeActionOptions?.aiAuto&&shouldPromptInteractiveRollForCombatant(state,actor)){
+    enqueuePendingRoll(state.interactiveRolls,{kind:"concentration",subkind:"post-aoo-prepared",actor,dieSides:20,bonus,modifiers:[{label:"Concentração",value:bonus}],dc,sourceRef:plan.spellId,title:"Concentração — Sofreu dano ao conjurar!",narrative:`${actor.name} sofreu ${damage} de dano. Role 1d20 para manter ${spell.name} (CD ${dc}).`,nowMs:activeActionOptions?.nowMs,continuation:{kind:"combat-action-check",checkType:"post-aoo-prepared-concentration",action:{...structuredClone(action),preparedEntryId:plan.entry.entryId},preparedEntryId:plan.entry.entryId,spellId:plan.spellId,effectiveSpellLevel:plan.level,opportunityDamage:damage},blocksTurnProgression:true});return true;
+  }
+  let disrupted=false;
+  if(damage>0){const roll=rollD20(rng),total=roll+bonus;disrupted=total<dc;log(state,{type:"concentration",actorId:actor.id,dice:[{sides:20,value:roll}],bonus,dc,total,message:disrupted?`${actor.name} perde ${spell.name} após sofrer ${damage} de dano (Concentração ${total} vs CD ${dc}).`:`${actor.name} mantém Concentração para ${spell.name} (${total} vs CD ${dc}).`});}
+  if(disrupted)debitExactPreparedEntry(actor,plan.entry);
+  else resolveSpell(state,actor,action,rng,{skipProvoke:true});
+  spendCastActionForSpell(actor,action.spellId);
+  return false;
+}
+
+function opportunityDamageBaseline(actor:Combatant){return {tempHp:actor.tempHp??0,nonlethal:actor.nonlethalDamage??0};}
+function opportunityDamageSince(actor:Combatant,hpBefore?:number,baseline?:{tempHp:number;nonlethal:number}):number {
+  return (hpBefore===undefined?0:Math.max(0,hpBefore-actor.hp))+(baseline?Math.max(0,baseline.tempHp-(actor.tempHp??0))+Math.max(0,(actor.nonlethalDamage??0)-baseline.nonlethal):0);
+}
+
 function finishInterruptedAction(
   state: CombatState,
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
   initiatorHpBefore?: number,
+  damageBaseline?: {tempHp:number;nonlethal:number},
 ): void {
   if (action.type === "move") {
     spendWalk(state, actor, action.path);
@@ -15259,105 +15324,14 @@ function finishInterruptedAction(
     const target = state.combatants.find((c) => c.id === action.targetId);
     const queued = target ? resolveGrappleStart(state, actor, target, rng, { initiatorHpBefore }) : false;
     if (!queued) spendStandardAction(actor);
-  } else if (action.type === "cast") {
-    resolveSpell(state, actor, action, rng, { skipProvoke: true });
-    spendCastActionForSpell(actor, action.spellId);
-  } else if (action.type === "warlock-invocation") {
-    const damageTaken = initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
-    const inv = getWarlockInvocation(action.abilityId ?? "");
-    let disrupted = false;
-    if (damageTaken > 0 && inv) {
-      const dc = 10 + damageTaken + inv.equivalentSpellLevel;
-      const roll = rollD20(rng);
-      const bonus = concentrationBonus(actor);
-      const total = roll + bonus;
-      disrupted = total < dc;
-      log(state, {
-        type: "concentration", actorId: actor.id, dice: [{ sides: 20, value: roll }],
-        bonus, dc, total,
-        message: disrupted
-          ? `${actor.name} perde ${inv.namePt} após sofrer ${damageTaken} de dano (${total} vs CD ${dc}).`
-          : `${actor.name} mantém Concentração para ${inv.namePt} (${total} vs CD ${dc}).`,
-      });
-    }
-    if (!disrupted && canAct(actor)) resolveWarlockUtilityAction(state, actor, action, rng, warlockHooks(), { skipConcentration: true });
-    spendStandardAction(actor);
-  } else if (action.type === "eldritch-blast") {
-    const damageTaken =
-      initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
-    let disrupted = false;
-    if (damageTaken > 0) {
-      const m = resolveEldritchBlastMetrics({
-        effectiveInvokingLevel: actor.effectiveInvokingLevel ?? actor.warlockClassLevel ?? 1,
-        invocationCasterLevel: actor.invocationCasterLevel ?? 1,
-        hellfireWarlockLevel: actor.hellfireWarlockLevel ?? 0,
-        chaScore: abilityScore(actor, "cha"),
-        shapeId: action.shapeId,
-        essenceId: action.essenceId,
-        hellfire: action.hellfire,
-      });
-      const dc = 10 + damageTaken + m.equivalentSpellLevel;
-      const roll = rollD20(rng);
-      const bonus = concentrationBonus(actor);
-      const total = roll + bonus;
-      disrupted = total < dc;
-      log(state, {
-        type: "concentration",
-        actorId: actor.id,
-        dice: [{ sides: 20, value: roll }],
-        bonus,
-        dc,
-        total,
-        message: disrupted
-          ? `${actor.name} perde a invocação após sofrer ${damageTaken} de dano (Concentração ${total} vs CD ${dc}).`
-          : `${actor.name} mantém Concentração após sofrer ${damageTaken} de dano (${total} vs CD ${dc}).`,
-      });
-    }
-    if (!disrupted && canAct(actor)) {
-      resolveEldritchBlastAction(state, actor, action, rng, warlockHooks(), {
-        skipConcentration: true,
-      });
-    }
-    spendStandardAction(actor);
-  } else if (action.type === "eldritch-glaive") {
-    const damageTaken =
-      initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
-    let disrupted = false;
-    if (damageTaken > 0) {
-      const m = resolveEldritchBlastMetrics({
-        effectiveInvokingLevel: actor.effectiveInvokingLevel ?? actor.warlockClassLevel ?? 1,
-        invocationCasterLevel: actor.invocationCasterLevel ?? 1,
-        hellfireWarlockLevel: actor.hellfireWarlockLevel ?? 0,
-        chaScore: abilityScore(actor, "cha"),
-        shapeId: "eldritch-glaive",
-        essenceId: action.essenceId,
-        hellfire: action.hellfire,
-      });
-      const dc = 10 + damageTaken + m.equivalentSpellLevel;
-      const roll = rollD20(rng);
-      const bonus = concentrationBonus(actor);
-      const total = roll + bonus;
-      disrupted = total < dc;
-      log(state, {
-        type: "concentration",
-        actorId: actor.id,
-        dice: [{ sides: 20, value: roll }],
-        bonus,
-        dc,
-        total,
-        message: disrupted
-          ? `${actor.name} perde a Glaive Mística após sofrer ${damageTaken} de dano (Concentração ${total} vs CD ${dc}).`
-          : `${actor.name} mantém Concentração para a Glaive Mística (${total} vs CD ${dc}).`,
-      });
-    }
-    if (!disrupted && canAct(actor)) {
-      resolveEldritchGlaiveAction(state, actor, action, rng, warlockHooks(), {
-        skipConcentration: true,
-      });
-    }
-    actor.usedFullRound = true;
-    actor.usedStandard = true;
-    actor.usedMove = true;
+  } else if (action.type === "cast" || action.type === "convert-cleric-cure" || action.type === "convert-cleric-inflict") {
+    const damage=opportunityDamageSince(actor,initiatorHpBefore,damageBaseline),plan=interruptedPreparedPlan(actor,action);
+    if(plan){if(settleInterruptedPrepared(state,actor,action,rng,damage,plan,true))return;}
+    else {resolveSpell(state,actor,action,rng,{skipProvoke:true});spendCastActionForSpell(actor,action.spellId);}
+  } else if (action.type === "warlock-invocation" || action.type === "eldritch-blast" || action.type === "eldritch-glaive") {
+    const opportunityDamage=opportunityDamageSince(actor,initiatorHpBefore,damageBaseline);
+    const level=warlockInterruptedEquivalentLevel(actor,action);
+    if(settleInterruptedWarlock(state,actor,action,rng,opportunityDamage,level,true))return;
   } else if (action.type === "use-item") {
     resolveItem(state, actor, action, rng);
     spendStandardAction(actor);
@@ -15401,6 +15375,7 @@ function resumeAfterAoo(
         pending.reason === "escalada em área ameaçada" ||
         pending.reason === "salto em área ameaçada",
       initiatorHpBefore: pending.initiatorHpBefore,
+      initiatorDamageBaseline:pending.initiatorDamageBaseline,
       warlockEssencePauseAllowed: pending.warlockEssencePauseAllowed,
     });
     if (result === "paused") return;
@@ -15471,7 +15446,7 @@ function resumeAfterAoo(
     if (moveResult !== "ok") return;
   }
 
-  finishInterruptedAction(state, mover, pending.interrupted, rng, pending.initiatorHpBefore);
+  finishInterruptedAction(state, mover, pending.interrupted, rng, pending.initiatorHpBefore,pending.initiatorDamageBaseline);
 }
 
 function applyPendingReaction(
@@ -17643,16 +17618,15 @@ function applyActionImpl(
       }
       }
     } else if (threatenedByEnemy(next, actor)) {
+      const hpBefore=actor.hp,baseline=opportunityDamageBaseline(actor),plan=interruptedPreparedPlan(actor,chosen);
+      const interrupted=plan?{...chosen,preparedEntryId:plan.entry.entryId}:chosen;
       const result = provokeAoo(next, actor, actor.position, rng, "conjuração", {
-        aooMode,
-        interrupted: chosen,
-        remainingPath: [],
-        moveOpts: {},
+        aooMode,interrupted,remainingPath:[],moveOpts:{},initiatorHpBefore:hpBefore,initiatorDamageBaseline:baseline,
+        ...(plan?{warlockEssencePauseAllowed:true as const}:{}),
       });
-      if (result === "paused") paused = true;
-      else if (result === "ok" && canAct(actor)) {
-        resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
-        spendCastActionForSpell(actor, chosen.spellId);
+      if(result==="paused")paused=true;
+      else if(result==="ok"&&canAct(actor)){
+        finishInterruptedAction(next,actor,interrupted,rng,hpBefore,baseline);paused=hasBlockingPendingRolls(next);
       }
     } else {
       resolveSpell(next, actor, chosen, rng, { skipProvoke: true });
@@ -17714,19 +17688,19 @@ function applyActionImpl(
       spendStandardAction(actor);
     }
   } else if (action.type === "warlock-invocation") {
-    const hpBefore = actor.hp;
+    const hpBefore = actor.hp,baseline=opportunityDamageBaseline(actor);
     if (!chosen.defensive && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "invocação", {
-        aooMode, warlockEssencePauseAllowed:true, interrupted: chosen, remainingPath: [], moveOpts: {}, initiatorHpBefore: hpBefore,
+        aooMode, warlockEssencePauseAllowed:true, interrupted: chosen, remainingPath: [], moveOpts: {}, initiatorHpBefore: hpBefore,initiatorDamageBaseline:baseline,
       });
       if (result === "paused") paused = true;
-      else if (result === "ok" && canAct(actor)) finishInterruptedAction(next, actor, chosen, rng, hpBefore);
+      else if (result === "ok" && canAct(actor)) {finishInterruptedAction(next, actor, chosen, rng, hpBefore,baseline);paused=hasBlockingPendingRolls(next);}
     } else {
       resolveWarlockUtilityAction(next, actor, chosen, rng, warlockHooks());
       spendStandardAction(actor);
     }
   } else if (action.type === "eldritch-blast") {
-    const hpBefore = actor.hp;
+    const hpBefore = actor.hp,baseline=opportunityDamageBaseline(actor);
     if (!chosen.defensive && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "invocação (Rajada Mística)", {
         aooMode,
@@ -17735,17 +17709,19 @@ function applyActionImpl(
         remainingPath: [],
         moveOpts: {},
         initiatorHpBefore: hpBefore,
+        initiatorDamageBaseline:baseline,
       });
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) {
-        finishInterruptedAction(next, actor, chosen, rng, hpBefore);
+        finishInterruptedAction(next, actor, chosen, rng, hpBefore,baseline);
+        paused=hasBlockingPendingRolls(next);
       }
     } else {
       resolveEldritchBlastAction(next, actor, chosen, rng, warlockHooks());
       spendStandardAction(actor);
     }
   } else if (action.type === "eldritch-glaive") {
-    const hpBefore = actor.hp;
+    const hpBefore = actor.hp,baseline=opportunityDamageBaseline(actor);
     if (!chosen.defensive && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "invocação (Glaive Mística)", {
         aooMode,
@@ -17754,10 +17730,12 @@ function applyActionImpl(
         remainingPath: [],
         moveOpts: {},
         initiatorHpBefore: hpBefore,
+        initiatorDamageBaseline:baseline,
       });
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) {
-        finishInterruptedAction(next, actor, chosen, rng, hpBefore);
+        finishInterruptedAction(next, actor, chosen, rng, hpBefore,baseline);
+        paused=hasBlockingPendingRolls(next);
       }
     } else {
       resolveEldritchGlaiveAction(next, actor, chosen, rng, warlockHooks());
@@ -18524,6 +18502,15 @@ function interactiveHooks(): InteractiveCombatHooks {
             });
           }
           spendStandardAction(actor);
+        } else if(cont.checkType==="post-aoo-prepared-concentration"){
+          const plan=interruptedPreparedPlan(actor,action);
+          if(!plan||plan.entry.entryId!==cont.preparedEntryId||plan.spellId!==cont.spellId||plan.level!==cont.effectiveSpellLevel||!Number.isSafeInteger(cont.opportunityDamage)||cont.opportunityDamage!<=0||state.initiative[state.turnIndex]?.id!==actor.id||!canAct(actor))throw Error("Concentração de magia preparada indisponível.");
+          activeActionOptions={...(prevOpts??{}),bypassInteractivePrompt:false};
+          settleInterruptedPrepared(state,actor,action,rng,cont.opportunityDamage!,plan,false);
+        } else if (cont.checkType === "post-aoo-warlock-concentration") {
+          if(!["warlock-invocation","eldritch-blast","eldritch-glaive"].includes(action.type)||!Number.isSafeInteger(cont.opportunityDamage)||cont.opportunityDamage!<=0||!Number.isSafeInteger(cont.effectiveSpellLevel)||cont.effectiveSpellLevel!<0||state.initiative[state.turnIndex]?.id!==actor.id||!canAct(actor))throw Error("Concentração de invocação indisponível.");
+          activeActionOptions={...(prevOpts??{}),bypassInteractivePrompt:false};
+          settleInterruptedWarlock(state,actor,action,rng,cont.opportunityDamage!,cont.effectiveSpellLevel!,false);
         } else if (cont.checkType === "defensive-cast") {
           const baseSpell = (cont.spellId ?? action.spellId) ? getSpell(cont.spellId ?? action.spellId!) : null;
           if (!baseSpell) throw new Error("Magia não informada");
@@ -18576,7 +18563,7 @@ function interactiveHooks(): InteractiveCombatHooks {
           cont.checkType === "grapple-pin" ||
           cont.checkType === "grapple-hog-tie" ||
           cont.checkType === "stabilize-heal" ||
-          cont.checkType === "defensive-cast";
+          cont.checkType === "defensive-cast" || cont.checkType === "post-aoo-warlock-concentration" || cont.checkType === "post-aoo-prepared-concentration";
         if (hasCondition(actor, "disabled") && strenuousCheck) {
           const hpBefore = actor.hp;
           actor.hp -= 1;

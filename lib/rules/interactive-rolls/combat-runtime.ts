@@ -467,7 +467,7 @@ export function reconcilePendingRollsOnState(
     if(req.continuation.kind==="remove-paralysis-retry"&&!liveRemoveParalysisRetry(state,req.continuation)){toCancel.push({req,reason:"remove-paralysis-effect-no-longer-valid"});continue;}
     if(req.continuation.kind==="weapon-disruption-save"&&!canResolveDisruption(state,req.continuation)){toCancel.push({req,reason:"weapon-target-no-longer-valid"});continue;}
     if(req.continuation.kind==="spell-instant-death-save"&&!canResolveInstantDeathSave(state,req.continuation)){toCancel.push({req,reason:"spell-target-no-longer-valid"});continue;}
-    if(req.continuation.kind==="combat-action-check"&&req.continuation.checkType==="defensive-cast"){
+    if(req.continuation.kind==="combat-action-check"&&(req.continuation.checkType==="defensive-cast"||req.continuation.checkType==="post-aoo-prepared-concentration")){
       const cont=req.continuation,entry=actor.preparedEntries?.find(e=>e.entryId===(cont.preparedEntryId??cont.action.preparedEntryId));
       if(!idiocyCastAbilityAllowed(actor,entry,cont.effectiveSpellLevel??entry?.circle??-1,cont.action.type==="convert-cleric-cure"||cont.action.type==="convert-cleric-inflict")){
         toCancel.push({req,reason:"spell-ability-no-longer-sufficient"});continue;
