@@ -64,8 +64,8 @@
     "size": "huge",
     "targetHeight": 1.88,
     "url": "/minis/tokens/monsters/delver.glb",
-    "bytes": 131676,
-    "sha256": "b07f4849b5662503c58374ec2d0372f5d478a597610642d1e82abcbc1f11ec01",
+    "bytes": 730288,
+    "sha256": "b9992c117d7664e7f6d864120a042fa1d93e46f9dac52f90346e2bc710178028",
     "clips": [
       {
         "name": "Idle",

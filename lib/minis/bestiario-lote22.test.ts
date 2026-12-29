@@ -15,7 +15,7 @@ import {
   monsterMotionClips,
   resolveMonsterToken,
 } from "./kaykit";
-import { miniSpec, sizeGridSquares } from "./manifest";
+import { miniSpec, sizeGridSquares, sizeScale } from "./manifest";
 
 const CASES = [
   { id: "cloaker", size: "large", squares: 2, cr: 5, attackKind: "natural", cue: 505 },
@@ -74,6 +74,38 @@ describe("Bestiário Global — Lote 22 (10 aberrações)", () => {
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
     expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+  });
+
+  test("Escavador fits the board and strikes with both scoops at contact", async () => {
+    const spec = miniSpec("delver")!;
+    const { gltf } = await loadGlb(spec.url);
+    const bounds = new THREE.Box3().setFromObject(gltf.scene);
+    const scale = sizeScale("huge") * spec.scale / bounds.getSize(new THREE.Vector3()).y;
+    const center = bounds.getCenter(new THREE.Vector3());
+    const half = sizeGridSquares("huge") / 2;
+    for (const clip of gltf.animations.filter((c) => ["Idle", "Walk"].includes(c.name))) {
+      for (let i = 0; i < 12; i++) {
+        const box = samplePoseBounds(gltf.scene, clip, clip.duration * i / 12);
+        for (const point of [box.min, box.max]) {
+          expect(Math.abs(point.x - center.x) * scale).toBeLessThan(half);
+          expect(Math.abs(point.z - center.z) * scale).toBeLessThan(half);
+        }
+      }
+    }
+    const mixer = new THREE.AnimationMixer(gltf.scene);
+    mixer.clipAction(gltf.animations.find((c) => c.name === "Attack")!).play();
+    const cue = resolveMonsterToken("delver")!.impactCueMs! / 1000;
+    for (const name of ["ScoopL", "ScoopR"]) {
+      const extent = (time: number) => {
+        mixer.setTime(time);
+        gltf.scene.updateMatrixWorld(true);
+        return new THREE.Box3().setFromObject(gltf.scene.getObjectByName(name)!, true).max.z;
+      };
+      const impact = extent(cue);
+      expect((impact - extent(0)) * scale).toBeGreaterThan(0.5);
+      expect(impact).toBeGreaterThan(extent(cue - 0.09));
+      expect(impact).toBeGreaterThan(extent(cue + 0.09));
+    }
   });
 
   test.each(CASES)(

@@ -55,7 +55,7 @@ const SPECS: readonly Lote22Spec[] = [
     targetHeight: 1.88,
     impactCueMs: 555,
     previewYaw: -0.74,
-    notes: "Lesma subterrânea colossal de couro ardósia, nadadeiras escavadoras e nódulos de limo corrosivo (~0,555 s).",
+    notes: "Lesma subterrânea Enorme com carapaça segmentada e limo corrosivo. Golpe simultâneo das duas nadadeiras aos 555 ms.",
   },
   {
     id: "destrachan",

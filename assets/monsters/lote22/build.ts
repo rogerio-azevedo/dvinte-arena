@@ -1,3 +1,4 @@
+import { buildDelver } from "./delver";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -111,75 +112,6 @@ function buildCloaker(impactCueMs: number) {
   }
 
   return { root, clips: bakeUndeadClips(root, pose, { Idle: 2.6, Walk: 1.28, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
-}
-
-function buildDelver(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const sc = 1.65;
-  const hide = 0x454d56;
-  const dark = 0x2c323a;
-  const slimeMat = lit(0x88f238);
-  const eyeMat = lit(0xffc038);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const bodyY = 0.36 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-
-  // Huge heavy armored stone-melting slug body!
-  rock(body, hide, [0, 0.12 * sc, 0.04 * sc], [0.54 * sc, 0.34 * sc, 0.72 * sc], [0, 0, 0], true);
-  // Layered armored dorsal plates + glowing corrosive slime pustules
-  for (let i = 0; i < 4; i++) {
-    const z = (0.34 - i * 0.26) * sc;
-    rock(body, dark, [0, 0.42 * sc, z], [(0.44 - i * 0.05) * sc, 0.12 * sc, 0.16 * sc], [0.1, 0, 0], true);
-    rock(body, slimeMat, [(i % 2 === 0 ? 1 : -1) * 0.36 * sc, 0.22 * sc, z], [0.075 * sc, 0.075 * sc, 0.075 * sc], [0, 0, 0], true);
-  }
-  // Wide flattened head + glowing eyes + dripping acid jaw
-  rock(body, dark, [0, 0.14 * sc, 0.72 * sc], [0.36 * sc, 0.2 * sc, 0.22 * sc], [0, 0, 0], true);
-  rock(body, slimeMat, [0, 0.02 * sc, 0.86 * sc], [0.22 * sc, 0.06 * sc, 0.08 * sc], [0, 0, 0], true);
-  for (const s of SIDES) rock(body, eyeMat, [s * 0.18 * sc, 0.24 * sc, 0.82 * sc], [0.045 * sc, 0.038 * sc, 0.032 * sc], [0, 0, 0], true);
-
-  // Two massive stone-scooping broad paddle flippers!
-  const flippers: { side: -1 | 1; g: T.Group }[] = [];
-  for (const s of SIDES) {
-    const g = joint(body, `Flipper${s > 0 ? "L" : "R"}`, [s * 0.48 * sc, 0.04 * sc, 0.36 * sc]);
-    rod(g, hide, [0, 0, 0], [s * 0.26 * sc, -0.06 * sc, 0.38 * sc], 0.12 * sc, 0.095 * sc, 6);
-    rock(g, dark, [s * 0.32 * sc, -0.1 * sc, 0.56 * sc], [0.18 * sc, 0.075 * sc, 0.24 * sc], [0, s * 0.2, 0], true);
-    flippers.push({ side: s, g });
-  }
-
-  const tail = joint(body, "Tail", [0, 0.04 * sc, -0.66 * sc]);
-  rod(tail, hide, [0, 0, 0], [0, -0.04 * sc, -0.48 * sc], 0.32 * sc, 0.14 * sc, 6);
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const bell = (a: number, b: number, c: number) => smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));
-    const load = attack ? bell(0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
-    const flinch = hit ? bell(0, 0.28, 1.0) : 0;
-    const fall = death ? smooth((t - 0.12) / 0.76) : 0;
-
-    body.position.set(0, bodyY + (idle ? 0.02 * sin(u) * sc : walk ? Math.abs(sin(u)) * 0.04 * sc : 0.08 * load * sc) - 0.04 * flinch * sc - fall * (bodyY - 0.14 * sc), (0.48 * strike - 0.16 * load - 0.12 * flinch) * sc);
-    body.rotation.set(-0.22 * load + 0.18 * strike - 0.14 * flinch, walk ? 0.12 * sin(u) : 0, flinch * 0.14 + 0.06 * fall);
-    body.scale.set(1 + fall * 0.16, 1 - fall * 0.62, 1);
-
-    for (const f of flippers) {
-      const ph = u + (f.side > 0 ? PI : 0);
-      f.g.rotation.set(-0.5 * load + 0.4 * strike + (walk ? 0.22 * sin(ph) : 0), f.side * (-0.2 * load + 0.28 * strike), f.side * fall * 0.3);
-    }
-    tail.rotation.set(0, (walk ? 0.28 : 0.12) * sin(u) * (1 - fall), 0);
-    groundRoot(root);
-  }
-
-  return { root, clips: bakeUndeadClips(root, pose, { Idle: 2.6, Walk: 1.24, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
 }
 
 function buildDestrachan(impactCueMs: number) {
@@ -728,7 +660,15 @@ const BUILDERS: Record<string, (cue: number) => BuildResult> = {
 async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
   const manifest = [];
+  const only = process.argv.includes("--delver");
+  const previous = only ? JSON.parse(readFileSync(MANIFEST_PATH, "utf8")) : [];
   for (const token of BESTIARIO_LOTE22_TOKENS) {
+    if (only && token.id !== "delver") {
+      const entry = previous.find((item: { id: string }) => item.id === token.id);
+      if (!entry) throw new Error("Missing manifest entry for " + token.id);
+      manifest.push(entry);
+      continue;
+    }
     const fn = BUILDERS[token.id];
     if (!fn) throw new Error(`Missing builder for ${token.id}`);
     const { root, clips } = fn(token.impactCueMs!);
