@@ -1,3 +1,4 @@
+import {GHOST_TOUCH_ID,SEEKING_ID,incorporealTarget,incorporealWeaponGate,isVersionedManufacturedPhysical,validWeaponV11Certificate} from "../equipment-property-runtime/weapon-v11-riders";
 import { BRILLIANT_ENERGY_ID, MIGHTY_CLEAVING_ID, brilliantEnergyTarget, validWeaponV10Certificate } from "../equipment-property-runtime/weapon-v10-riders";
 import { DISRUPTION_DC, DISRUPTION_ID, VICIOUS_ID, disruptionTarget, disruptionSaveContext, resolveDisruption, validWeaponV8Certificate, type DisruptionContinuation } from "../equipment-property-runtime/weapon-v8-riders";
 import {combatantVisionObserver} from "../combat-vision";
@@ -3872,6 +3873,25 @@ function settleSummonSmiteForAttack(state:CombatState,attacker:Combatant,target:
   return result.extraDamage;
 }
 
+/** Seeking does not authorize an unknown square or turn a hidden identity into an attack.
+ * A host detector is authoritative; fallback to personal sight in existing unlit-policy-free modes. */
+function seekingTargetPerceived(state:CombatState,actor:Combatant,target:Combatant|undefined):boolean{
+  if(!target||!canTargetSingleConditionSpell(state,actor,target)||hideWardBlocksObserver(state,actor.id,target.id)||!hasCombatantLineOfSight(state,actor,target)||!hasCombatantLineOfEffect(state,actor,target))return false;
+  if(activeActionOptions?.isTargetDetectable)return true;
+  const observer=combatantVisionObserver(state.map,actor,undefined,state);
+  const visual={enabled:false,width:state.map.width,height:state.map.height,cells:[]};
+  return isTargetPreciselyDetected({map:state.map,observer,visualProjection:visual,combat:state,gmOverride:{forcedVisible:[],forcedHidden:[]},target:{id:target.id,position:target.position,size:target.size,elevationFeet:combatantElevationFeet(state.map,target),invisible:isInvisibleInCombat(state,target)}})&&(activeActionOptions?.getConcealmentPercent?.(actor,target,state)??0)<50;
+}
+function seekingActionAllowed(state:CombatState,actor:Combatant,action:CombatAction):boolean{
+  if(action.type!=="attack"&&action.type!=="full-attack")return true;
+  const steps=action.sequence?.length?action.sequence:[{attackId:action.attackId,targetId:action.targetId}];
+  return steps.every(step=>{
+    const attack=actor.attacks.find(a=>a.id===step.attackId)??actor.attacks[0];
+    if(!attack||!validWeaponV11Certificate(actor,attack)?.propertyIds.includes(SEEKING_ID))return true;
+    return seekingTargetPerceived(state,actor,state.combatants.find(c=>c.id===step.targetId));
+  });
+}
+
 function resolveAttack(
   state: CombatState,
   attacker: Combatant,
@@ -3901,6 +3921,12 @@ function resolveAttack(
   if (spellHitOnly && attack.kind !== "ranged-touch" && attack.kind !== "touch") throw new Error("Ataque mágico sem dano deve ser toque");
   if (!isTargetableEnemy(target)||(!spellHitOnly && !canUseFleshrakerSecondary(state,attacker,attack.id,target.id))) return;
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
+  const v11=!spellHitOnly?validWeaponV11Certificate(attacker,attack):undefined;
+  const v11Active=!!v11&&!hasAntimagicSuppressionAt(state,attacker)&&!hasAntimagicSuppressionAt(state,target);
+  const seeking=v11Active&&v11?.propertyIds.includes(SEEKING_ID);
+  const ghostTouch=v11Active&&v11?.propertyIds.includes(GHOST_TOUCH_ID);
+  // Recheck each autonomous sequence strike after effects/reload.
+  if(v11?.propertyIds.includes(SEEKING_ID)&&!seekingTargetPerceived(state,attacker,target))return;
   const merciful=!spellHitOnly&&mercifulActive(attacker,attack,state,target);
   const defending=defendingValue(attacker,state,attack);
   const effectiveDamageMode: "lethal" | "nonlethal" =
@@ -4211,16 +4237,20 @@ function resolveAttack(
     enforceInvisibility: activeActionOptions?.enforceAdjudicatedInvisibility !== false,
     isRangedAttackRoll: attack.kind === "ranged" || attack.kind === "ranged-touch",
   });
+  // Keep actual concealment for sneak/exaurir eligibility; Seeking changes the roll only.
   const concealment = Math.max(externalConcealment, p2Concealment.percent);
-  if (concealment > 0) {
+  const rollConcealment=seeking?computeP2SpellConcealment(state,attacker,target,{attackerHasBlindsight,strikesEthereal:attack.damageType==="force",enforceInvisibility:activeActionOptions?.enforceAdjudicatedInvisibility!==false,isRangedAttackRoll:true,seekingWeapon:true}):p2Concealment;
+  const missChance=seeking?rollConcealment.percent:concealment;
+  if(seeking&&missChance<concealment)log(state,{type:"info",tag:"equipment-v11-seeking",actorId:attacker.id,targetId:target.id,message:"Seeking: a arma supera a chance de falha compatível; não revela criaturas nem atravessa planos."});
+  if (missChance > 0) {
     const pctRoll = rollDie(rng, 100);
-    const missedByConcealment = pctRoll <= concealment;
+    const missedByConcealment = pctRoll <= missChance;
     const label =
-      p2Concealment.percent >= externalConcealment && p2Concealment.sourceLabelPt
-        ? p2Concealment.sourceLabelPt
-        : concealment >= 50
+      (seeking||rollConcealment.percent >= externalConcealment) && rollConcealment.sourceLabelPt
+        ? rollConcealment.sourceLabelPt
+        : missChance >= 50
           ? "Camuflagem total (escuridão 50%)"
-          : `Camuflagem (penumbra ${concealment}%)`;
+          : `Camuflagem (penumbra ${missChance}%)`;
     const check = {
       kind: "special" as const,
       subkind: "custom" as const,
@@ -4229,7 +4259,7 @@ function resolveAttack(
       sourceLabel: label,
       dice: [{ sides: 100, value: pctRoll }],
       total: pctRoll,
-      dc: concealment,
+      dc: missChance,
       status: missedByConcealment ? ("fail" as const) : ("success" as const),
       appliedSummary: missedByConcealment ? "Erro por camuflagem" : "Supera a camuflagem",
       rulesVersion: state.rulesVersion,
@@ -4240,12 +4270,12 @@ function resolveAttack(
       targetId: target.id,
       attackKind: attack.kind,
       dice: [{ sides: 100, value: pctRoll }],
-      dc: concealment,
+      dc: missChance,
       total: pctRoll,
       check,
       message: missedByConcealment
-        ? `${label}: d% ${pctRoll} ≤ ${concealment}% — o golpe de ${attacker.name} erra ${target.name}!`
-        : `${label}: d% ${pctRoll} > ${concealment}% — ${attacker.name} supera a camuflagem.`,
+        ? `${label}: d% ${pctRoll} ≤ ${missChance}% — o golpe de ${attacker.name} erra ${target.name}!`
+        : `${label}: d% ${pctRoll} > ${missChance}% — ${attacker.name} supera a camuflagem.`,
     });
     if (missedByConcealment) return;
   }
@@ -4253,6 +4283,17 @@ function resolveAttack(
   if(brilliant==="immune"||brilliant==="unknown"){
     log(state,{type:"info",tag:"equipment-v10-brilliant-no-harm",actorId:attacker.id,targetId:target.id,message:"Energia Brilhante: nenhum dano aplicado (alvo não vivo ou tipo não comprovado)."});
     return;
+  }
+
+  if(!spellHitOnly&&isVersionedManufacturedPhysical(attacker,attack)&&incorporealTarget(target)){
+    const magical=!hasAntimagicSuppressionAt(state,attacker)&&!hasAntimagicSuppressionAt(state,target)&&(Boolean(attack.magical)||(attack.enhancementBonus??0)>0||isAttackMagicalFromEffects(attacker,attack));
+    const gate=incorporealWeaponGate(attacker,attack,target,{magical,ghostTouch:!!ghostTouch});
+    if(gate==="immune"){log(state,{type:"info",tag:"equipment-v11-incorporeal-immune",actorId:attacker.id,targetId:target.id,message:"Incorporeidade: arma não mágica não causa dano."});return;}
+    if(gate==="avoid-half"){
+      const pct=rollDie(rng,100),avoided=pct<=50;
+      log(state,{type:avoided?"miss":"check",tag:"equipment-v11-incorporeal-avoidance",actorId:attacker.id,targetId:target.id,dice:[{sides:100,value:pct}],dc:50,total:pct,message:`Incorporeidade: d% ${pct} ${avoided?"≤ 50 — dano ignorado":"> 50 — dano normal"}.`});
+      if(avoided)return;
+    }
   }
 
   // No damage, damage-dependent riders, critical confirmations or extra attacks.
@@ -14145,7 +14186,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       return different?[first,{...action,attackId:"bite",sequence:alternate}]:[first];
     });
   }
-  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a));
+  return actions.filter(a=>!actionTargetsHiddenWard(state,a)&&!requiresEnlargeCompoundArbitration(state,actor,a)&&seekingActionAllowed(state,actor,a));
 }
 
 function chargeAction(
@@ -15717,6 +15758,7 @@ function applyActionImpl(
 
   const actor = currentActor(next);
   if (action.actorId !== actor.id) throw new Error("Não é o turno deste combatente");
+  if(!seekingActionAllowed(next,actor,action))throw Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
   if(action.spellId&&isSelfUtilitySpellId(canonicalizeSpellId(action.spellId))&&
     (action.type==="artifact-cast"||(action.type==="cast"&&((action.targetId&&action.targetId!==actor.id)||action.targetIds?.length||hasAntimagicSuppressionAt(next,actor)))))
     throw Error("Conjuração pessoal indisponível.");
