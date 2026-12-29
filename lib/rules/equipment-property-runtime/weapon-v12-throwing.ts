@@ -12,6 +12,11 @@ import {combatantElevationFeet,isCombatantAirborne} from "../terrain";
 export interface WeaponThrowCertificate {
   version:"weapon-v12-throwing";instanceId:string;attackProfileId:string;baseId:string;enhancement:number;increment:number;returning:boolean;properties:string[];
 }
+export interface ArenaThrowingScope {version:"arena-sandbox-throw-v1";arenaId:string;stage:number;}
+export function validArenaThrowingScope(scope:ArenaThrowingScope|undefined):scope is ArenaThrowingScope{
+ return scope?.version==="arena-sandbox-throw-v1"&&typeof scope.arenaId==="string"&&scope.arenaId.length>0&&Number.isSafeInteger(scope.stage)&&scope.stage>0;
+}
+export function weaponThrowingEnabled(state:CombatState):boolean{return state.weaponThrowingPractice===true||validArenaThrowingScope(state.weaponThrowingArena);}
 export interface InFlightWeapon{
   instanceId:string;itemId:string;attack:AttackProfile;origin:Position;landing:Position;
   launchElevation:number;launchRound:number;moved:boolean;launchMovedFeet:number;
@@ -49,10 +54,14 @@ export function validThrowCertificate(actor:Combatant,attack:AttackProfile):Weap
   return config?.increment===cert.increment&&config.returning===cert.returning?cert:undefined;
 }
 export function availableThrow(state:CombatState,actor:Combatant){
-  if(state.weaponThrowingPractice!==true||actor.kind!=="pc"||actor.team!=="party"||actor.weaponInFlight||actor.attacks.length!==1||
+  if(!weaponThrowingEnabled(state)||actor.kind!=="pc"||actor.team!=="party"||actor.weaponInFlight||actor.attacks.length!==1||
     !canAct(actor)||actor.usedStandard||actor.usedFullRound||actor.attackSequence||hasCondition(actor,"prone")||hasCondition(actor,"grappled")||
     isCombatantAirborne(state.map,actor)||hasAntimagicSuppressionAt(state,actor))return;
   const attack=actor.attacks[0]!,cert=validThrowCertificate(actor,attack);
+  if(cert&&state.weaponThrowingArena){
+    // The online stage supports an exact, unambiguous primary physical object.
+    if(!actor.ownerId||(actor.spareWeapons??[]).some(x=>x.itemId===attack.id)||(actor.droppedWeapons??[]).some(x=>x.itemId===attack.id))return;
+  }
   return cert?{attack,cert}:undefined;
 }
 function unarmed(actor:Combatant):AttackProfile{
@@ -67,10 +76,10 @@ export function dropOrLaunch(state:CombatState,actor:Combatant,attack:AttackProf
   else putDown(actor,receipt,receipt.landing);
 }
 function putDown(actor:Combatant,receipt:InFlightWeapon,position:Position){
-  actor.droppedWeapons=[...(actor.droppedWeapons??[]),{itemId:receipt.itemId,attack:receipt.attack,twoHanded:false,position:{...position}}];
+  actor.droppedWeapons=[...(actor.droppedWeapons??[]),{itemId:receipt.itemId,attack:receipt.attack,twoHanded:false,position:{...position},throwingInstanceId:receipt.instanceId}];
 }
 export function markThrownMovement(previous:CombatState,next:CombatState){
-  if(next.weaponThrowingPractice!==true)return;
+  if(!weaponThrowingEnabled(next))return;
   for(const actor of next.combatants){
     const receipt=actor.weaponInFlight,prior=previous.combatants.find(c=>c.id===actor.id);
     if(!receipt||!prior?.weaponInFlight)continue;
@@ -80,7 +89,7 @@ export function markThrownMovement(previous:CombatState,next:CombatState){
 }
 export function settleReturningAtTurnStart(state:CombatState,actor:Combatant):"caught"|"dropped"|undefined{
   const receipt=actor.weaponInFlight;
-  if(state.weaponThrowingPractice!==true||!receipt||state.round<=receipt.launchRound)return;
+  if(!weaponThrowingEnabled(state)||!receipt||state.round<=receipt.launchRound)return;
   delete actor.weaponInFlight;
   const still=actor.position.x===receipt.origin.x&&actor.position.y===receipt.origin.y&&combatantElevationFeet(state.map,actor)===receipt.launchElevation;
   const landingSuppressed=hasAntimagicSuppressionAt(state,{position:receipt.landing,size:"small"});

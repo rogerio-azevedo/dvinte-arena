@@ -1819,6 +1819,8 @@ export interface Combatant {
     attack: AttackProfile;
     twoHanded: boolean;
     position: Position;
+    /** Exact physical object that fell from a V12 launch (distinct from normal swap/disarm). */
+    throwingInstanceId?: string;
   }[];
   shieldItemId?: string | null;
   wornArmorBonus?: number;
@@ -2203,6 +2205,8 @@ export interface CombatState {
   dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
   /** Explicit host-provided durable day ledger; never initialized by combat entry. */
   weaponThrowingPractice?: true;
+  /** Server-owned scope for a fresh Arena Sandbox PvE stage, not a local practice flag. */
+  weaponThrowingArena?: import("./equipment-property-runtime/weapon-v12-throwing").ArenaThrowingScope;
   /** Only fresh isolated local training encounters; never carried across encounters. */
   fleshrakerPoisonPractice?: true;
   /** First opposed trip of MM III Bote, in newly created isolated practice only. */

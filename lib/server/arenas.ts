@@ -10,6 +10,7 @@ import type { CharacterBuild } from "@/lib/rules/types";
 import { isArenaCampaignSandboxEnabled } from "./arena-sandbox/flag";
 import { assertCampaignParticipantStillAuthorized } from "./arena-sandbox/resolver";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
+import {startArenaThrowingScope,validateArenaThrowingCustody,settleArenaThrowingVictory} from "./arena-sandbox/throwing";
 import { loadUserDiceStyles } from "./dice-styles";
 import type { ArenaParticipantRecord, ArenaRecord } from "./models";
 
@@ -145,6 +146,9 @@ export async function createArena(
     }
   }
 
+  const throwScope={id:input.id,stage:input.stage,mode:input.mode??"multiplayer",progressionPolicy};
+  input.combat=startArenaThrowingScope(throwScope,input.combat);
+  if(!validateArenaThrowingCustody(throwScope,input.combat,participants.map(p=>p.buildSnapshot)))throw Error("Custódia de arremesso inválida.");
   await tx.insert(arena).values({
     id: input.id,
     mode: input.mode ?? "multiplayer",
@@ -211,6 +215,10 @@ export async function createArena(
 export async function saveArena(
   record: ArenaRecord,
 ): Promise<{ ok: true; arena: ArenaRecord } | { ok: false }> {
+  // A persisted server fight may never trust an isolated-local marker or an
+  // invalid stage/physical custody witness. Retain CAS and fail closed.
+  if(!validateArenaThrowingCustody(record,record.combat,record.builds))return {ok:false};
+  record={...record,combat:settleArenaThrowingVictory(record,record.combat,record.builds)};
   const nextVersion = record.version + 1;
   const updatedAt = new Date();
 

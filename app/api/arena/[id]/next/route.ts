@@ -1,3 +1,4 @@
+import {startArenaThrowingScope} from "@/lib/server/arena-sandbox/throwing";
 import { db } from "@/lib/db/client";
 import { startArenaCombat } from "@/lib/game/arena-session";
 import { mergeTally, tallyDamage } from "@/lib/game/damage-meter";
@@ -110,7 +111,7 @@ export async function POST(
         Math.max(1, found.combat.round) * 6,
     },
   });
-  found.combat = started.combat;
+  found.combat = startArenaThrowingScope(found,started.combat,found.combat);
   found.title = started.title;
   found.log = [];
   found.trades = [];
