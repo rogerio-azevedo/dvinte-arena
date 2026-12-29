@@ -1827,6 +1827,20 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     expect(killed.combatants.find(c=>c.id===f.aId)!.hp).toBeLessThanOrEqual(-10);
     expect(killed.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);expect(gripEvents(killed)).toHaveLength(1);
   });
+  test("P1B P3 plan identity is independent of PostgreSQL jsonb key ordering",()=>{
+    const f=fixture(),after=settleTrip(f.s);
+    const reorder=(value:unknown):unknown=>Array.isArray(value)?value.map(reorder):value&&typeof value==="object"?
+      Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.length-b.length||a.localeCompare(b)).map(([k,v])=>[k,reorder(v)])):value;
+    const roundTripped=reorder(after) as CombatState;
+    expect(JSON.stringify(roundTripped.fleshrakerPounceGrappleLedger!.pendingPlan)).not.toBe(JSON.stringify(after.fleshrakerPounceGrappleLedger!.pendingPlan));
+    const resolved=roll(roundTripped,gripTag);
+    expect(resolved.holds?.[0]?.pinned).toBe(true);
+    expect(gripEvents(resolved)).toHaveLength(1);
+    const stale=structuredClone(roundTripped);stale.fleshrakerPounceGrappleLedger!.pendingPlan!.anchor.x++;
+    const denied=roll(stale,gripTag);
+    expect(denied.holds??[]).toHaveLength(0);
+    expect(gripEvents(denied)).toHaveLength(0);
+  });
   test("IA/IA liquida uma vez; revalidação de bônus após P3 não concede pin indevido",()=>{
     const both=fixture({sourceAi:true});expect(both.s.holds?.[0]?.pinned).toBe(true);expect(gripEvents(both.s)).toHaveLength(1);
     const f=fixture(),after=settleTrip(f.s),stale=structuredClone(after);

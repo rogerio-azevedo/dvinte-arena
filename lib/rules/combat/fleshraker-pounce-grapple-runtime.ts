@@ -9,7 +9,7 @@ import {holdsForCombatant,resolveOpposedCheck} from "./maneuvers";
 import {resolveCombatConsumableFromLegacyId} from "../spells/consumables";
 import {canonicalizeSpellId} from "../spells/canonical-id";
 import {FLESHRAKER_POUNCE_ID,hasFleshrakerLeapingPounce} from "./fleshraker";
-import {capturePrivatePounceCharge,commitCanonicalPounceGrapple,inspectPounceOverlap,preparePrivatePounceGrapple,type PounceGrappleLedger,type PounceGrapplePlan} from "./fleshraker-pounce-grapple-private";
+import {capturePrivatePounceCharge,commitCanonicalPounceGrapple,pouncePlanIdentity,inspectPounceOverlap,preparePrivatePounceGrapple,type PounceGrappleLedger,type PounceGrapplePlan} from "./fleshraker-pounce-grapple-private";
 
 export const FLESHRAKER_POUNCE_GRAPPLE_SOURCE="fleshraker-leaping-pounce:grapple";
 const newLedger=():PounceGrappleLedger=>({version:"fleshraker-pounce-grapple-v1",witness:null,receipts:[],leases:[]});
@@ -143,8 +143,7 @@ export function settleLocalPounceGrappleP3(s:CombatState,sourceId:string,targetI
   const checked=preparePrivatePounceGrapple({combat:probe,ledger:l});
   // Action/log cursor and RNG legitimately advanced through the first P3
   // die. Exact occurrence/body/bonuses may not change.
-  const invariant=(x:PounceGrapplePlan)=>JSON.stringify({...x,actionCount:0,logCount:0,rngState:0});
-  if(!checked.ok||invariant(checked.plan)!==invariant(p)||!localGeometry(s,p)){
+  if(!checked.ok||pouncePlanIdentity(checked.plan,false)!==pouncePlanIdentity(p,false)||!localGeometry(s,p)){
     manual(s,l,"geometria ou atributos alterados durante o teste");
     return s.log.at(-1)!.message;
   }
