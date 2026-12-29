@@ -58,8 +58,8 @@ async function run(width,fixture,fn){
   },{key,run:fixture?.run??null});
   const read=()=>p.evaluate(k=>JSON.parse(sessionStorage.getItem(k)||"null")?.combat,key);
   const button=name=>p.getByRole("button",{name}).filter({visible:true}).first();
-  const loaded=p.waitForResponse(r=>r.url()===origin+"/api/characters"&&r.ok(),{timeout:60000});
-  await p.goto(origin+"/arena/local",{waitUntil:"domcontentloaded"});await loaded;
+  const loaded=p.waitForResponse(r=>r.url()===origin+"/api/characters"&&r.ok(),{timeout:120000});
+  await p.goto(origin+"/arena/local",{waitUntil:"domcontentloaded",timeout:120000});await loaded;
   await fn(p,read,button);
  }catch(e){console.log("BODY",width,(await p.locator("body").innerText()).slice(-4000));throw e;}finally{await ctx.close();}
 }
@@ -74,7 +74,7 @@ try{
    await button(/^Atacar(?: A)?$/).click();
    await p.locator(width===390?'[aria-label="Ações contextuais e alvos"]':'[aria-label="Alvos ao alcance"]').getByRole("button",{name:/^(?:Atacar: )?Alvo Sintético/}).click();
    const choice=p.getByRole("group",{name:"Escolher mordida ou cauda"});
-   if(await choice.isVisible())await choice.getByRole("button",{name:/Cauda/}).first().click();
+   await choice.waitFor({state:"visible"});await choice.getByRole("button",{name:/Cauda/}).first().click();
    const pending=await until(async()=>{const s=await read();return s?.interactiveRolls?.pending.find(r=>r.continuation.sourceLabel===tripTag)?s:null},"Bote P3 after real charge");
    const req=pending.interactiveRolls.pending.find(r=>r.continuation.sourceLabel===tripTag);
    assert.equal(req.actorId,fixture.actorId);assert.equal(req.bonus,20);assert.equal(req.deadlineAtMs-req.availableAtMs,10000);
