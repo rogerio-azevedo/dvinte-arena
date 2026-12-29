@@ -17,3 +17,7 @@ Base publicada `51adc40d`, sem nova DDL. Fonte: Revised SRD 3.5 (Magic Items II,
 ## Evidência isolada
 
 10 focais V11 com Forja/compra/equipagem real em memória, qualificador, certificado inválido, snapshot legado, defesa por Deslocamento/Entropic, preservação Furtivo, Blink, penumbra, falta de detectabilidade/invisibilidade e rejeição idêntica sem mutação, d100 50% real pass/fail, arma comum e Ghost Touch/AMF, descrição homônima. Regressão relacionada **119/119 em sete suites**, incluindo V5/V8/V10, visibilidade P2, CharacterBuilder e Compêndio. Gate integrado browser/PG (Mesa desktop/mobile, alvo oculto, Displacement e ghost real) e build integral a executar pelo integrador. Não publicar isoladamente.
+
+## Gate serial
+
+Mesa real Chrome 10/10 em 1280/390, PG descartável 40 hashes: Seeking contra Deslocamento/Escudo Entrópico sem d%, ghost touch no Wraith, arma mágica comum d%50, comum sem dano; alvo invisível omitido da lista/projeção e revisão sem alteração. Reload e ficha global preservados. Regressão combinada V12 mantém d% de incorporeidade para arremesso mágico e não certifica mistura Ghost Touch/Throwing. Full 4.048/516, TSC/lint/build verdes. Nenhum deploy, DDL ou promoção global.

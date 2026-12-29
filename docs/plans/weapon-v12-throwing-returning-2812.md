@@ -17,3 +17,7 @@ Base 51adc40d. Fonte SRD 3.5 Magic Items II (OGL do catálogo c7f30a0ce11a579f75
 
 ## Evidência
 63/63 testes focais de arremesso/retorno (7 específicos), lifecycle, V7/V9, arena-session e ActionBar. Teste de posse cobre retorno após reload, movimento, mão ocupada, AMF e forja inválida. TSC/lint verdes (0 erros; aviso preexistente). 46/46 focal final após negar ameaça sem talento, e ActionBar 2/2 desktop/mobile real legal action + clique + recibo; Chrome nativo/QA visual completo pendente no gate serial.
+
+## Gate serial
+
+Chrome real Arena Sandbox 2/2 em 1280/390, login sintético PG descartável (40 migrações), fixture restaurada via sessionStorage criada pelo construtor real do treino e forja/equip canônicos: clique Armas > Arremessar, recibo da instância e mão vazia, incremento –4, reload, Encerrar e retorno no turno seguinte. Teste mobile usa rótulo real "Encerrar". Full 4.048/516, TSC/lint/build verdes. V11/V12 combinação testada (d% incorpóreo, recibo persistente; mistura de propriedades não certificada). Parcial restrito ao treino local; sem persistência global, DDL, deploy ou flag de produção. Dancing Consulta.

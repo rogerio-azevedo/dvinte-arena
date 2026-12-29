@@ -89,7 +89,7 @@ try{
    const restored=await until(async()=>{const s=await read();return unit(s)?.weaponInFlight?s:null},"reload same in-flight receipt");
    assert.equal(unit(restored).weaponInFlight.instanceId,fixture.instanceId);
    assert.equal(restored.log.filter(e=>e.tag==="equipment-v12-throw").length,1);
-   await button(/Encerrar turno/i).click();
+   await button(/^Encerrar(?: turno)?$/i).click();
    const returned=await until(async()=>{const s=await read();return unit(s)?.weaponItemId===fixture.weaponId&&!unit(s)?.weaponInFlight?s:null},"return on next personal turn");
    assert.equal(unit(returned).attacks[0].equipmentWeaponV12.instanceId,fixture.instanceId);
    assert.equal(returned.log.filter(e=>e.tag==="equipment-v12-return-caught").length,1);
