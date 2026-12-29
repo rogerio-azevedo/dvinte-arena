@@ -1770,6 +1770,46 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
       s=roll(s,gripTag,"timeout");expect(s.holds?.[0]?.pinned).toBe(true);expect(gripEvents(s)).toHaveLength(1);
     }
   });
+  test("Story view receives only a visible overlap pair, exact route/eligibility; cannot resolve authoritative action",()=>{
+    const f=fixture({sourceAi:true,targetHuman:true,defenderBab:100}),failed=roll(settleTrip(f.s),gripTag);
+    const lease=failed.fleshrakerPounceGrappleLedger!.leases[0]!;
+    let host=advanceToActor(failed,f.tId);host.fleshrakerStoryTrip=true; // synthetic future host contract, not live Story admission
+    const stand=getLegalActions(host).find(a=>a.type==="stand-up")!;
+    host=applyAction(host,stand,{aooMode:"auto"});
+    // Source's AoO budget from the stand may be spent; reset this test
+    // fixture only to compare the next departure in the two read models.
+    host.combatants.find(c=>c.id===f.aId)!.aooRemaining=1;
+    const viewer=projectCampaignCombatForViewer({combat:host,vision:null,viewerHeroIds:[f.tId],viewerUserId:"target-human",stripSecrets:true}).combat;
+    const expected={sourceId:f.aId,targetId:f.tId,anchor:lease.anchor,elevationFeet:lease.elevationFeet};
+    expect(viewer.fleshrakerOverlapView).toEqual([expected]);
+    expect(viewer.fleshrakerPounceGrappleLedger).toBeUndefined();
+    expect(viewer.fleshrakerPounceGrapplePractice).toBeUndefined();
+    expect(viewer.fleshrakerStoryTrip).toBeUndefined();
+    expect(JSON.stringify(viewer.fleshrakerOverlapView)).not.toContain(lease.id);
+    const auth=previewMoveTo(host,f.tId,lease.targetPreviousPosition)!;
+    const projected=previewMoveTo(viewer,f.tId,lease.targetPreviousPosition)!;
+    expect(projected.active.aooTriggers).toEqual(auth.active.aooTriggers);
+    expect(projected.active.aooTriggers[0]!.reactors.map(r=>r.id)).toEqual([f.aId]);
+    const paths=(state:CombatState)=>getLegalActions(state,f.tId).filter(a=>a.type==="move"||a.type==="five-foot-step").map(a=>JSON.stringify([a.type,a.destination])).sort();
+    expect(paths(viewer)).toEqual(paths(host));
+    const other=makeSyntheticTarget({id:"other-same-square",team:"party",position:lease.anchor,fort:0});
+    expect(isCombatantThreatenedBy(viewer,{...other,position:lease.anchor},viewer.combatants.find(c=>c.id===f.aId)!,5)).toBe(false);
+    const shape={type:"transform" as const,actorId:f.tId,formId:"fleshraker",transformationSource:"wild-shape" as const};
+    expect(()=>applyAction(viewer,{type:"end-turn",actorId:f.tId})).toThrow(/projetado/);
+    expect(detectTamperedCombatActionPayload({...shape,fleshrakerOverlapView:[expected]})).toContain("fleshrakerOverlapView");
+    expect(stripPrivateSummonFields(viewer).fleshrakerOverlapView).toBeUndefined();
+    const forged=structuredClone(host);forged.fleshrakerOverlapView=[{...expected,targetId:"other"}];
+    expect(isPounceOverlapThreat(forged,"other",f.aId,lease.anchor,lease.anchor,5)).toBe(false);
+    const hostile=structuredClone(host);hostile.combatants.find(c=>c.id===f.aId)!.activeEffects=[{id:"hidden-source",effectSpecId:"spell:invisibility",remainingRounds:10,appliedRound:hostile.round,conditions:[]}];
+    const hiddenViewer=projectCampaignCombatForViewer({combat:hostile,vision:null,viewerHeroIds:[f.tId],viewerUserId:"target-human",stripSecrets:true}).combat;
+    expect(hiddenViewer.combatants.some(c=>c.id===f.aId)).toBe(false);
+    expect(hiddenViewer.fleshrakerOverlapView).toBeUndefined();
+    const revealed=structuredClone(hostile);revealed.combatants.find(c=>c.id===f.tId)!.activeEffects=[{id:"visible-source",effectSpecId:"spell:see-invisibility",remainingRounds:10,appliedRound:revealed.round,conditions:[]}];
+    expect(projectCampaignCombatForViewer({combat:revealed,vision:null,viewerHeroIds:[f.tId],viewerUserId:"target-human",stripSecrets:true}).combat.fleshrakerOverlapView).toEqual([expected]);
+    // No synthetic DTO ever comes from current local-only P1B.
+    host.fleshrakerStoryTrip=undefined;
+    expect(projectCampaignCombatForViewer({combat:host,vision:null,viewerHeroIds:[f.tId],stripSecrets:true}).combat.fleshrakerOverlapView).toBeUndefined();
+  });
   test("morte real extingue lease e DTO nunca expõe recibo/flag; ação inválida permanece atômica",()=>{
     const f=fixture({defenderBab:100,sourceHp:1}),failed=roll(settleTrip(f.s),gripTag);
     expect(failed.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);

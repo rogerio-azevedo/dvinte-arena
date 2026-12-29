@@ -1,3 +1,4 @@
+import {pounceOverlapPairs} from "./fleshraker-overlap-view";
 /** Local isolated P1B host. No server/Arena Online/Story/Mesa ingress. */
 import type {CombatAction,CombatState,Combatant,OpposedCheckSummary} from "../types";
 import {restoreRng,rollD20} from "../dice";
@@ -34,8 +35,8 @@ const manual=(s:CombatState,l:PounceGrappleLedger,reason:string)=>{
  * until a normal legal departure. All normal grounded moves, stand-up,
  * attacks, healing and saves remain available. No global occupancy override. */
 export function localPounceOverlapActionBlocked(s:CombatState,action:CombatAction):boolean{
-  const leases=s.fleshrakerPounceGrappleLedger?.leases??[];
-  if(!s.fleshrakerPounceGrapplePractice||!leases.length)return false;
+  const leases=pounceOverlapPairs(s);
+  if(!leases.length)return false;
   const participants=new Set(leases.flatMap(l=>[l.sourceId,l.targetId]));
   if(participants.has(action.actorId)&&["transform","revert-form","fly","climb","hop-up","jump-down","long-jump","grapple-start"].includes(action.type))return true;
   if(action.type==="grapple-start"&&action.targetId&&participants.has(action.targetId))return true;

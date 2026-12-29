@@ -2209,6 +2209,8 @@ export interface CombatState {
   fleshrakerPounceTripPractice?: true;
   /** Server-authoritative fresh Story main encounter, P1A only. */
   fleshrakerStoryTrip?: true;
+  /** DTO-only visible overlap geometry; never admissible to applyAction. */
+  fleshrakerOverlapView?: import("./combat/fleshraker-overlap-view").FleshrakerOverlapView[];
   /** Fresh isolated local P1B host only; never copied into public combat payloads. */
   fleshrakerPounceGrapplePractice?: true;
   fleshrakerPinnedRakePractice?: true;

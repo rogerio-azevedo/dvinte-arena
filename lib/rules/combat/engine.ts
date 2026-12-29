@@ -30,6 +30,7 @@ import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,require
 import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {clearFleshrakerTrainingDosesAtFreshEncounter,recordFleshrakerSecondaryPoisonDose,takeDueFleshrakerSecondaryPoisonDose,FLESHRAKER_SECONDARY_POISON_ID,FLESHRAKER_SECONDARY_POISON_LABEL} from "./fleshraker-secondary-poison";
+import {pounceOverlapPairs} from "./fleshraker-overlap-view";
 import {FLESHRAKER_POUNCE_GRAPPLE_SOURCE,advanceLocalPounceGrapple,localPounceOverlapActionBlocked,reconcileLocalPounceLeases,settleLocalPounceGrappleP3} from "./fleshraker-pounce-grapple-runtime";
 import {FLESHRAKER_POUNCE_TRIP_SOURCE,isFleshrakerTripEnabled,tryTrainingPounceTrip,logPounceGrappleAdjudication} from "./fleshraker-pounce-trip";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
@@ -12986,7 +12987,7 @@ function resolveMonsterAbility(
 
 export function getLegalActions(state: CombatState, actorId?: string): CombatAction[] {
   const actions=getLegalActionsImpl(state,actorId);
-  return state.fleshrakerPounceGrapplePractice&&state.fleshrakerPounceGrappleLedger?.leases.length?actions.filter(a=>!localPounceOverlapActionBlocked(state,a)):actions;
+  return pounceOverlapPairs(state).length?actions.filter(a=>!localPounceOverlapActionBlocked(state,a)):actions;
 }
 function getLegalActionsImpl(state: CombatState, actorId?: string): CombatAction[] {
   if (state.status !== "active") return [];
@@ -16239,6 +16240,7 @@ export function applyAction(
   const previousOptions = activeActionOptions;
   activeActionOptions = options;
   try {
+    if(state.fleshrakerOverlapView)throw Error("Estado projetado do Bote não pode resolver ações.");
     if(localPounceOverlapActionBlocked(state,action))throw Error("Saia do espaço compartilhado do Bote antes desta ação.");
     const result=applyActionImpl(state, action, options);
     markThrownMovement(state,result);
