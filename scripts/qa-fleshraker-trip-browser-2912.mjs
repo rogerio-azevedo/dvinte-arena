@@ -38,7 +38,19 @@ if(process.argv[2]==="seed"){
   fixture={run:makeRun(s,"Dino QA (Bote Saltador)"),actorId:d.id,targetId:t.id};
  }
  assert(fixture);
- writeFileSync(file,JSON.stringify(fixture),{mode:0o600,flag:"wx"});console.log("Seeded engine-certified synthetic charge.");process.exit(0);
+ // Actual arena consumable path: a depleted physical wand plus an available
+ // distinct physical wand with same catalog ID and mirrored legacy bag.
+ const casterBuild={...generateCharacter({level:5,classId:"wizard",seed:12345}),id:"caster-synthetic",name:"Conjurador QA",ownerId:"qa-user"};
+ const caster=makeCombatant({id:casterBuild.id,name:casterBuild.name,team:"party",kind:"pc",ownerId:casterBuild.ownerId,position:{x:2,y:2},hp:50,abilities:{str:10,dex:12,con:14,int:18,wis:10,cha:10},attacks:[]});
+ const wand={itemId:"wand-magic-missile-5th",kind:"wand",namePt:"Varinha QA",spellId:"magic-missile",casterLevel:5,maxCharges:50};
+ caster.consumables=[wand.itemId];caster.consumableInstances=[{...wand,instanceId:"depleted-wand",charges:0},{...wand,instanceId:"exact-wand",charges:2}];
+ const itemTarget=mkTarget("monsters");
+ let itemCombat=startCombat({seed:777,party:[caster],monsters:[itemTarget],map:{width:10,height:10,walls:[]},rulesVersion:"checks-v3",interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
+ itemCombat=resolveInit(itemCombat);itemCombat.turnIndex=itemCombat.initiative.findIndex(i=>i.id===caster.id);
+ const legalItem=getLegalActions(itemCombat,caster.id).filter(a=>a.type==="use-item"&&a.itemId===wand.itemId);
+ assert(legalItem.length>0);assert(legalItem.every(a=>a.consumableInstanceId==="exact-wand"));
+ fixture.item={run:{...makeRun(itemCombat,"Conjurador QA (instância de varinha)"),builds:[casterBuild],companions:[]},actorId:caster.id,targetId:itemTarget.id};
+ writeFileSync(file,JSON.stringify(fixture),{mode:0o600,flag:"wx"});console.log("Seeded engine-certified synthetic charge and exact consumable.");process.exit(0);
 }
 assert.equal(process.argv[2],"browser");
 const fixture=JSON.parse(readFileSync(file,"utf8"));
@@ -93,6 +105,20 @@ try{
    const restored=await until(async()=>{const s=await read();return s?.log.some(e=>e.tag===tripTag)?s:null},"reload");
    assert.equal(restored.log.filter(e=>e.tag===tripTag).length,1);
    console.log(width,"real charge, P3",width===1280?"manual":"timeout","prone exactly once, no invented hold or attack");
+  });
+  await run(width,fixture.item,async(p,read,button)=>{
+   await button(/^Itens$/).click();
+   const option=button(/Varinha de Mísseis Mágicos|wand-magic-missile-5th/i);
+   await option.waitFor({state:"visible"});
+   await option.click();
+   const getCharges=s=>s?.combatants.find(c=>c.id===fixture.item.actorId)?.consumableInstances.map(i=>[i.instanceId,i.charges]);
+   const settled=await until(async()=>{const s=await read();return getCharges(s)?.some(([id,n])=>id==="exact-wand"&&n===1)?s:null},"exact physical wand after real action");
+   assert.deepEqual(getCharges(settled),[["depleted-wand",0],["exact-wand",1]]);
+   assert(settled.combatants.find(c=>c.id===fixture.item.targetId).hp<2000);
+   await p.reload({waitUntil:"domcontentloaded"});
+   const restored=await until(async()=>{const s=await read();return getCharges(s)?.some(([id,n])=>id==="exact-wand"&&n===1)?s:null},"reload exact item");
+   assert.deepEqual(getCharges(restored),[["depleted-wand",0],["exact-wand",1]]);
+   console.log(width,"real Items drawer, exact instance one charge, depleted remains zero on reload");
   });
  }
  assert.deepEqual(errors,[]);

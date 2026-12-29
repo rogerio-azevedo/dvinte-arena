@@ -1415,7 +1415,7 @@ describe("Fleshraker P2 — dose secundária independente, opt-in treino isolado
 describe("Fleshraker P1A — Derrubar do Bote em treino isolado",()=>{
   const tripTag="fleshraker-leaping-pounce:trip";
   const followTag="fleshraker-grapple-chain-manual";
-  function fixture(options:{seed?:number;pilot?:boolean;sourceAi?:boolean;targetHuman?:boolean;weakSource?:boolean;poisonImmune?:boolean;largeTarget?:boolean;decline?:boolean}={}){
+  function fixture(options:{seed?:number;pilot?:boolean;sourceAi?:boolean;targetHuman?:boolean;weakSource?:boolean;poisonImmune?:boolean;largeTarget?:boolean;decline?:boolean;defenderWand?:boolean}={}){
     const source=makeDinoCombatant(makeSummitBuild(),{x:1,y:2});
     source.bab=40;source.abilities.str=options.weakSource?2:50;
     // Preserve the same MMIII natural attack profiles but select an ownerless NPC.
@@ -1425,6 +1425,10 @@ describe("Fleshraker P1A — Derrubar do Bote em treino isolado",()=>{
     target.abilities.str=options.weakSource?60:2;
     if(options.sourceAi)target.team="party";
     if(options.largeTarget)target.size="large";
+    if(options.defenderWand){
+      target.consumables=["wand-magic-missile-5th"];
+      target.consumableInstances=[{instanceId:"defender-wand",itemId:"wand-magic-missile-5th",namePt:"Varinha sintética",kind:"wand",spellId:"magic-missile",casterLevel:5,charges:2,maxCharges:50}];
+    }
     let s=startCombat({seed:options.seed??95,party:options.sourceAi?[target]:[source],monsters:options.sourceAi?[source]:[target],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1",
       ...(options.pilot!==false?{fleshrakerPounceTripPractice:true as const}:{}),interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
     s=resolveAllPendingInit(s);s=advanceToActor(s,source.id);
@@ -1472,6 +1476,30 @@ describe("Fleshraker P1A — Derrubar do Bote em treino isolado",()=>{
     expect(req.actorId).toBe(f.targetId);expect(req.continuation.kind).toBe("opposed-trip-defend");
     expect(f.after.combatants.find(c=>c.id===f.targetId)!.conditions).not.toContain("prone");
     const x=resolve(f.after);expect(tagEvents(x)).toHaveLength(1);expect(tagEvents(x)[0]!.type).toBe("trip");expect(x.log.filter(e=>e.tag===followTag)).toHaveLength(1);
+  });
+  test("integração A1/P1A: item de identidade falsa não interfere no Derrubar pendente nem consome carga após resolução",()=>{
+    const f=fixture({sourceAi:true,targetHuman:true,defenderWand:true});
+    const request=pending(f.after)[0]!;
+    expect(request.actorId).toBe(f.targetId);
+    const attempt={type:"use-item" as const,actorId:f.targetId,itemId:"wand-magic-missile-5th",consumableInstanceId:"outra-instância",targetId:f.sourceId};
+    const before=structuredClone(f.after);
+    expect(()=>applyAction(f.after,attempt)).toThrow();
+    expect(f.after).toEqual(before);
+    let s=resolve(f.after);
+    expect(tagEvents(s)).toHaveLength(1);
+    expect(s.log.filter(e=>e.tag===followTag)).toHaveLength(1);
+    s=advanceToActor(s,f.targetId);
+    const defender=()=>s.combatants.find(c=>c.id===f.targetId)!;
+    expect(defender().conditions).toContain("prone");
+    expect(defender().consumableInstances![0]!.charges).toBe(2);
+    expect(()=>applyAction(s,attempt)).toThrow();
+    expect(defender().consumableInstances![0]!.charges).toBe(2);
+    const legal=getLegalActions(s,f.targetId).find(a=>a.type==="use-item"&&a.consumableInstanceId==="defender-wand"&&a.targetId===f.sourceId);
+    expect(legal).toBeDefined();
+    s=applyAction(s,legal!);
+    expect(defender().consumableInstances![0]!.charges).toBe(1);
+    expect(tagEvents(s)).toHaveLength(1);
+    expect(s.log.filter(e=>e.tag===followTag)).toHaveLength(1);
   });
   test("oposto perdido: sem contra-derrubar, sem follow-up ou dano extra",()=>{
     const f=fixture({weakSource:true,sourceAi:true});const x=f.after;
