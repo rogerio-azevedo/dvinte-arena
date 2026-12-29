@@ -25,8 +25,8 @@ async function person(width){const context=await browser.newContext({viewport:{w
 const raw=async(id)=>(await db.select({snapshot:schema.campaign.snapshot}).from(schema.campaign).where(eq(schema.campaign.id,id)))[0].snapshot;
 const command=(id,sid,revision,p,command,key=randomUUID())=>store.executeCampaign(p.id,{campaignId:id,sessionId:sid,expectedRevision:revision,key,command});
 try{
- for(const width of [1280,390]){
-  const b=await person(width),a=await person(width===1280?390:1280);
+ for(const width of (process.env.QA_WIDTH?[Number(process.env.QA_WIDTH)]:[1280,390])){
+  console.log("Starting defender",width);const b=await person(width),a=await person(width===1280?390:1280);
   const build={...generateCharacter({classId:"druid",raceId:"human",level:8,seed:314}),id:"pc_"+randomUUID(),ownerId:a.id,name:"Summit QA"};
   await request(a,"/api/characters","POST",build);
   await request(a,"/api/companions","POST",{ownerContext:"character",ownerEntityId:build.id,name:"Dino QA",speciesId:"fleshraker"},201);
@@ -63,7 +63,7 @@ try{
   assert(dino.ownerId===a.id&&victim&&lead);
   const source={...structuredClone(dino),id:"qa-npc-fleshraker",name:"Fleshraker QA",team:"monsters",kind:"monster",templateId:"fleshraker",ownerId:undefined,companionMeta:undefined};
   source.bab=40;source.abilities.str=50;source.feats=[...source.feats,"combat-reflexes"];source.usedStandard=source.usedMove=source.usedFullRound=false;source.conditions=[];
-  ready.map={width:40,height:40,walls:[]};ready.combatants.forEach((c,i)=>{c.position={x:30,y:20+i};});
+  ready.map={width:30,height:30,walls:[]};ready.combatants.forEach((c,i)=>{c.position={x:28,y:20+i};});
   ready.combatants.push(source);source.position={x:1,y:2};
   victim.position={x:5,y:2};victim.size="medium";victim.hp=5000;victim.maxHp=5000;victim.abilities.str=2;victim.abilities.dex=2;victim.bab=1000;victim.poisonImmune=true;victim.conditions=[];
   const l=ready.initiative.find(i=>i.id===lead.id),v=ready.initiative.find(i=>i.id===victim.id);
@@ -81,12 +81,12 @@ try{
   const card=b.page.getByTestId("pending-roll-card-"+victim.id);
   await card.waitFor();await card.getByRole("button",{name:/Rolar d20/}).click();
   const afterTrip=await until(async()=>{const s=await raw(id);return s.progress.activeCombat.interactiveRolls.pending.some(r=>r.continuation.sourceLabel===gripTag)?s:null;},"NPC P3 grapple defense");
-  const req=afterTrip.progress.activeCombat.interactiveRolls.pending.find(r=>r.continuation.sourceLabel===gripTag);
+  const req=afterTrip.progress.activeCombat.interactiveRolls.pending.find(r=>r.continuation.sourceLabel===gripTag);console.log(width,"defense trip resolved, grapple pending");
   assert.equal(req.actorId,victim.id);
   const revision=(await store.readCampaign(b.id,id)).revision;
   await assert.rejects(()=>command(id,sid,revision,a,{type:"act",action:{type:"resolve-roll",actorId:victim.id,rollRequestId:req.id}}),/denied/);
-  await card.getByText(/Bote Saltador.*Resistir/).waitFor();
-  if(width===1280)await card.getByRole("button",{name:/Rolar d20/}).click();
+  const exactButton=b.page.getByTestId("roll-btn-"+req.id);
+  if(width===1280)await exactButton.click({timeout:10000});
   else await b.page.reload({waitUntil:"domcontentloaded"});
   const settled=await until(async()=>{await load(b);const s=await raw(id);const c=s.progress.activeCombat;return c.fleshrakerPounceGrappleLedger?.leases.length&&c.initiative[c.turnIndex]?.id===victim.id?s:null},"failed grasp and human turn");
   const c=settled.progress.activeCombat,lease=c.fleshrakerPounceGrappleLedger.leases[0],target=c.combatants.find(u=>u.id===victim.id);

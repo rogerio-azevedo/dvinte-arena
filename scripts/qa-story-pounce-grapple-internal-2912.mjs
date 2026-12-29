@@ -24,8 +24,8 @@ async function person(width){const context=await browser.newContext({viewport:{w
 const raw=async(id)=>(await db.select({snapshot:schema.campaign.snapshot}).from(schema.campaign).where(eq(schema.campaign.id,id)))[0].snapshot;
 const command=(id,sid,revision,p,command,key=randomUUID())=>store.executeCampaign(p.id,{campaignId:id,sessionId:sid,expectedRevision:revision,key,command});
 try{
- for(const width of [1280,390])for(const outcome of ["hold","lease"]){
-  const a=await person(width),b=await person(width===1280?390:1280);
+ for(const width of (process.env.QA_WIDTH?[Number(process.env.QA_WIDTH)]:[1280,390]))for(const outcome of (process.env.QA_OUTCOME?[process.env.QA_OUTCOME]:["hold","lease"])){
+  console.log("Starting",width,outcome);const a=await person(width),b=await person(width===1280?390:1280);
   const build={...generateCharacter({classId:"druid",raceId:"human",level:8,seed:314}),id:"pc_"+randomUUID(),ownerId:a.id,name:"Summit QA"};
   await request(a,"/api/characters","POST",build);
   await request(a,"/api/companions","POST",{ownerContext:"character",ownerEntityId:build.id,name:"Dino QA",speciesId:"fleshraker"},201);
@@ -92,14 +92,14 @@ try{
   await ownerCard.waitFor();
   await ownerCard.getByRole("button",{name:/Rolar d20/}).click();
   const afterTrip=await until(async()=>{const s=await raw(id);return s.progress.activeCombat.interactiveRolls.pending.some(r=>r.continuation.sourceLabel===gripTag)?s:null;},"actual P3 Grapple after trip");
-  const nextReq=afterTrip.progress.activeCombat.interactiveRolls.pending.find(r=>r.continuation.sourceLabel===gripTag);
+  const nextReq=afterTrip.progress.activeCombat.interactiveRolls.pending.find(r=>r.continuation.sourceLabel===gripTag);console.log(width,outcome,"trip resolved, grapple pending");
   const hp=afterTrip.progress.activeCombat.combatants.find(c=>c.id===target.id).hp;
   assert.equal(afterTrip.progress.activeCombat.holds?.length??0,0);
   const currentRevision=(await store.readCampaign(a.id,id)).revision;
   await assert.rejects(()=>command(id,sid,currentRevision,b,{type:"act",action:{type:"resolve-roll",actorId:dino.id,rollRequestId:nextReq.id}}),/denied/);
   // Wait for SSE to update the replaced card, not just the shared actor id.
-  await ownerCard.getByText(/Bote Saltador.*Agarrar/).waitFor();
-  if(width===1280){await ownerCard.getByRole("button",{name:/Rolar d20/}).click();}
+  const exactButton=a.page.getByTestId("roll-btn-"+nextReq.id);
+  if(width===1280){await exactButton.click({timeout:10000});}
   else await a.page.reload({waitUntil:"domcontentloaded"});
   const settled=await until(async()=>{await load(a);const s=await raw(id);return s.progress.activeCombat.log.some(e=>e.tag==="fleshraker-pounce-private-grapple")?s:null},"P3 grapple settled");
   const c=settled.progress.activeCombat,t=c.combatants.find(u=>u.id===target.id),source=c.combatants.find(u=>u.id===dino.id);
