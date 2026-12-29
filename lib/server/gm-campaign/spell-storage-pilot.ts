@@ -1,5 +1,6 @@
-/** Private synthetic PostgreSQL pilot. Cannot be enabled on production even
- * through flags. All inputs come from separate authenticated owner/GM callers. */
+/** Private Mesa pilot: default OFF, exact campaign allowlist and explicit GM
+ * opt-in. The synthetic PostgreSQL override cannot run in production. All
+ * item inputs come from authenticated owner/GM commands. */
 import {z} from "zod";
 const id=z.string().trim().min(1).max(180);
 export const privateSpellStorageCommandSchema=z.discriminatedUnion("type",[

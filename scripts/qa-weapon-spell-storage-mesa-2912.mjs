@@ -98,6 +98,11 @@ try{
  owner=await account(f.owner);gm=await account(f.gm);other=await account(f.other);
  const globalBefore=await json(owner,"/api/characters");
  assert.equal(globalBefore.characters.length,1);
+ if(process.env.STORAGE_QA_FLAGS_OFF==="true"){
+  for(const page of [owner,gm,other]){const view=await snap(page);assert.equal(view.spellStoragePilot,undefined);assert.equal(view.spellStorageCustody,undefined);assert.equal(await page.getByRole("region",{name:/Arma armazenadora \(piloto\)|Custódia de arma armazenadora/}).count(),0);}
+  const denied=await gm.request.post(origin+base+"/spell-storage-pilot",{headers:{origin},data:{expectedRevision:(await snap(gm)).revision,idempotencyKey:randomUUID(),command:{type:"private_spell_storage_policy_set",enabled:true,acknowledgeRestrictions:true}}});assert.equal(denied.status(),404);
+  assert.equal(await ledger(),undefined);assert.deepEqual(await json(owner,"/api/characters"),globalBefore);assert.deepEqual(errors,[]);console.log("PASS",width,"all flags OFF: absent controls and projection, authenticated GM API denial, no ledger/global change");
+ } else {
  assert.equal((await snap(other)).spellStoragePilot,undefined);
  if(optIn){
    assert.equal((await snap(owner)).spellStoragePilot,undefined);
@@ -135,6 +140,9 @@ try{
    const item=(await getHero(f.owner.heroId)).build.inventoryInstances.find(i=>i.instanceId===f.instanceId);assert(item&&!item.boundSlot);
    await cpanel(owner).getByRole("combobox").selectOption(f.other.heroId);
    await cclick(owner,/Pedir transferência com carga/,"private_spell_storage_custody_request");
+   const ownerView=(await snap(owner)).spellStorageCustody,recipientView=(await snap(other)).spellStorageCustody;
+   assert.equal(ownerView.requests[0].role,"requester");assert.equal(recipientView.requests[0].role,"recipient");assert.equal((await snap(gm)).spellStorageCustody?.requests?.length??0,0);
+   assert(!JSON.stringify(recipientView).includes(charged.charge.castId));assert(!JSON.stringify(recipientView).includes(charged.charge.entryId));assert(!JSON.stringify(recipientView).includes("loadCasterLevel"));
    await other.reload({waitUntil:"domcontentloaded"});await cclick(other,/Aceitar a arma carregada/,"private_spell_storage_custody_decide");
    assert.equal((await ledger()).ownerId,f.other.id);assert.deepEqual((await ledger()).charge,charged.charge);
    assert.deepEqual((await getHero(f.other.heroId)).build.inventoryInstances.find(i=>i.instanceId===f.instanceId),item);
@@ -187,6 +195,7 @@ try{
  assert.equal(await gm.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
  assert.deepEqual(errors,[]);
  console.log("PASS",width,"reload, discharge, P3 "+(width===390?"manual resisted":"no SR")+", exact custody and global untouched");
+ }
  }
 }catch(error){for(const page of [owner,gm,other].filter(Boolean)){console.log("QA UI:",(await page.locator("body").innerText()).slice(-2000));}throw error;}
 finally{await browser.close();}
