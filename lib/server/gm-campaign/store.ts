@@ -1,3 +1,6 @@
+import {beginVerifiedSpellStorageLoad} from "@/lib/rules/combat/engine";
+import {openEmptySpellStoragePreview,projectSpellStoragePreviewForOwner,settleSpellStorageLoad,SpellStoragePreviewSchema,type SpellStorageAuthority} from "@/lib/rules/equipment-property-runtime/spell-storing-contract";
+import {privateSpellStorageCommandSchema,isSpellStorageSyntheticPilotEnabled,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
 import {captureSnaMesaOrigins,projectSnaMesaPilotOffers,authorSnaMesaFacts,canEnableSnaMesaPublicPolicy,prepareSnaMesaStart,prepareSnaMesaCompletion,prepareSnaMesaSystemStep,prepareSnaMesaGmAbandonCast,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,prepareSnaMesaEncounterClose,prepareSnaMesaAuthorizedCombatAction,permitsSnaMesaPilotCombatAction,isSnaMesaPublicBrightFlatScene,type SnaMesaLockedSnapshot} from "./sna-host-pilot";
 import {isConfirmedP3bEngineProposal} from "@/lib/rules/spells/p3b-summoning/p3b-engine-adapter";
 import {isSnaMesaTestPilotEnabled,isSnaMesaPilotCommand} from "@/lib/game/gm-campaign/sna-pilot-contract";
@@ -41,6 +44,7 @@ import {
   gmEncounterRun,
   gmEvent,
   gmHero,
+  gmWeaponSpellStorage,
   gmImportBatch,
   gmInvite,
   gmMap,
@@ -3289,7 +3293,15 @@ export async function executeGmSessionCommand(userId:string,campaignId:string,se
 export async function executePrivateInvisibilityPurgeCast(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<Omit<PrivatePurgeCommand,"type">>){
   return executeGmSessionCommandInternal(userId,campaignId,sessionId,{...envelope,command:{...envelope.command,type:"private_invisibility_purge_cast_self"}},privatePurgeAuthority);
 }
-async function executeGmSessionCommandInternal(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<GmSessionCommand|PrivatePurgeCommand>,authority?:symbol){
+const privateSpellStorageAuthority=Symbol("private synthetic Mesa spell storage");
+/** Direct-store synthetic QA only. No public route or schema accepts these commands. */
+export async function executePrivateSpellStorageCommand(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<PrivateSpellStorageCommand>){
+  if(!isSpellStorageSyntheticPilotEnabled(campaignId)||!privateSpellStorageCommandSchema.safeParse(envelope.command).success)throw new GmCampaignError("Piloto privado indisponível.",403);
+  return executeGmSessionCommandInternal(userId,campaignId,sessionId,envelope,privateSpellStorageAuthority);
+}
+async function executeGmSessionCommandInternal(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<GmSessionCommand|PrivatePurgeCommand|PrivateSpellStorageCommand>,authority?:symbol){
+  if((envelope.command.type==="private_spell_storage_request"||envelope.command.type==="private_spell_storage_decide")&&
+    (authority!==privateSpellStorageAuthority||!isSpellStorageSyntheticPilotEnabled(campaignId)||!privateSpellStorageCommandSchema.safeParse(envelope.command).success))throw new GmCampaignError("Piloto privado indisponível.",403);
   if(envelope.command.type==="private_invisibility_purge_cast_self"&&authority!==privatePurgeAuthority)throw new GmCampaignError("Conjuração indisponível.",403);
   if((envelope.command.type==="gm_enlarge_self_opt_in"||envelope.command.type==="enlarge_self_cast_prepared"||envelope.command.type==="enlarge_self_cancel"||envelope.command.type==="enlarge_self_dismiss")&&authority!==stagedEnlargeAuthority)
     throw new GmCampaignError("Comando privado indisponível.",400);
@@ -3364,7 +3376,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
       .where(and(eq(gmMember.campaignId, campaignId), eq(gmMember.userId, userId)));
 
     // Bloqueio estrito quando pausado
-    const allowedWhilePaused = new Set<GmSessionCommand["type"] | PrivatePurgeCommand["type"]>([
+    const allowedWhilePaused = new Set<GmSessionCommand["type"] | PrivatePurgeCommand["type"] | PrivateSpellStorageCommand["type"]>([
       "resume_session",
       "gm_intervene",
       "roll_check",
@@ -5746,6 +5758,74 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         }else{
           delete run.purgeRequest;
           await tx.update(gmEncounterRun).set({data:run,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+        }
+        break;
+      }
+      // Synthetic-only Spell Storing loading, with two distinct authenticated
+      // callers. Campaign/session/run locks and gmCommand receipt are provided
+      // by this common transaction, not by the browser or MCP.
+      case "private_spell_storage_request":
+      case "private_spell_storage_decide": {
+        const unavailable=()=>new GmCampaignError("Arma armazenadora: pedido ou conjuração indisponível.",409,sess.revision);
+        if(authority!==privateSpellStorageAuthority||!isSpellStorageSyntheticPilotEnabled(campaignId)||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||activeDelegation||!isR4PublicScene(activeRunRow.data))throw unavailable();
+        const run=structuredClone(activeRunRow.data);
+        const scope=campaignId;
+        const request=cmd.type==="private_spell_storage_request";
+        if((request&&isGm)||(!request&&!isGm))throw unavailable();
+        const [stored]=await tx.select().from(gmWeaponSpellStorage).where(and(eq(gmWeaponSpellStorage.campaignId,campaignId),
+          request?eq(gmWeaponSpellStorage.instanceId,cmd.instanceId):eq(gmWeaponSpellStorage.requestId,cmd.requestId)));
+        const pending=stored?.request;
+        if(!request&&(!stored||!pending||pending.requestId!==cmd.requestId||pending.sessionId!==sessionId||pending.runId!==activeRunRow.id||pending.expectedSessionRevision!==sess.revision||pending.ownerId===userId))throw unavailable();
+        const actorId=request?cmd.actorId:pending!.heroId;
+        const ownerId=request?userId:pending!.ownerId;
+        const instanceId=request?cmd.instanceId:pending!.instanceId;
+        const entryId=request?cmd.preparedEntryId:pending!.entryId;
+        if(excludedHeroIdSet.has(actorId)||!effectiveHeroes.some(h=>h.heroId===actorId&&h.userId===ownerId))throw unavailable();
+        const [hero]=await tx.select().from(gmHero).where(and(eq(gmHero.id,actorId),eq(gmHero.campaignId,campaignId),eq(gmHero.ownerId,ownerId),eq(gmHero.status,"active"),isNull(gmHero.archivedAt))).for("update");
+        const actor=run.combat.combatants.find(c=>c.id===actorId&&c.ownerId===ownerId&&c.kind==="pc");
+        if(!hero||hero.wizardDowntimeHoldId||!actor||!hero.build.inventoryInstances?.length)throw unavailable();
+        // Tier 7 hero row precedes the private ledger lock. The campaign
+        // advisory lock already serializes record creation and all staged calls.
+        if(stored){const [locked]=await tx.select().from(gmWeaponSpellStorage).where(eq(gmWeaponSpellStorage.id,stored.id)).for("update");
+          if(!locked||locked.revision!==stored.revision||locked.requestId!==stored.requestId||locked.updatedAt.getTime()!==stored.updatedAt.getTime())throw unavailable();}
+        const leases=await loadActivePcLeasesForRunTx(tx,{campaignId,sessionId,encounterRunId:activeRunRow.id},{forUpdate:true});
+        const peerLeases=await loadActivePeerLeasesForSessionTx(tx,{campaignId,sessionId,activeRunId:activeRunRow.id,nowMs},{forUpdate:true});
+        if(leases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs)||peerLeases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs))throw unavailable();
+        const source={actor,items:hero.build.inventoryInstances};
+        const authorization:SpellStorageAuthority={scopeId:scope,authenticatedUserId:ownerId,actorId,gmPilotEnabled:true,isolatedMesaPreview:true};
+        let ledger=stored?.state;
+        if(stored){
+          if(stored.heroId!==actorId||stored.ownerId!==ownerId||stored.instanceId!==instanceId||stored.revision!==ledger?.revision||!SpellStoragePreviewSchema.safeParse(ledger).success||!ledger||ledger.charge||ledger.pending||!projectSpellStoragePreviewForOwner(ledger,authorization,source))throw unavailable();
+        }else{
+          const opened=openEmptySpellStoragePreview(authorization,source,instanceId,true);if(!opened.ok)throw unavailable();ledger=opened.state;
+        }
+        if(request){
+          // Refuse duplicate active requests. An expired request can be
+          // replaced by the owner; no slot is debited at request time.
+          if(pending?.expectedSessionRevision===sess.revision&&pending.sessionId===sessionId&&pending.runId===activeRunRow.id)throw unavailable();
+          // Dry preflight on cloned state; open scene and deterministic
+          // no-AoO/ASF constraints mean we need not roll any hidden information.
+          try{beginVerifiedSpellStorageLoad(run.combat,{actorId,entryId,instanceId,authorizedHost:true});}catch{throw unavailable();}
+          const requestId=randomUUID(),requestData={requestId,ownerId,heroId:actorId,instanceId,sessionId,runId:activeRunRow.id,entryId,expectedSessionRevision:sess.revision+1};
+          if(stored){await tx.update(gmWeaponSpellStorage).set({requestId,request:requestData,updatedAt:now}).where(eq(gmWeaponSpellStorage.id,stored.id));}
+          else await tx.insert(gmWeaponSpellStorage).values({id:randomUUID(),campaignId,heroId:actorId,ownerId,instanceId,revision:ledger.revision,state:ledger,requestId,request:requestData,updatedAt:now});
+          extraReceipt={spellStorageRequestId:requestId};
+        }else{
+          if(!stored||!pending)throw unavailable();
+          if(!cmd.approve){await tx.update(gmWeaponSpellStorage).set({requestId:null,request:null,updatedAt:now}).where(eq(gmWeaponSpellStorage.id,stored.id));break;}
+          const prevLogLen=run.combat.log.length;
+          try{run.combat=beginVerifiedSpellStorageLoad(run.combat,{actorId,entryId,instanceId,authorizedHost:true});}catch{throw unavailable();}
+          const afterActor=run.combat.combatants.find(c=>c.id===actorId)!;
+          const loaded=settleSpellStorageLoad(ledger,authorization,source,{opId:pending.requestId,expectedRevision:stored.revision},{castId:pending.requestId,entryId,spellId:"shocking-grasp",circle:1,time:"standard",targetInstanceId:instanceId,completedSuccessfully:true,componentsAndRestrictionsSettled:true,antimagicSuppressed:false,afterActor});
+          if(!loaded.ok)throw unavailable();
+          // All mutations below roll back together, including the outer session
+          // revision/gmCommand receipt. Never accept forged afterActor input.
+          const synced=syncRunVisionMemory(run);
+          await tx.update(gmEncounterRun).set({data:synced,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));
+          await syncCombatHeroVitals(tx,campaignId,synced,nowIso);
+          const rows=await tx.update(gmWeaponSpellStorage).set({revision:loaded.state.revision,state:loaded.state,requestId:null,request:null,updatedAt:now}).where(and(eq(gmWeaponSpellStorage.id,stored.id),eq(gmWeaponSpellStorage.revision,stored.revision),eq(gmWeaponSpellStorage.requestId,pending.requestId))).returning({id:gmWeaponSpellStorage.id});
+          if(rows.length!==1)throw unavailable();
+          for(const ev of synced.combat.log.slice(prevLogLen))await appendEvent(tx,{campaignId,sessionId,visibility:"public",kind:"combat",actorUserId:ownerId,summary:ev.message,payload:buildCombatRollEventPayload(ev,synced.combat)});
         }
         break;
       }

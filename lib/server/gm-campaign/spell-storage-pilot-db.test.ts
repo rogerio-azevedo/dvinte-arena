@@ -1,0 +1,118 @@
+import {randomUUID} from "node:crypto";
+import {and,eq,sql} from "drizzle-orm";
+import {describe,expect,it} from "vitest";
+import {DEFAULT_GM_CAMPAIGN_SETTINGS} from "@/lib/game/gm-campaign/types";
+import {sessionCommandEnvelopeSchema} from "@/lib/game/gm-campaign/schemas";
+import {generateCharacter} from "@/lib/game/generate-character";
+import {equipItemByInstance} from "@/lib/game/inventory";
+import {applyEconomyCommand} from "@/lib/server/economy";
+import type {CharacterBuild} from "@/lib/rules/types";
+import {SPELL_STORING_ID,SpellStoragePreviewSchema} from "@/lib/rules/equipment-property-runtime/spell-storing-contract";
+import {isSpellStorageSyntheticPilotEnabled,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
+
+const qaDb=process.env.SPELL_STORAGE_QA_DATABASE_URL?.trim();
+describe("Spell Storing private synthetic restriction",()=>{
+ it("never exposes private commands or enables production/nonlocal/wrong campaign",()=>{
+  const cmd={type:"private_spell_storage_request",actorId:"actor",preparedEntryId:"entry",instanceId:"weapon"};
+  expect(sessionCommandEnvelopeSchema.safeParse({expectedRevision:1,idempotencyKey:"private",command:cmd}).success).toBe(false);
+  const env={NODE_ENV:"test",GM_CAMPAIGN_ENABLED:"true",GM_SPELL_STORAGE_TEST_PILOT_ENABLED:"true",GM_SPELL_STORAGE_TEST_CAMPAIGN_ID:"camp",DATABASE_URL:"postgresql://127.0.0.1/dvinte_spell_storage_qa"};
+  expect(isSpellStorageSyntheticPilotEnabled("camp",env)).toBe(true);
+  expect(isSpellStorageSyntheticPilotEnabled("other",env)).toBe(false);
+  for(const patch of [{NODE_ENV:"production"},{GM_SPELL_STORAGE_TEST_PILOT_ENABLED:"false"},{DATABASE_URL:"postgresql://example.invalid/dvinte_spell_storage_qa"},{DATABASE_URL:"postgresql://127.0.0.1/other"}])expect(isSpellStorageSyntheticPilotEnabled("camp",{...env,...patch})).toBe(false);
+ });
+});
+describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
+ it("owner request / GM decision, exact debit+charge+revision atomic, denial, retry, reload, global isolated",async()=>{
+  const url=new URL(qaDb!);if(url.hostname!=="127.0.0.1"||url.pathname!=="/dvinte_spell_storage_qa")throw Error("Use exclusivamente PG local descartável dvinte_spell_storage_qa.");
+  process.env.DATABASE_URL=qaDb!;process.env.BETTER_AUTH_SECRET="spell-storage-synthetic-disposable-secret";
+  process.env.GM_CAMPAIGN_ENABLED="true";process.env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED="true";
+  const {db}=await import("@/lib/db/client"), schema=await import("@/lib/db/schema"),{auth}=await import("@/lib/auth"),store=await import("./store");
+  const user=async(name:string)=>(await auth.api.signUpEmail({body:{name,email:randomUUID()+"@example.invalid",password:randomUUID()+"QA!"}})).user;
+  const gm=await user("GM Spell Storage QA"),owner=await user("Wizard Spell Storage QA"),other=await user("Other Spell Storage QA");
+  const base:CharacterBuild={...generateCharacter({classId:"wizard",level:5,seed:801,raceId:"human"}),id:randomUUID(),ownerId:owner.id,name:"QA Wizard",alignment:"NB",baseScores:{str:10,dex:14,con:14,int:18,wis:10,cha:10},armorId:null,shieldId:null,gear:{},feats:[],goldCp:30_000_000,grimoire:{preparedSpells:{"wizard:1":["shocking-grasp","shocking-grasp","magic-missile"]},revision:1}};
+  const bought=applyEconomyCommand(base,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:[SPELL_STORING_ID]});
+  if(!bought.ok||!bought.ledgerEntry?.instanceId)throw Error("Synthetic purchase failed");const instanceId=bought.ledgerEntry.instanceId;
+  const equipped=equipItemByInstance(bought.build,{slot:"weapon",instanceId});if(!equipped.ok)throw Error(equipped.error);
+  const global=equipped.build,ally={...generateCharacter({classId:"fighter",level:5,seed:802,raceId:"human"}),id:randomUUID(),ownerId:other.id,name:"QA Other"};
+  await db.insert(schema.character).values([global,ally].map(b=>({id:b.id,ownerId:b.ownerId!,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b})));
+  const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,global.id));
+  const camp=await store.createGmCampaign(gm.id,{title:"Spell Storage QA",description:"Synthetic isolated",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,fogOfWarDefaultMode:"off",enforceIlluminationConcealment:false}});
+  process.env.GM_SPELL_STORAGE_TEST_CAMPAIGN_ID=camp.id;
+  await store.updateGmCampaign(gm.id,camp.id,{status:"active"});
+  const invite=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:2});
+  const heroId=(await store.acceptGmInvite(owner.id,"Wizard",invite.token,{alias:"Wizard",characterId:global.id})).heroId!;
+  const otherId=(await store.acceptGmInvite(other.id,"Other",invite.token,{alias:"Other",characterId:ally.id})).heroId!;
+  const mapRef={kind:"blank" as const,mode:"grid" as const,width:16,height:12};
+  const targetId="qa-storage-orc";
+  const draft=await store.saveGmEncounterDraft(gm.id,camp.id,{schemaVersion:1,title:"Spell Storage QA",objective:"QA",publicDescription:"QA",mapPresetId:"blank:grid",mapRef,aiDifficulty:"adventurer",partySpawns:[{x:2,y:4},{x:2,y:7}],units:[{unitId:targetId,label:"Orc QA",source:{kind:"srd",templateId:"orc"},team:"monsters",position:{x:12,y:4},control:"manual"}]});
+  const published=await store.publishGmEncounter(gm.id,camp.id,draft.id),session=await store.openGmSession(gm.id,camp.id,{mapPresetId:"camp-night"});
+  const snap=(uid=gm.id)=>store.readGmSessionSnapshot(uid,camp.id,session.sessionId);
+  type Command=Parameters<typeof store.executeGmSessionCommand>[3]["command"];
+  const envelope=async<T,>(command:T)=>({expectedRevision:(await snap()).revision,idempotencyKey:randomUUID(),command});
+  const send=async(uid:string,command:Command)=>store.executeGmSessionCommand(uid,camp.id,session.sessionId,await envelope(command));
+  const privSend=(uid:string,e:Awaited<ReturnType<typeof envelope<PrivateSpellStorageCommand>>>)=>store.executePrivateSpellStorageCommand(uid,camp.id,session.sessionId,e);
+  const priv=async(uid:string,cmd:PrivateSpellStorageCommand)=>privSend(uid,await envelope(cmd));
+  const run=async()=>(await db.select().from(schema.gmEncounterRun).where(and(eq(schema.gmEncounterRun.sessionId,session.sessionId),eq(schema.gmEncounterRun.status,"active"))))[0]!;
+  const actor=async()=>(await run()).data.combat.combatants.find(c=>c.id===heroId)!;
+  const storage=async()=>(await db.select().from(schema.gmWeaponSpellStorage).where(and(eq(schema.gmWeaponSpellStorage.campaignId,camp.id),eq(schema.gmWeaponSpellStorage.heroId,heroId))))[0];
+  await send(gm.id,{type:"scene_set_map",mapRef});await send(gm.id,{type:"scene_move_hero",heroId,position:{x:2,y:4}});await send(gm.id,{type:"scene_move_hero",heroId:otherId,position:{x:2,y:7}});
+  await send(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:802,fromCurrentScene:true});
+  for(const r of (await run()).data.combat.interactiveRolls?.pending??[])await send(r.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});
+  // Fixture only: turn ownership and public position; no fabricated spells/slots or storage effects.
+  const row=await run(),data=structuredClone(row.data);data.combat.turnIndex=data.combat.initiative.findIndex(i=>i.id===heroId);
+  data.combat.combatants.find(c=>c.id===heroId)!.position={x:2,y:4};data.combat.combatants.find(c=>c.id===targetId)!.position={x:12,y:4};
+  await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
+  const entries=(await actor()).preparedEntries?.filter(e=>e.spellId==="shocking-grasp"&&!e.spent)??[];expect(entries).toHaveLength(2);
+  const entryId=entries[0]!.entryId;
+  const req:PrivateSpellStorageCommand={type:"private_spell_storage_request",actorId:heroId,preparedEntryId:entryId,instanceId};
+  await expect(priv(gm.id,req)).rejects.toThrow();await expect(priv(other.id,req)).rejects.toThrow();
+  await expect(store.executeGmSessionCommand(owner.id,camp.id,session.sessionId,await envelope(req as never))).rejects.toThrow();
+  await expect(priv(owner.id,{...req,instanceId:"fake"})).rejects.toThrow();expect(await storage()).toBeUndefined();
+  const findRequest=async()=>{const storageRow=await storage();if(!storageRow?.requestId)throw Error("Missing private request");return storageRow.requestId;};
+  const requested=await envelope(req),receipt=await privSend(owner.id,requested);expect(await privSend(owner.id,requested)).toEqual(receipt);
+  expect((await storage())?.state.charge).toBeNull();expect((await actor()).preparedEntries?.some(e=>e.spent)).toBe(false);
+  const firstId=await findRequest();
+  // No private request identifier or source in public snapshot.
+  for(const uid of [gm.id,owner.id,other.id])expect(JSON.stringify(await snap(uid))).not.toContain(firstId);
+  await expect(priv(owner.id,{type:"private_spell_storage_decide",requestId:firstId,approve:true})).rejects.toThrow();
+  await priv(gm.id,{type:"private_spell_storage_decide",requestId:firstId,approve:false});
+  expect((await storage())?.requestId).toBeNull();expect((await storage())?.state.charge).toBeNull();expect((await actor()).preparedEntries?.some(e=>e.spent)).toBe(false);
+  await priv(owner.id,req);const reqId=await findRequest();const approve=await envelope<PrivateSpellStorageCommand>({type:"private_spell_storage_decide",requestId:reqId,approve:true});
+  await expect(privSend(gm.id,{...approve,expectedRevision:approve.expectedRevision-1})).rejects.toThrow();
+  // Inject a failure only in this disposable database, *after* the run and
+  // vitals writes in the production-shaped transaction. Both must roll back.
+  const beforeApproval=await actor(),beforeLedger=await storage(),beforeRevision=(await snap()).revision;
+  await db.execute(sql`create function qa_abort_storage_commit() returns trigger language plpgsql as $$ begin if new.revision=1 then raise exception 'synthetic rollback'; end if; return new; end $$`);
+  await db.execute(sql`create trigger qa_abort_storage_commit before update on gm_weapon_spell_storage for each row execute function qa_abort_storage_commit()`);
+  try{await expect(privSend(gm.id,approve)).rejects.toThrow();}finally{
+    await db.execute(sql`drop trigger qa_abort_storage_commit on gm_weapon_spell_storage`);
+    await db.execute(sql`drop function qa_abort_storage_commit()`);
+  }
+  expect(await actor()).toEqual(beforeApproval);expect(await storage()).toEqual(beforeLedger);expect((await snap()).revision).toBe(beforeRevision);
+  const rolledBackHero=(await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,heroId)))[0]!;
+  expect(rolledBackHero.vitals.spentPreparedEntryIds??[]).not.toContain(entryId);
+  // Two concurrent approvals share one revision; no double spend or load.
+  const concurrent=await Promise.allSettled([privSend(gm.id,approve),privSend(gm.id,{...approve,idempotencyKey:randomUUID()})]);
+  expect(concurrent.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+  const after=await actor();expect(after.preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);expect(after.usedStandard).toBe(true);
+  const saved=await storage();expect(saved?.revision).toBe(1);expect(saved?.requestId).toBeNull();expect(saved?.state.charge).toMatchObject({castId:reqId,entryId,sourceActorId:heroId,spellId:"shocking-grasp",loadCasterLevel:5});
+  expect(SpellStoragePreviewSchema.safeParse(JSON.parse(JSON.stringify(saved?.state))).success).toBe(true);
+  expect((await run()).data.combat.log.filter(e=>e.message.includes("carrega uma magia em sua arma"))).toHaveLength(1);
+  const finalHero=(await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,heroId)))[0]!;expect(finalHero.vitals.spentPreparedEntryIds).toContain(entryId);
+  expect(await db.select().from(schema.character).where(eq(schema.character.id,global.id))).toEqual(globalBefore);
+  expect(JSON.stringify(await snap(other.id))).not.toContain(reqId);
+  // If our exact key won, replay returns the saved receipt. Otherwise stale retry is denied; both preserve the charge.
+  if(concurrent[0]?.status==="fulfilled")expect(await privSend(gm.id,approve)).toEqual(concurrent[0].value);
+  else await expect(privSend(gm.id,approve)).rejects.toThrow();
+  expect((await storage())?.state).toEqual(saved?.state);
+  await expect(priv(owner.id,{...req,preparedEntryId:entries[1]!.entryId})).rejects.toThrow();
+  expect((await actor()).preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);
+  // Physical instance ledger is not a disposable run field. Finish and rest
+  // preserve the charge, even when normal prepared resources are refreshed.
+  await send(gm.id,{type:"finish_encounter",outcome:"retreat",returnToScene:true});
+  expect((await storage())?.state).toEqual(saved?.state);
+  await send(gm.id,{type:"rest_party",fullHeal:true,clearConditions:false});
+  expect((await storage())?.state).toEqual(saved?.state);
+  expect(await db.select().from(schema.character).where(eq(schema.character.id,global.id))).toEqual(globalBefore);
+ },60_000);
+});

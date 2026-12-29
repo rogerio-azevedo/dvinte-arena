@@ -15514,6 +15514,29 @@ export function beginVerifiedInvisibilityPurgeSelfCast(state:CombatState,input:{
   return next;
 }
 
+/** Private Spell Storing loading adapter. Only called by the synthetic Mesa
+ * store after authenticating owner/GM and the exact weapon in the same locked
+ * transaction. Conservative first recorte: Wizard C1, no ASF, no AoO or check
+ * needed; never perform an extra touch attack or call generic skipSpend. */
+export function beginVerifiedSpellStorageLoad(state:CombatState,input:{actorId:string;entryId:string;instanceId:string;authorizedHost:boolean}):CombatState{
+  const actor=state.combatants.find(c=>c.id===input.actorId);
+  if(input.authorizedHost!==true||!input.instanceId||state.status!=="active"||state.endPolicy!=="manual-gm"||!state.interactiveRolls?.enabled||state.interactiveRolls.phase!=="combat"||
+    hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||state.initiative[state.turnIndex]?.id!==input.actorId||!actor?.ownerId||actor.team!=="party"||actor.kind!=="pc"||actor.pendingSpellCast||actor.attackSequence||
+    !canAct(actor)||hasCondition(actor,"disabled")||!hasStandardAction(actor)||actor.usedStandard||actor.usedFullRound||actor.activeTransformation||actor.meldedEquipment||!canCastSpellInCurrentForm(actor).allowed||
+    hasCondition(actor,"deafened")||isCombatantSilenced(state,actor)||isGloballyGrappled(state,actor.id)||threatenedByEnemy(state,actor)||hasAntimagicSuppressionAt(state,actor)||
+    (actor.arcaneSpellFailurePercent??0)!==0||actor.spellcasting!=="prepared")throw Error("Conjuração indisponível.");
+  const progresses=actor.casterProgressions?.filter(p=>p.listId==="wizard")??[],progression=progresses[0];
+  const entry=resolveExactPreparedEntry(actor,"shocking-grasp",input.entryId,true);
+  if(progresses.length!==1||!progression||progression.casting!=="prepared"||progression.caster!=="arcane"||progression.maxUnlockedCircle<1||progression.spellAbility!=="int"||!Number.isSafeInteger(progression.casterLevel)||progression.casterLevel<1||
+    effectiveAbilityScore(actor,"int")<11||!entry||entry.progressionId!=="wizard"||entry.circle!==1||entry.domainRestricted||entry.viaAnyspell||entry.preparedMetamagic||!idiocyCastAbilityAllowed(actor,entry,1))throw Error("Conjuração indisponível.");
+  const next=cloneState(state),caster=currentActor(next),selected=resolveExactPreparedEntry(caster,"shocking-grasp",input.entryId,true)!;
+  debitExactPreparedEntry(caster,selected);
+  spendStandardAction(caster);
+  syncMoveFlag(caster);
+  log(next,{type:"cast",actorId:caster.id,message:`${caster.name} carrega uma magia em sua arma.`});
+  return next;
+}
+
 /** Pure eligibility shared by the private Mesa pilot projection and execution. */
 export function canBeginVerifiedR4HostCast(state:CombatState,preflight:R4Preflight,ctx:R4RuntimeHostContext):boolean{
   if(state.temporarySummonsHost?.enginePilot||!isApprovedR4PreflightForState(preflight,state)||preflight.intent.sessionId!==ctx.sessionId||preflight.intent.expectedRevision!==ctx.currentRevision||
