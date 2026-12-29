@@ -514,7 +514,9 @@ import type {
 
 interface SnaEnginePilotToken {revision:number;smite?:{actorId:string;targetId:string;attackId:string;occurrenceId:string}}
 const snaEnginePilotTokens=new WeakSet<object>();
+const privateSpellStorageSrAuthority=Symbol("private spell storage SR");
 export interface ApplyActionOptions {
+  privateSpellStorageSrHost?:symbol;
   /** Host-pilot token only from the sealed engine wrapper, never a DTO. */
   snaEnginePilotToken?:SnaEnginePilotToken;
   /** Trusted server authorization for a direct owner Mesa pilot cloak command. */
@@ -15751,18 +15753,56 @@ function finishVerifiedSpellStorageDischarge(state:CombatState,auth:SpellStorage
   return {combat:next,ledger:settled.state};
 }
 
+/** Own item, exact prepared wizard C1, public scene already attested by
+ * host. No target hit simulation or hidden outcome is used to build options. */
+export function projectVerifiedSpellStorageOwnerOptions(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"]){
+  const actor=state.combatants.find(c=>c.id===auth.actorId);
+  if(!actor)return undefined;
+  const source={actor,items},projected=projectSpellStoragePreviewForOwner(ledger,auth,source);
+  if(!projected)return undefined;
+  const base={actorId:actor.id,instanceId:ledger.instanceId,storedSpellNamePt:projected.storedSpellNamePt,
+    preparedEntryIds:[] as string[],targets:[] as {id:string;name:string}[]};
+  if(ledger.pending){
+    const roll=state.interactiveRolls?.pending.find(r=>r.continuation.kind==="private-spell-storage-sr"&&r.continuation.hitId===ledger.pending!.hitId&&r.authorizedOwnerUserId===auth.authenticatedUserId);
+    return {...base,hitId:ledger.pending.hitId,...(roll?{rollId:roll.id}:{})};
+  }
+  if(!ledger.charge){
+    const prog=actor.casterProgressions?.find(p=>p.listId==="wizard");
+    if(!prog||prog.casterLevel-activeNegativeLevels(actor)!==12)return base;
+    for(const entry of actor.preparedEntries??[]){
+      if(entry.spellId!=="shocking-grasp")continue;
+      try{beginVerifiedSpellStorageLoad(state,{actorId:actor.id,entryId:entry.entryId,instanceId:ledger.instanceId,authorizedHost:true});base.preparedEntryIds.push(entry.entryId);}catch{/* unavailable */}
+    }
+    return base;
+  }
+  // Browser recorte is NC12 only. No filtering by secret RM for NC<12.
+  if(ledger.charge.loadCasterLevel!==12)return base;
+  try{
+    storageBridgeEvidence(state,auth,ledger,items);
+    const attack=actor.attacks.find(a=>a.id===actor.weaponItemId);
+    if(actor.usedStandard||actor.usedFullRound||!hasStandardAction(actor)||!attack||
+      canStartFullAttack(actor).allowed&&buildCanonicalAttackSequenceSlots(state,actor,attack).slots.length>1)return base;
+    for(const action of getLegalActions(state,actor.id)){
+      if(action.type!=="attack"||!action.targetId||action.attackId!==attack.id||base.targets.some(t=>t.id===action.targetId))continue;
+      try{const target=storageTarget(state,actor,action.targetId,12);base.targets.push({id:target.id,name:target.name});}catch{/* unavailable */}
+    }
+  }catch{/* charged but not eligible now */}
+  return base;
+}
+
 /** A canonical P3 roll is resolved only by the host holding item/run locks. */
-export function resolveVerifiedSpellStorageSr(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;opId:string;rollId:string;nowMs:number}){
+export function resolveVerifiedSpellStorageSr(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;opId:string;rollId:string;nowMs:number;timeout?:true}){
   const pending=ledger.pending,req=state.interactiveRolls?.pending.find(r=>r.id===input.rollId),cont=req?.continuation;
   const actor=state.combatants.find(c=>c.id===auth.actorId);
   if(!pending||pending.runId!==input.runId||pending.hitId!==input.hitId||ledger.charge?.loadCasterLevel!==12||!actor||
     !req||cont?.kind!=="private-spell-storage-sr"||req.authorizedOwnerUserId!==auth.authenticatedUserId||!projectSpellStoragePreviewForOwner(ledger,auth,{actor,items})||
     cont.instanceId!==ledger.instanceId||cont.hitId!==pending.hitId||cont.casterId!==actor.id||cont.targetId!==pending.targetId||
     state.interactiveRolls?.pending.length!==1||state.actionLog.at(-1)?.actionId!==pending.hitId)throw Error("RM de arma armazenadora indisponível.");
+  if(input.timeout&&(state.interactiveRolls?.timerPaused||req.deadlineAtMs===null||input.nowMs<req.deadlineAtMs))throw Error("RM ainda não expirou.");
   const target=storageTarget(state,actor,pending.targetId,12);
   if(effectiveSpellResistance(target,{inAntimagic:false})!==cont.sr)throw Error("RM de arma armazenadora indisponível.");
   const rolled=applyAction(state,{type:"resolve-roll",actorId:actor.id,rollRequestId:req.id,expectedRollVersion:req.version,actionId:input.opId},
-    {nowMs:input.nowMs,rollResolvedByUserId:auth.authenticatedUserId,rollResolutionSource:"manual"});
+    {nowMs:input.nowMs,rollResolvedByUserId:input.timeout?undefined:auth.authenticatedUserId,rollResolutionSource:input.timeout?"timeout":"manual",privateSpellStorageSrHost:privateSpellStorageSrAuthority});
   const settled=rolled.interactiveRolls?.recentResolved.find(r=>r.id===req.id);
   if(!settled?.result||settled.continuation.kind!=="private-spell-storage-sr"||settled.result.bonus!==12||settled.result.dc!==cont.sr||
      hasBlockingPendingRolls(rolled)||rolled.round!==state.round||rolled.turnIndex!==state.turnIndex)throw Error("RM de arma armazenadora indisponível.");
@@ -18044,6 +18084,7 @@ function resolveEffectiveSpellForSrBatch(
 function interactiveHooks(): InteractiveCombatHooks {
   return {
     r4HostContext:()=>activeActionOptions?.r4HostContext,
+    canResolvePrivateSpellStorageSr:()=>activeActionOptions?.privateSpellStorageSrHost===privateSpellStorageSrAuthority,
     log,
     hurt: (state, target, amount, opts) => hurt(state, target, amount, opts as DamageOptions),
     hurtFlameStrikeSplit: (state, target, postSaveAmount) =>

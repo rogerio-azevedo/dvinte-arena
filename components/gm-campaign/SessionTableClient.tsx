@@ -1,6 +1,8 @@
 "use client";
 import {SnaGmPilotPanel,SnaOwnerPilotPanel} from "./SnaPilotPanel";
 import { EnlargeSelfGmPanel, EnlargeSelfOwnerPanel } from "./EnlargeSelfPanel";
+import {SpellStoragePilotPanel} from "./SpellStoragePilotPanel";
+import type {PrivateSpellStorageCommand} from "@/lib/server/gm-campaign/spell-storage-pilot";
 import { PurgeGmPanel, PurgeOwnerPanel } from "./PurgePilotPanel";
 import { HideWardOwnerPanel } from "./HideWardOwnerPanel";
 import type { ExtendedEquipmentCommand } from "@/lib/client/equipment";
@@ -659,13 +661,21 @@ export function SessionTableClient({
     };
   }, [campaignId, sessionId, loadSnapshot, viewAsPlayer, viewAsHeroId]);
   const sendCommand = useCallback(
-    async (command: GmSessionCommand): Promise<CommandReceipt | undefined> => {
+    async (command: GmSessionCommand|PrivateSpellStorageCommand): Promise<CommandReceipt | undefined> => {
       if (!snapshot) return undefined;
+      // Canonical interactive banner uses the private route only for the
+      // exact owner-projected item RM request, never arbitrary roll IDs.
+      const view=snapshot.spellStoragePilot;
+      if(command.type==="combat_action"&&view?.kind==="owner"&&view.rollId&&view.hitId&&
+        ((command.action.type==="resolve-roll"&&command.action.rollRequestId===view.rollId)||
+         (command.action.type==="resolve-rolls-batch"&&command.action.rollRequestIds?.length===1&&command.action.rollRequestIds[0]===view.rollId)))
+        command={type:"private_spell_storage_sr_roll",instanceId:view.instanceId,hitId:view.hitId,rollId:view.rollId};
+      const route=command.type.startsWith("private_spell_storage_")?"spell-storage-pilot":"commands";
       setBusy(true);
       setError(null);
       try {
         const res = await gmFetch<CommandReceipt>(
-          `/api/mesa/${campaignId}/sessoes/${sessionId}/commands`,
+          `/api/mesa/${campaignId}/sessoes/${sessionId}/${route}`,
           {
             method: "POST",
             json: {
@@ -818,6 +828,7 @@ export function SessionTableClient({
       onPendingProposalsChange={setPendingProposalsBadge}
       onReload={() => void loadSnapshot(viewAsPlayer, viewAsHeroId, captionsEnabled)}
       onSendCommand={sendCommand}
+      onSendSpellStorage={sendCommand}
       onPerformHeroEquipment={performCampaignHeroEquipment}
       onGrantPcLease={handleGrantPcLease}
       onRevokeOrReclaimLease={handleRevokeOrReclaimLease}
@@ -846,6 +857,7 @@ function SessionTableLive({
   onPendingProposalsChange,
   onReload,
   onSendCommand,
+  onSendSpellStorage,
   onPerformHeroEquipment,
   onGrantPcLease,
   onRevokeOrReclaimLease,
@@ -870,6 +882,7 @@ function SessionTableLive({
   onPendingProposalsChange: (count: number) => void;
   onReload: () => void;
   onSendCommand: (command: GmSessionCommand) => Promise<CommandReceipt | undefined>;
+  onSendSpellStorage:(command:PrivateSpellStorageCommand)=>Promise<unknown>;
   onPerformHeroEquipment: (
     id: string,
     command: ExtendedEquipmentCommand,
@@ -3541,6 +3554,7 @@ function SessionTableLive({
             {/* ABA AÇÕES / CENA */}
             {sideTab === "actions" && (
               <div className="space-y-3 text-xs">
+                {snapshot.spellStoragePilot&&<SpellStoragePilotPanel view={snapshot.spellStoragePilot} busy={busy||paused} onSend={onSendSpellStorage}/>}
                 {snapshot.viewerRole==="player"&&snapshot.snaPilot&&<SnaOwnerPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="gm"&&snapshot.snaPilot&&<SnaGmPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="player"&&snapshot.enlargeOwnerPilot&&<EnlargeSelfOwnerPanel view={snapshot.enlargeOwnerPilot} busy={busy||paused} onSend={sendCommand}/>}
@@ -4817,6 +4831,7 @@ function SessionTableLive({
           )}
           {mobileSheet === "gm" && isGmUi && snapshot.viewerRole === "gm" && (
             <div className="space-y-3">
+              {snapshot.spellStoragePilot?.kind==="gm"&&<SpellStoragePilotPanel view={snapshot.spellStoragePilot} busy={busy||paused} onSend={onSendSpellStorage}/>}
               {snapshot.snaPilot&&<SnaGmPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand}/>}
               {snapshot.purgeRequest && (
                 <PurgeGmPanel request={snapshot.purgeRequest} busy={busy || paused} onSend={sendCommand} />
@@ -5121,6 +5136,11 @@ function SessionTableLive({
                     )}
                 </div>
               )}
+              {snapshot.spellStoragePilot?.kind==="owner"&&<SpellStoragePilotPanel view={snapshot.spellStoragePilot} busy={busy||paused} onSend={async command=>{
+                const result=await onSendSpellStorage(command);
+                if(command.type==="private_spell_storage_strike_decide"&&command.approve)setMobileSheet(null);
+                return result;
+              }}/>}
               {snapshot.viewerRole==="player"&&snapshot.enlargeOwnerPilot&&<EnlargeSelfOwnerPanel view={snapshot.enlargeOwnerPilot} busy={busy||paused} onSend={sendCommand}/>}
               {snapshot.viewerRole==="player"&&snapshot.r4Pilot&&<R4OwnerPilotPanel view={snapshot.r4Pilot} busy={busy||paused} onSend={sendCommand} onStarted={()=>setMobileSheet(null)}/>}
               {snapshot.viewerRole==="player"&&snapshot.hideWardPilot&&<HideWardOwnerPanel view={snapshot.hideWardPilot} busy={busy||paused} onSend={sendCommand}/>}

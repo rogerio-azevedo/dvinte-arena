@@ -11,6 +11,9 @@ export const privateSpellStorageCommandSchema=z.discriminatedUnion("type",[
 ]);
 export type PrivateSpellStorageCommand=z.infer<typeof privateSpellStorageCommandSchema>;
 export function isSpellStorageSyntheticPilotEnabled(campaignId:string,env:Record<string,string|undefined>=process.env):boolean{
- if(env.NODE_ENV!=="test"||env.GM_CAMPAIGN_ENABLED!=="true"||env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED!=="true"||env.GM_SPELL_STORAGE_TEST_CAMPAIGN_ID!==campaignId)return false;
- try{const url=new URL(env.DATABASE_URL??"");return url.hostname==="127.0.0.1"&&url.pathname==="/dvinte_spell_storage_qa";}catch{return false;}
+ const browser=env.NODE_ENV==="development"&&env.GM_SPELL_STORAGE_BROWSER_QA_ENABLED==="true";
+ if((env.NODE_ENV!=="test"&&!browser)||env.GM_CAMPAIGN_ENABLED!=="true"||env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED!=="true"||env.GM_SPELL_STORAGE_TEST_CAMPAIGN_ID!==campaignId)return false;
+ try{const url=new URL(env.DATABASE_URL??"");if(browser){const auth=new URL(env.BETTER_AUTH_URL??"");if(auth.hostname!=="127.0.0.1"||auth.protocol!=="http:"||!env.BETTER_AUTH_SECRET?.includes("synthetic"))return false;}return url.hostname==="127.0.0.1"&&url.pathname==="/dvinte_spell_storage_qa";}catch{return false;}
 }
+
+export const privateSpellStorageEnvelopeSchema=z.object({expectedRevision:z.number().int().min(1),idempotencyKey:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),command:privateSpellStorageCommandSchema}).strict();

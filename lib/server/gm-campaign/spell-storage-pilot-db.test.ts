@@ -18,11 +18,15 @@ describe("Spell Storing private synthetic restriction",()=>{
   const env={NODE_ENV:"test",GM_CAMPAIGN_ENABLED:"true",GM_SPELL_STORAGE_TEST_PILOT_ENABLED:"true",GM_SPELL_STORAGE_TEST_CAMPAIGN_ID:"camp",DATABASE_URL:"postgresql://127.0.0.1/dvinte_spell_storage_qa"};
   expect(isSpellStorageSyntheticPilotEnabled("camp",env)).toBe(true);
   expect(isSpellStorageSyntheticPilotEnabled("other",env)).toBe(false);
+  const browser={...env,NODE_ENV:"development",GM_SPELL_STORAGE_BROWSER_QA_ENABLED:"true",BETTER_AUTH_URL:"http://127.0.0.1:3400",BETTER_AUTH_SECRET:"synthetic"};
+  expect(isSpellStorageSyntheticPilotEnabled("camp",browser)).toBe(true);
+  expect(isSpellStorageSyntheticPilotEnabled("camp",{...browser,GM_SPELL_STORAGE_BROWSER_QA_ENABLED:"false"})).toBe(false);
+  expect(isSpellStorageSyntheticPilotEnabled("camp",{...browser,BETTER_AUTH_URL:"https://example.invalid"})).toBe(false);
   for(const patch of [{NODE_ENV:"production"},{GM_SPELL_STORAGE_TEST_PILOT_ENABLED:"false"},{DATABASE_URL:"postgresql://example.invalid/dvinte_spell_storage_qa"},{DATABASE_URL:"postgresql://127.0.0.1/other"}])expect(isSpellStorageSyntheticPilotEnabled("camp",{...env,...patch})).toBe(false);
  });
 });
 describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
- it.each([5,12])("owner request / GM decision NC%s, exact debit+charge+revision atomic, denial, retry, reload, global isolated",async(cl)=>{
+ it.each([{cl:5,timeout:false},{cl:12,timeout:false},{cl:12,timeout:true}])("owner request / GM decision $cl timeout=$timeout, exact debit+charge+revision atomic, denial, retry, reload, global isolated",async({cl,timeout})=>{
   const url=new URL(qaDb!);if(url.hostname!=="127.0.0.1"||url.pathname!=="/dvinte_spell_storage_qa")throw Error("Use exclusivamente PG local descartável dvinte_spell_storage_qa.");
   process.env.DATABASE_URL=qaDb!;process.env.BETTER_AUTH_SECRET="spell-storage-synthetic-disposable-secret";
   process.env.GM_CAMPAIGN_ENABLED="true";process.env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED="true";
@@ -64,6 +68,7 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
   const entries=(await actor()).preparedEntries?.filter(e=>e.spellId==="shocking-grasp"&&!e.spent)??[];expect(entries).toHaveLength(2);
   const entryId=entries[0]!.entryId;
+  if(cl===12)expect((await snap(owner.id)).spellStoragePilot).toMatchObject({kind:"owner",preparedEntryIds:expect.arrayContaining([entryId])});
   const req:PrivateSpellStorageCommand={type:"private_spell_storage_request",actorId:heroId,preparedEntryId:entryId,instanceId};
   await expect(priv(gm.id,req)).rejects.toThrow();await expect(priv(other.id,req)).rejects.toThrow();
   await expect(store.executeGmSessionCommand(owner.id,camp.id,session.sessionId,await envelope(req as never))).rejects.toThrow();
@@ -73,7 +78,8 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   expect((await storage())?.state.charge).toBeNull();expect((await actor()).preparedEntries?.some(e=>e.spent)).toBe(false);
   const firstId=await findRequest();
   // No private request identifier or source in public snapshot.
-  for(const uid of [gm.id,owner.id,other.id])expect(JSON.stringify(await snap(uid))).not.toContain(firstId);
+  for(const uid of [owner.id,other.id])expect(JSON.stringify(await snap(uid))).not.toContain(firstId);
+  expect((await snap(gm.id)).spellStoragePilot).toMatchObject({kind:"gm",requests:[{requestId:firstId}]});
   await expect(priv(owner.id,{type:"private_spell_storage_decide",requestId:firstId,approve:true})).rejects.toThrow();
   // Pending approval is not a charge: a legitimate item edit is possible
   // and the stale request cannot complete against an unequipped instance.
@@ -173,6 +179,7 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   const getOffer=async()=>{
     for(let i=0;i<10;i++){
       await prepareNextStrike();
+      if(cl===12)expect((await snap(owner.id)).spellStoragePilot).toMatchObject({kind:"owner",targets:[{id:targetId,name:expect.any(String)}]});
       const e=await envelope(strikeCmd),res=await privSend(owner.id,e);
       expect(await privSend(owner.id,e)).toEqual(res);
       const pending=(await storage())?.state.pending;
@@ -202,29 +209,38 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
     expect(pending).toBeDefined();expect(pending.authorizedOwnerUserId).toBe(owner.id);expect(pending.bonus).toBe(12);
     expect((await storage())?.state.charge).toEqual(saved?.state.charge);expect((await storage())?.state.pending?.hitId).toBe(acceptedOffer.hitId);
     expect(JSON.stringify(await snap(other.id))).not.toContain(pending.id);
+    expect((await snap(owner.id)).spellStoragePilot).toMatchObject({kind:"owner",hitId:acceptedOffer.hitId,rollId:pending.id});
     const rollCmd:PrivateSpellStorageCommand={type:"private_spell_storage_sr_roll",instanceId,hitId:acceptedOffer.hitId,rollId:pending.id};
     await expect(priv(gm.id,rollCmd)).rejects.toThrow();await expect(priv(other.id,rollCmd)).rejects.toThrow();
     await expect(send(owner.id,{type:"combat_action",action:{type:"resolve-roll",actorId:heroId,rollRequestId:pending.id}})).rejects.toThrow();
     await expect(priv(owner.id,{...rollCmd,rollId:"wrong"})).rejects.toThrow();
     await expect(priv(owner.id,{...decision,hitId:acceptedOffer.hitId})).rejects.toThrow();
     accept=await envelope(rollCmd);
+    if(timeout){
+      const row=await run(),data=structuredClone(row.data);
+      const req=data.combat.interactiveRolls!.pending.find(r=>r.id===pending.id)!;
+      req.deadlineAtMs=Date.now()-1; // disposable clock fixture only
+      await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
+    }else expect(await store.expireGmSessionPendingRollsIfDue(other.id,camp.id,session.sessionId)).toBe(false);
   }
+  const discharge=()=>timeout?store.expireGmSessionPendingRollsIfDue(other.id,camp.id,session.sessionId):privSend(owner.id,accept);
   const beforeCharge=await storage(),beforeDischarge=(await run()).data.combat,revisionBefore=(await snap()).revision;
   await db.execute(sql`create function qa_abort_discharge_commit() returns trigger language plpgsql as $$ begin if new.state->'charge' = 'null'::jsonb and old.state->'charge' <> 'null'::jsonb then raise exception 'synthetic discharge rollback'; end if; return new; end $$`);
   await db.execute(sql`create trigger qa_abort_discharge_commit before update on gm_weapon_spell_storage for each row execute function qa_abort_discharge_commit()`);
-  try{await expect(privSend(owner.id,accept)).rejects.toThrow();}finally{
+  try{await expect(discharge()).rejects.toThrow();}finally{
     await db.execute(sql`drop trigger qa_abort_discharge_commit on gm_weapon_spell_storage`);
     await db.execute(sql`drop function qa_abort_discharge_commit()`);
   }
   expect(await storage()).toEqual(beforeCharge);expect((await run()).data.combat).toEqual(beforeDischarge);expect((await snap()).revision).toBe(revisionBefore);
-  const acceptReceipt=await privSend(owner.id,accept);
-  expect(await privSend(owner.id,accept)).toEqual(acceptReceipt);
+  const acceptReceipt=await discharge();
+  if(timeout){expect(acceptReceipt).toBe(true);expect(await discharge()).toBe(false);}
+  else expect(await discharge()).toEqual(acceptReceipt);
   await expect(privSend(owner.id,{...accept,idempotencyKey:randomUUID()})).rejects.toThrow();
   const settled=(await run()).data.combat,settledActor=settled.combatants.find(c=>c.id===heroId)!;
   expect((await storage())?.state.charge).toBeNull();expect((await storage())?.state.pending).toBeNull();
   const damage=settled.log.slice(beforeDischarge.log.length).find(e=>e.tag==="equipment-spell-storage-discharge");
   expect(damage?.dice).toHaveLength(cl===12?0:5);
-  if(cl===12){const roll=settled.interactiveRolls?.recentResolved.find(r=>r.continuation.kind==="private-spell-storage-sr");expect(roll?.result?.passed).toBe(false);expect(roll?.result?.bonus).toBe(12);}
+  if(cl===12){const roll=settled.interactiveRolls?.recentResolved.find(r=>r.continuation.kind==="private-spell-storage-sr");expect(roll?.result?.passed).toBe(false);expect(roll?.result?.bonus).toBe(12);expect(roll?.resolutionSource).toBe(timeout?"timeout":"manual");}
   expect(settled.log.filter(e=>e.type==="hit")).toEqual(beforeDischarge.log.filter(e=>e.type==="hit"));
   expect(settledActor.preparedEntries).toEqual(beforeDischarge.combatants.find(c=>c.id===heroId)?.preparedEntries);
   expect(settled.combatants.find(c=>c.id===targetId)?.hp).toBe(beforeDischarge.combatants.find(c=>c.id===targetId)!.hp-damage!.dealt!);

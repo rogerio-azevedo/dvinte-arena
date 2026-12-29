@@ -110,6 +110,7 @@ import type {
 } from "./types";
 
 export interface InteractiveCombatHooks {
+  canResolvePrivateSpellStorageSr?:()=>boolean;
   r4HostContext?:()=>R4RuntimeHostContext|undefined;
   log: (state: CombatState, event: CombatEvent) => void;
   hurt: (state: CombatState, target: Combatant, amount: number, opts?: DamageOptions | CombatEvent["type"]) => number;
@@ -1990,7 +1991,7 @@ function resolveSinglePendingRoll(
 
     case "private-spell-storage-sr": {
       const caster=state.combatants.find(c=>c.id===cont.casterId),target=state.combatants.find(c=>c.id===cont.targetId);
-      if(!caster||!target||req.authorizedController!=="player"||req.authorizedOwnerUserId!==caster.ownerId||
+      if(!hooks.canResolvePrivateSpellStorageSr?.()||!caster||!target||req.authorizedController!=="player"||req.authorizedOwnerUserId!==caster.ownerId||
          (source!=="timeout"&&(source!=="manual"||resolvedByUserId!==caster.ownerId))||
          req.bonus!==12||cont.cl!==12||req.dc!==cont.sr)throw Error("RM de arma armazenadora indisponível.");
       const roll=rollD20(rng),total=roll+cont.cl,passed=total>=cont.sr;

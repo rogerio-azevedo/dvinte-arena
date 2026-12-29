@@ -221,6 +221,7 @@ describe("Spell Storing private detached real strike and discharge bridge",()=>{
   expect(offered.ledger).toEqual(strike.ledger);expect(offered.combat.rngState).toEqual(strike.combat.rngState);
   const req=offered.combat.interactiveRolls!.pending[0]!;
   expect(req.kind).toBe("spell-resistance");expect(req.authorizedOwnerUserId).toBe("owner");expect(req.bonus).toBe(12);
+  expect(()=>applyAction(offered.combat,{type:"resolve-roll",actorId:uid,rollRequestId:req.id},{rollResolutionSource:"manual",rollResolvedByUserId:"owner",nowMs:5000})).toThrow();
   const input={runId:"bridge-run",hitId:"strike-1",opId:"roll-sr",rollId:req.id,nowMs:5000};
   const hp=findTarget(offered.combat).hp;
   expect(()=>resolveVerifiedSpellStorageSr(offered.combat,{...auth,authenticatedUserId:"intruder"},offered.ledger,f.e.items,input)).toThrow();
