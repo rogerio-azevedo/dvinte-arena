@@ -1158,6 +1158,7 @@ export interface AttackProfile {
   equipmentWeaponV7?: import("./equipment-property-runtime/weapon-v7-riders").EquipmentWeaponV7Certificate;
   /** Certificado independente Vicious / Disruption. */
   equipmentWeaponV8?: import("./equipment-property-runtime/weapon-v8-riders").EquipmentWeaponV8Certificate;
+  equipmentWeaponV12?: import("./equipment-property-runtime/weapon-v12-throwing").WeaponThrowCertificate;
   equipmentWeaponV10?: import("./equipment-property-runtime/weapon-v10-riders").EquipmentWeaponV10Certificate;
   /** Arma natural/desarmada para fins de agarrar. */
   unarmed?: boolean;
@@ -1277,6 +1278,7 @@ export type CombatActionType =
   | "swap-weapon"
   | "use-item"
   | "major-cloak-command"
+  | "throw-weapon"
   | "weapon-defending-allocation"
   | "weapon-element-command"
   | "grapple-start"
@@ -1794,6 +1796,8 @@ export interface Combatant {
   attacks: AttackProfile[];
   weaponItemId?: string;
   weaponTwoHanded?: boolean;
+  weaponInFlight?: import("./equipment-property-runtime/weapon-v12-throwing").InFlightWeapon;
+  weaponThrownEmptyHand?: boolean;
   spareWeapons?: { itemId: string; attack: AttackProfile; twoHanded: boolean; ready?: boolean }[];
   /** Armas largadas no chão durante a luta. */
   droppedWeapons?: {
@@ -2180,6 +2184,7 @@ export interface CombatState {
   /** Relógio autoritativo de jogo (`restEpoch`, `day`, `elapsedSeconds`) para o ledger da Armadura da Forma Dracônica. */
   dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
   /** Explicit host-provided durable day ledger; never initialized by combat entry. */
+  weaponThrowingPractice?: true;
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
   /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
   alignWeaponPilot?: true;
