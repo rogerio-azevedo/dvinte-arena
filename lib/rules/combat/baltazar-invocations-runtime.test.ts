@@ -444,3 +444,66 @@ describe("Invocation rider stacking matches Complete Arcane",()=>{
     expect(result.chosen.type).toBe("extinguish-brimstone");
   });
 });
+
+describe("Glaive opportunity P3 at top-level non-movement action boundaries",()=>{
+ function setup(kind:"ranged"|"stand"|"invocation"="ranged"){
+  const {combat,actorId,enemyId}=fixture();const reactor=unit(combat,actorId),mover=unit(combat,enemyId);
+  mover.kind="pc";mover.ownerId="synthetic-opponent";mover.hp=mover.maxHp=1000;mover.bab=8;mover.speed=30;mover.saves={ref:-20,fort:-20,will:-20};
+  reactor.eldritchGlaiveActive={reachFeet:10,essenceId:"hellrime-blast",hellfireOnAoo:false};reactor.flatFooted=false;reactor.aooRemaining=1;
+  mover.attacks=[{id:"bow",name:"Arco sintético",kind:"ranged",damage:"1d6",damageType:"piercing",critRange:20,critMultiplier:3,rangeIncrement:100,reachFeet:0,attackBonus:100,damageBonus:0}];
+  if(kind==="stand")addCondition(mover,"prone");
+  if(kind==="invocation"){
+   mover.warlockClassLevel=reactor.warlockClassLevel;mover.effectiveInvokingLevel=reactor.effectiveInvokingLevel;mover.invocationCasterLevel=reactor.invocationCasterLevel;mover.warlockInvocations=["see-the-unseen","eldritch-glaive"];mover.eldritchBlastDice=reactor.eldritchBlastDice;mover.concentration=100;
+  }
+  combat.interactiveRolls=createInteractiveRollsState({enabled:true},"combat");setTurn(combat,enemyId);
+  return {combat,actorId,enemyId,mover,reactor};
+ }
+ test.each(["attack","full-attack"] as const)("a ranged %s waits for human essence save and only then attacks once",type=>{
+  const {combat,actorId,enemyId}=setup();const act=getLegalActions(combat,enemyId).find(a=>a.type===type&&a.targetId===actorId)!;expect(act).toBeTruthy();
+  const paused=applyAction(combat,act,{aooMode:"auto",nowMs:2000});
+  const req=paused.interactiveRolls!.pending[0]!;expect(req.continuation).toMatchObject({kind:"warlock-essence-save",aooResume:{pending:{warlockEssencePauseAllowed:true,interrupted:{type}}}});
+  expect(req.actorId).toBe(enemyId);
+  const projected=projectInteractiveRollsForViewer(paused.interactiveRolls,{viewerRole:"player",viewerUserId:"synthetic-opponent",hiddenCombatantIds:new Set([actorId])});
+  expect(projected?.pending[0]?.continuation).toEqual({kind:"warlock-essence-save"});expect(projected?.pending[0]?.sourceActorId).toBeUndefined();
+  expect(()=>applyAction(paused,{type:"resolve-roll",actorId,rollRequestId:req.id},{rollResolvedByUserId:"synthetic-owner"})).toThrow();
+  expect(paused.log.filter(e=>e.actorId===enemyId&&(e.type==="hit"||e.type==="miss"))).toHaveLength(0);expect(unit(paused,enemyId).usedStandard).toBe(false);expect(unit(paused,actorId).aooRemaining).toBe(0);
+  expect(()=>applyAction(paused,{type:"end-turn",actorId:enemyId})).toThrow();
+  const action={type:"resolve-roll",actorId:enemyId,rollRequestId:req.id} as const;
+  const finished=applyAction(JSON.parse(JSON.stringify(paused)),action,{nowMs:req.availableAtMs});
+  expect(finished.log.filter(e=>e.actorId===enemyId&&(e.type==="hit"||e.type==="miss")).length).toBe(type==="attack"?1:2);expect(unit(finished,enemyId).usedStandard).toBe(true);expect(finished.log.filter(e=>e.type==="aoo")).toHaveLength(1);
+  expect(finished.interactiveRolls?.pending.some(r=>r.id===req.id)).toBe(false);
+  const repeat=applyAction(finished,action,{nowMs:req.availableAtMs});expect(repeat.rngState).toBe(finished.rngState);expect(repeat.log).toEqual(finished.log);
+ });
+ test("stand-up stays prone through save; two automatic glaive reactors each pause before one move debit",()=>{
+  const {combat,actorId,enemyId,reactor}=setup("stand");
+  const second=structuredClone(reactor);second.id="synthetic-second-warlock";second.ownerId="another-synthetic-owner";second.position={x:4,y:3};combat.combatants.push(second);
+  const stand=getLegalActions(combat,enemyId).find(a=>a.type==="stand-up")!;expect(stand).toBeTruthy();
+  const first=applyAction(combat,stand,{aooMode:"auto",nowMs:2000});const a=first.interactiveRolls!.pending[0]!;
+  expect(unit(first,enemyId).conditions).toContain("prone");expect(unit(first,enemyId).usedMove).toBe(false);expect(unit(first,actorId).aooRemaining).toBe(0);expect(unit(first,second.id).aooRemaining).toBe(1);
+  const pausedAgain=applyAction(first,{type:"resolve-roll",actorId:enemyId,rollRequestId:a.id},{nowMs:a.availableAtMs});const b=pausedAgain.interactiveRolls!.pending[0]!;
+  expect(b.id).not.toBe(a.id);expect(b.continuation).toMatchObject({kind:"warlock-essence-save",actorId:second.id,aooResume:{pending:{warlockEssencePauseAllowed:true,interrupted:{type:"stand-up"}}}});
+  expect(unit(pausedAgain,enemyId).conditions).toContain("prone");expect(unit(pausedAgain,enemyId).usedMove).toBe(false);expect(unit(pausedAgain,second.id).aooRemaining).toBe(0);
+  const finished=applyAction(pausedAgain,{type:"resolve-roll",actorId:enemyId,rollRequestId:b.id},{nowMs:b.deadlineAtMs!,rollResolutionSource:"timeout"});
+  expect(finished.interactiveRolls!.recentResolved.find(r=>r.id===b.id)?.resolutionSource).toBe("timeout");
+  expect(unit(finished,enemyId).conditions).not.toContain("prone");expect(unit(finished,enemyId).movedFeet).toBe(30);expect(unit(finished,enemyId).movedThisTurn).toBe(true);expect(finished.log.filter(e=>e.type==="stand-up")).toHaveLength(1);expect(finished.log.filter(e=>e.type==="aoo")).toHaveLength(2);
+ });
+ test("invocation damage concentration occurs only after manual essence save and action spends once",()=>{
+  const {combat,actorId,enemyId}=setup("invocation");const act=getLegalActions(combat,enemyId).find(a=>a.type==="warlock-invocation"&&a.abilityId==="see-the-unseen"&&!a.defensive)!;expect(act).toBeTruthy();
+  const paused=applyAction(combat,act,{aooMode:"auto",nowMs:2000});const req=paused.interactiveRolls!.pending[0]!;expect(req.continuation).toMatchObject({kind:"warlock-essence-save",aooResume:{pending:{interrupted:{type:"warlock-invocation"},initiatorHpBefore:1000}}});
+  expect(paused.log.some(e=>e.type==="concentration"&&e.actorId===enemyId)).toBe(false);expect(unit(paused,enemyId).usedStandard).toBe(false);
+  const finished=applyAction(paused,{type:"resolve-roll",actorId:enemyId,rollRequestId:req.id},{nowMs:req.availableAtMs});
+  expect(finished.log.filter(e=>e.type==="concentration"&&e.actorId===enemyId)).toHaveLength(1);expect(hasActiveSeeInvisibility(finished,unit(finished,enemyId),unit(finished,actorId))).toBe(true);expect(unit(finished,enemyId).usedStandard).toBe(true);expect(unit(finished,actorId).aooRemaining).toBe(0);
+ });
+
+ test("item use pauses before consuming a potion and resumes exactly one charge",()=>{
+  const {combat,actorId,enemyId,mover}=setup();mover.hp=900;mover.consumableInstances=[{instanceId:"potion",itemId:"potion-cure-light",kind:"potion",namePt:"Poção",spellId:"cure-light-wounds",casterLevel:1,charges:2,maxCharges:2}];
+  const action=getLegalActions(combat,enemyId).find(a=>a.type==="use-item"&&a.consumableInstanceId==="potion")!;expect(action).toBeTruthy();const paused=applyAction(combat,action,{aooMode:"auto",nowMs:2000}),req=paused.interactiveRolls!.pending[0]!;
+  expect(req.continuation).toMatchObject({kind:"warlock-essence-save",aooResume:{pending:{interrupted:{type:"use-item",consumableInstanceId:"potion"}}}});expect(unit(paused,enemyId).consumableInstances![0]!.charges).toBe(2);
+  const next=applyAction(paused,{type:"resolve-roll",actorId:enemyId,rollRequestId:req.id},{nowMs:req.availableAtMs});expect(unit(next,enemyId).consumableInstances![0]!.charges).toBe(1);expect(unit(next,enemyId).usedItemInstances![0]).toEqual({instanceId:"potion",itemId:"potion-cure-light",chargesSpent:1});expect(unit(next,enemyId).usedStandard).toBe(true);expect(unit(next,actorId).aooRemaining).toBe(0);
+ });
+ test.each(["eldritch-blast","eldritch-glaive"] as const)("%s after automatic opportunity waits before concentration and resource commitment",kind=>{
+  const {combat,actorId,enemyId}=setup("invocation");const action=getLegalActions(combat,enemyId).find(a=>a.type===kind&&a.targetId===actorId&&!a.defensive&&!a.hellfire&&!a.essenceId)!;expect(action).toBeTruthy();
+  const paused=applyAction(combat,action,{aooMode:"auto",nowMs:2000}),req=paused.interactiveRolls!.pending[0]!;expect(req.continuation).toMatchObject({kind:"warlock-essence-save",aooResume:{pending:{interrupted:{type:kind},initiatorHpBefore:1000}}});expect(unit(paused,enemyId).usedStandard).toBe(false);
+  const next=applyAction(paused,{type:"resolve-roll",actorId:enemyId,rollRequestId:req.id},{nowMs:req.availableAtMs});expect(next.log.filter(e=>e.type==="concentration"&&e.actorId===enemyId)).toHaveLength(1);expect(unit(next,enemyId).usedStandard).toBe(true);expect(unit(next,enemyId).usedFullRound).toBe(kind==="eldritch-glaive");expect(unit(next,actorId).aooRemaining).toBe(0);
+ });
+});
