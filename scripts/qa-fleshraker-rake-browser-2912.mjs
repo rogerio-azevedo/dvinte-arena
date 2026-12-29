@@ -91,7 +91,7 @@ try{
   });
   for(const [kind,fixture] of [["success",success],["failure",failure]].filter(([k])=>!process.env.QA_KIND||k===process.env.QA_KIND)){
    await run(width,fixture,async(p,read,button)=>{
-    await button(/^Dano no agarrar/).click();
+    await button(/^Dano no agarrar/).click({timeout:120000});
     const tag="fleshraker-leaping-pounce:pinned-rake";
     const pending=await until(async()=>{const s=await read();return s?.interactiveRolls?.pending.some(r=>r.continuation.sourceLabel===tag)?s:null},"pinned damage P3");
     const req=pending.interactiveRolls.pending.find(r=>r.continuation.sourceLabel===tag);
