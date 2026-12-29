@@ -1,3 +1,5 @@
+import {beginDancing,planDancingRound,settleDancingRound,retrieveDancing,type DancingLedger} from "../equipment-property-runtime/dancing-contract";
+import {makeCombatant} from "./factory";
 import {GHOST_TOUCH_ID,SEEKING_ID,incorporealTarget,incorporealWeaponGate,isVersionedManufacturedPhysical,validWeaponV11Certificate} from "../equipment-property-runtime/weapon-v11-riders";
 import { availableThrow,dropOrLaunch,markThrownMovement,settleReturningAtTurnStart } from "../equipment-property-runtime/weapon-v12-throwing";
 import { BRILLIANT_ENERGY_ID, MIGHTY_CLEAVING_ID, brilliantEnergyTarget, validWeaponV10Certificate } from "../equipment-property-runtime/weapon-v10-riders";
@@ -15607,6 +15609,109 @@ export function beginVerifiedInvisibilityPurgeSelfCast(state:CombatState,input:{
   caster.activeEffects=[...(caster.activeEffects??[]),effect];
   log(next,{type:"cast",actorId:caster.id,message:`${caster.name} conjura Purga de Invisibilidade (em si).`});
   return next;
+}
+
+/** Detached isolated training bridge, never exposed in legal actions or a
+ * public route. The physical weapon is not inserted as a creature/collision
+ * body, does not threaten or react, and uses a virtual attack profile with
+ * neutral ability scores solely for the actual canonical resolveAttack.
+ * Caller must keep combat and private ledger together. The next step is
+ * binding this to a persistent host-owned custody and turn scheduler. */
+export interface DetachedDancingPractice {
+  readonly ledger:DancingLedger;
+  readonly physicalAttack:AttackProfile;
+}
+type DancingAuthority=Parameters<typeof beginDancing>[0];
+type DancingItems=Parameters<typeof beginDancing>[1]["items"];
+function dancingPracticeOwner(state:CombatState,auth:DancingAuthority){
+  const actor=state.combatants.find(c=>c.id===auth.actorId);
+  if(state.weaponThrowingPractice!==true||state.status!=="active"||!auth.authorizedHost||!auth.isolatedPractice||
+    !actor||actor.ownerId!==auth.ownerId||actor.kind!=="pc"||actor.team!=="party"||actor.size!=="medium"||
+    state.initiative[state.turnIndex]?.id!==actor.id||hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||
+    !canAct(actor)||hasCondition(actor,"disabled")||hasCondition(actor,"grappled")||actor.activeTransformation||actor.meldedEquipment||
+    actor.shieldItemId&&actor.shieldItemId!=="none"||actor.pendingSpellCast||actor.attackSequence||actor.weaponInFlight||
+    (actor.activeEffects?.length??0)>0||state.zones?.length||state.combatants.some(c=>c.team===actor.team&&c.id!==actor.id)||isCombatantAirborne(state.map,actor)||hasAntimagicSuppressionAt(state,actor))throw Error("Arma dançarina indisponível no treino.");
+  return actor;
+}
+export function beginDetachedDancingPractice(state:CombatState,auth:DancingAuthority,items:DancingItems,input:{instanceId:string;opId:string;recordAbsentUnderLock:boolean}){
+  const actor=dancingPracticeOwner(state,auth);
+  if(actor.attacks.length!==1||actor.usedStandard||actor.usedFullRound||!hasStandardAction(actor)||hasCondition(actor,"prone"))throw Error("Arma dançarina indisponível no treino.");
+  const oldAttack=structuredClone(actor.attacks[0]!);
+  const next=cloneState(state),owner=currentActor(next);
+  owner.attacks=[{id:"unarmed-strike",name:"Ataque desarmado",kind:"melee",damage:"1d3",damageType:"bludgeoning",critRange:20,critMultiplier:2,
+    rangeIncrement:0,reachFeet:5,attackBonus:0,damageBonus:0,unarmed:true,light:true,defaultNonlethal:!hasFeat(owner,"improved-unarmed-strike")}];
+  owner.weaponItemId="unarmed-strike";owner.weaponTwoHanded=false;
+  spendStandardAction(owner);syncMoveFlag(owner);
+  const started=beginDancing(auth,{actor,items,round:state.round,ownerTurn:true,antimagic:false,opId:input.opId},input.instanceId,owner,input.recordAbsentUnderLock);
+  if(!started.ok)throw Error("Arma dançarina indisponível no treino.");
+  log(next,{type:"info",actorId:owner.id,tag:"equipment-dancing-private-launch",message:"Arma dançarina liberada no treino."});
+  return {combat:next,custody:{ledger:started.ledger,physicalAttack:oldAttack} satisfies DetachedDancingPractice};
+}
+function dancingSimpleTarget(state:CombatState,owner:Combatant,target:Combatant){
+  return target.team!==owner.team&&!target.ownerId&&target.kind==="monster"&&target.hp>0&&isTargetableEnemy(target)&&target.creatureType?.toLowerCase()==="humanoid"&&
+    !target.pendingSpellCast&&!target.activeTransformation&&!target.hellfireShieldArmed&&!incorporealTarget(target)&&!(target.activeEffects?.length)&&
+    !isCombatantAirborne(state.map,target)&&combatantElevationFeet(state.map,owner)===combatantElevationFeet(state.map,target)&&!hasAntimagicSuppressionAt(state,target)&&combatDistanceFeet(state,owner,target)===5&&
+    seekingTargetPerceived(state,owner,target)&&hasCombatantLineOfEffect(state,owner,target);
+}
+export function runDetachedDancingPracticeRound(state:CombatState,auth:DancingAuthority,items:DancingItems,custody:DetachedDancingPractice,input:{opId:string;targetIds:readonly string[]}){
+  const actor=dancingPracticeOwner(state,auth),ledger=custody.ledger,original=custody.physicalAttack;
+  if(actor.weaponItemId!=="unarmed-strike"||actor.attacks.length!==1||!actor.attacks[0]?.unarmed||
+    original.id!==ledger.weapon.attackId||original.equipmentPhysicalInstanceId!==ledger.instanceId||
+    original.damage!==ledger.weapon.damageDice||original.kind!=="melee"||original.unarmed)throw Error("Posse da arma dançarina indisponível.");
+  const adjacent=state.combatants.filter(c=>c.team!==actor.team&&c.hp>0&&isTargetableEnemy(c)&&combatDistanceFeet(state,actor,c)<=5);
+  // No hidden or special creature is silently ignored or surfaced as a
+  // target. This deliberately rejects those fixtures until the real host
+  // supports perception, reactions, objects and item-specific continuations.
+  if(adjacent.some(c=>!dancingSimpleTarget(state,actor,c)))throw Error("Treino de arma dançarina indisponível.");
+  if(input.targetIds.some(id=>!adjacent.some(c=>c.id===id)))throw Error("Treino de arma dançarina indisponível.");
+  const targetEvidence=input.targetIds.map(targetId=>({targetId,preciselyPerceived:true,edgeDistanceFeet:5,lineOfEffect:true,hostileCreature:true}));
+  const ctx={actor,items,round:state.round,ownerTurn:true,antimagic:false,opId:input.opId};
+  const planned=planDancingRound(auth,ctx,ledger,ledger.revision,targetEvidence,adjacent.length===0);
+  if(!planned.ok)throw Error("Treino de arma dançarina indisponível.");
+  const next=cloneState(state),owner=currentActor(next),rng=restoreRng(next.rngState);
+  const attack:AttackProfile={id:original.id,name:"Arma dançarina",kind:"melee",damage:ledger.weapon.damageDice,damageType:ledger.weapon.damageType,critRange:ledger.weapon.critRange,
+    critMultiplier:ledger.weapon.critMultiplier,rangeIncrement:0,reachFeet:5,attackBonus:ledger.weapon.enhancement,damageBonus:ledger.weapon.enhancement,magical:true,
+    enhancementBonus:ledger.weapon.enhancement};
+  // Virtual source shares activator id/space only for canonical geometry and
+  // log attribution; it is never registered in initiative or actor arrays.
+  const virtual=makeCombatant({id:owner.id,name:"Arma dançarina",team:owner.team,position:{...owner.position},abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},
+    hp:1,bab:ledger.weapon.bab,attacks:[attack],kind:"pc",size:"medium"});
+  virtual.weaponItemId=attack.id;
+  const attempts:{targetId:string;attackBonus:number}[]=[];
+  for(const [index,targetId] of input.targetIds.entries()){
+    const target=next.combatants.find(c=>c.id===targetId);
+    if(!target||!dancingSimpleTarget(next,owner,target))throw Error("Treino não suporta retarget após morte.");
+    resolveAttack(next,virtual,target,attack,rng,{skipProvoke:true,forbidExtraAttacks:true,iterativePenalty:-5*index});
+    attempts.push({targetId,attackBonus:planned.attackBonuses[index]!});
+    if(hasPendingCombatResolution(next)||hasBlockingPendingRolls(next))throw Error("Treino exige continuação não homologada.");
+  }
+  const dropping=ledger.roundsCompleted===3;
+  if(dropping){
+    owner.droppedWeapons=[...(owner.droppedWeapons??[]),{itemId:original.id,attack:structuredClone(original),twoHanded:false,position:{...owner.position}}];
+    log(next,{type:"info",actorId:owner.id,tag:"equipment-dancing-private-drop",message:"Arma dançarina cai ao chão."});
+  }
+  const settled=settleDancingRound(auth,ctx,ledger,ledger.revision,targetEvidence,adjacent.length===0,{runId:ledger.runId,instanceId:ledger.instanceId,round:state.round,
+    attempts,source:"dancing-weapon",noOwnerSpend:actor.usedStandard===owner.usedStandard&&actor.usedMove===owner.usedMove&&actor.usedFullRound===owner.usedFullRound,
+    noAoo:true,canonicalExecuted:true,...(dropping?{droppedAtOwnerPosition:{...owner.position}}:{})});
+  if(!settled.ok)throw Error("Treino de arma dançarina indisponível.");
+  next.rngState=rng.state();checkEnd(next);
+  return {combat:next,custody:{ledger:settled.ledger,physicalAttack:original} satisfies DetachedDancingPractice};
+}
+
+/** A free recovery by the activating actor in the private training bridge;
+ * valid exact item + demonstrably unoccupied hand. Preserve cooldown in
+ * returned ledger; never initialize an empty cycle after retrieval. */
+export function retrieveDetachedDancingPractice(state:CombatState,auth:DancingAuthority,items:DancingItems,custody:DetachedDancingPractice,opId:string){
+  const actor=dancingPracticeOwner(state,auth),ledger=custody.ledger,physical=custody.physicalAttack;
+  if(actor.weaponItemId!=="unarmed-strike"||actor.attacks.length!==1||!actor.attacks[0]?.unarmed||physical.id!==ledger.weapon.attackId||
+    physical.equipmentPhysicalInstanceId!==ledger.instanceId||physical.kind!=="melee"||physical.unarmed)throw Error("Mão livre e arma dançarina exigidas.");
+  const next=cloneState(state),owner=currentActor(next);
+  owner.attacks=[structuredClone(physical)];owner.weaponItemId=physical.id;owner.weaponTwoHanded=false;
+  const ctx={actor,items,round:state.round,ownerTurn:true,antimagic:false,opId};
+  const restored=retrieveDancing(auth,ctx,ledger,ledger.revision,{...ctx,actor:owner},{freeHand:true,freeAction:true,noDuplicate:true});
+  if(!restored.ok)throw Error("Recuperação de arma dançarina indisponível.");
+  log(next,{type:"info",actorId:owner.id,tag:"equipment-dancing-private-retrieve",message:"Arma dançarina recuperada em ação livre."});
+  return {combat:next,custody:{ledger:restored.ledger,physicalAttack:physical} satisfies DetachedDancingPractice};
 }
 
 /** Pure eligibility shared by the private Mesa pilot projection and execution. */

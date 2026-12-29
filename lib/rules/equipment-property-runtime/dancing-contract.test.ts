@@ -1,3 +1,5 @@
+import {applyAction,startCombat,beginDetachedDancingPractice,runDetachedDancingPracticeRound,retrieveDetachedDancingPractice} from "../combat/engine";
+import {makeCombatant} from "../combat/factory";
 import {describe,expect,it} from "vitest";
 import {applyEconomyCommand,previewComposedPurchase} from "@/lib/server/economy";
 import {equipItemByInstance} from "@/lib/game/inventory";
@@ -87,5 +89,67 @@ describe("Dancing lifecycle — private pre-runtime contract",()=>{
   const restored=unwrap(retrieveDancing(authority,c,ledger,ledger.revision,after,{freeHand:true,freeAction:true,noDuplicate:true}));
   expect(restored.cooldownUntilRound).toBe(8);expect(retrievedCooldownAllowsNewLaunch(restored,7)).toBe(false);expect(retrievedCooldownAllowsNewLaunch(restored,8)).toBe(true);
   expect(retrieveDancing(authority,c,restored,restored.revision,after,{freeHand:true,freeAction:true,noDuplicate:true}).ok).toBe(false);
+ });
+});
+
+
+describe("Dancing detached training bridge — real combat damage, no public ingress",()=>{
+ function practice(){
+  const f=fixture();
+  const target=makeCombatant({id:"target",name:"Humanoide QA",team:"monsters",position:{x:3,y:2},abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},
+   creatureType:"Humanoid",hp:1000,bab:1,attacks:[]});
+  const state=startCombat({seed:13,party:[f.ctx.actor],monsters:[target],map:{width:10,height:10,walls:[]},rulesVersion:"checks-v3"});
+  // Explicitly synthetic isolated tactical-practice fixture, not a flag
+  // installed on normal arena/Story/Mesa routes.
+  state.weaponThrowingPractice=true;state.turnIndex=state.initiative.findIndex(x=>x.id===authority.actorId);
+  return {...f,state};
+ }
+ it("launch debits standard once, releases the exact weapon, then canonical independent iterative strikes and drop after four actual owner turns",()=>{
+  const f=practice(),ownerId=authority.actorId,source=(s:typeof f.state)=>s.combatants.find(c=>c.id===ownerId)!;
+  const started=beginDetachedDancingPractice(f.state,authority,f.ctx.items,{instanceId:f.instanceId,opId:"launch",recordAbsentUnderLock:true});
+  expect(source(f.state).usedStandard).toBe(false);expect(source(started.combat).usedStandard).toBe(true);expect(source(started.combat).attacks[0]?.unarmed).toBe(true);
+  expect(started.combat.combatants).toHaveLength(2);expect(started.combat.initiative).toEqual(f.state.initiative);
+  let next=started;
+  for(let i=0;i<4;i++){
+   if(i){
+    for(let t=0;t<next.combat.initiative.length;t++){
+     const current=next.combat.initiative[next.combat.turnIndex]!.id;
+     next={...next,combat:applyAction(next.combat,{type:"end-turn",actorId:current})};
+     if(next.combat.initiative[next.combat.turnIndex]?.id===ownerId)break;
+    }
+   }
+   const before=next.combat,ownerBefore=source(before);
+   const completed=runDetachedDancingPracticeRound(before,authority,f.ctx.items,next.custody,{opId:"round-"+i,targetIds:["target","target","target"]});
+   expect(completed.custody.ledger.roundsCompleted).toBe(i+1);
+   expect(source(completed.combat).usedStandard).toBe(ownerBefore.usedStandard);expect(source(completed.combat).usedMove).toBe(ownerBefore.usedMove);
+   expect(source(completed.combat).attacks[0]?.id).toBe("unarmed-strike");expect(completed.combat.combatants).toHaveLength(2);
+   expect(()=>runDetachedDancingPracticeRound(completed.combat,authority,f.ctx.items,completed.custody,{opId:"retry-"+i,targetIds:["target","target","target"]})).toThrow();
+   const newEvents=completed.combat.log.slice(before.log.length);
+   expect(newEvents.filter(e=>e.type==="hit"||e.type==="miss").map(e=>e.bonus)).toEqual([14,9,4]);
+   for(const event of newEvents.filter(e=>e.type==="damage"))expect(event.bonus).toBe(event.dice?.length);
+   next=completed;
+  }
+  const victim=next.combat.combatants.find(c=>c.id==="target")!;
+  expect(victim.hp).toBeLessThan(1000);expect(next.custody.ledger.phase).toBe("dropped");
+  expect(source(next.combat).droppedWeapons?.filter(w=>w.attack.equipmentPhysicalInstanceId===f.instanceId)).toHaveLength(1);
+ });
+ it("actual free recovery restores original attack profile and exact custody, keeps spent activation but no extra action",()=>{
+  const f=practice(),launched=beginDetachedDancingPractice(f.state,authority,f.ctx.items,{instanceId:f.instanceId,opId:"launch",recordAbsentUnderLock:true});
+  const one=runDetachedDancingPracticeRound(launched.combat,authority,f.ctx.items,launched.custody,{opId:"round1",targetIds:["target","target","target"]});
+  const after=retrieveDetachedDancingPractice(one.combat,authority,f.ctx.items,one.custody,"retrieve");
+  const owner=after.combat.combatants.find(x=>x.id===authority.actorId)!;
+  expect(owner.usedStandard).toBe(true);expect(owner.attacks).toEqual(f.state.combatants.find(x=>x.id===authority.actorId)?.attacks);
+  expect(owner.droppedWeapons??[]).toHaveLength(0);
+  expect(after.custody.ledger.phase).toBe("retrieved");
+  expect(retrievedCooldownAllowsNewLaunch(after.custody.ledger,one.combat.round+3)).toBe(false);
+  expect(retrievedCooldownAllowsNewLaunch(after.custody.ledger,one.combat.round+4)).toBe(true);
+  expect(()=>retrieveDetachedDancingPractice(after.combat,authority,f.ctx.items,after.custody,"retry")).toThrow();
+ });
+ it("not available in other game surfaces, no owner slot or standard action spent on bad target",()=>{
+  const f=practice(),input={instanceId:f.instanceId,opId:"launch",recordAbsentUnderLock:true};
+  expect(()=>beginDetachedDancingPractice({...f.state,weaponThrowingPractice:undefined},authority,f.ctx.items,input)).toThrow();
+  const started=beginDetachedDancingPractice(f.state,authority,f.ctx.items,input),before=JSON.stringify(started);
+  expect(()=>runDetachedDancingPracticeRound(started.combat,authority,f.ctx.items,started.custody,{opId:"bad",targetIds:["target","hidden","target"]})).toThrow();
+  expect(JSON.stringify(started)).toBe(before);
  });
 });
