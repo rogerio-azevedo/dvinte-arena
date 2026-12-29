@@ -85,6 +85,34 @@ describe("Baltazar 29/12: known invocations across public paths and utility runt
   expect(getLegalActions(combat,actorId).some(a=>a.type==="eldritch-glaive")).toBe(false);
  });
 
+ test("All three known essences execute with the long-range spear, real damage and correct continuing effects",()=>{
+  const cases=[
+    {id:"brimstone-blast",spec:"invocation:brimstone-burn",extra:{dotDamageDice:"2d6",dotDamageType:"fire",remainingRounds:2}},
+    {id:"hellrime-blast",spec:"invocation:hellrime-dex-penalty",extra:{abilityBonus:{dex:-4},remainingRounds:100}},
+    {id:"vitriolic-blast",spec:"invocation:vitriolic-acid",extra:{dotDamageDice:"2d6",dotDamageType:"acid",remainingRounds:2}},
+  ] as const;
+  for(const item of cases){
+    const {combat,actorId,enemyId}=fixture();
+    combat.map.width=70;
+    const foe=unit(combat,enemyId);foe.position={x:40,y:2};foe.hp=foe.maxHp=1000;
+    expect(getLegalActions(combat,actorId).some(a=>a.type==="eldritch-blast"&&a.targetId===enemyId&&!a.shapeId)).toBe(false);
+    const action=getLegalActions(combat,actorId).find(a=>a.type==="eldritch-blast"&&a.targetId===enemyId&&a.shapeId==="eldritch-spear"&&a.essenceId===item.id&&!a.hellfire&&!a.defensive)!;
+    expect(action).toBeDefined();
+    let result:CombatState|undefined;
+    for(let i=1;i<300;i++){
+      combat.rngState=i*9973;
+      const attempt=applyAction(combat,action);
+      if(unit(attempt,enemyId).activeEffects?.some(e=>e.effectSpecId===item.spec)){result=attempt;break;}
+    }
+    expect(result).toBeDefined();
+    const victim=unit(result!,enemyId);
+    expect(victim.hp).toBeLessThan(1000);
+    expect(victim.activeEffects?.find(e=>e.effectSpecId===item.spec)).toMatchObject(item.extra);
+    expect(unit(result!,actorId).usedStandard).toBe(true);
+    expect(unit(result!,actorId).abilityDamage?.con??0).toBe(0);
+  }
+ });
+
  test("See the Unseen is one self-only dispensable 24h effect, no slot or CON, detection is real",()=>{
   const {combat,actorId,enemyId}=fixture();
   const before=unit(combat,actorId);
