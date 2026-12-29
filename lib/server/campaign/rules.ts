@@ -795,9 +795,17 @@ export function transition(
   let next: CampaignSaveV1;
   let freshPrepared=false;
   const prepareFresh=(candidate:CampaignSaveV1)=>{
-    if(!options?.prepareFreshStoryCombat||freshPrepared||!freshStoryCombatKind(save,candidate))return candidate;
+    const freshKind=freshStoryCombatKind(save,candidate);
+    if(freshPrepared||!freshKind)return candidate;
     freshPrepared=true;
-    return applyFreshStoryCombatHook(save,candidate,options.prepareFreshStoryCombat);
+    const prepared=applyFreshStoryCombatHook(save,candidate,options?.prepareFreshStoryCombat);
+    // P1A definitive server Story main encounter only. Existing saves, night
+    // encounters and other hosts are untouched; no client-supplied marker.
+    const combat=prepared.activeCombat;
+    if(freshKind==="main"&&combat?.status==="active"&&combat.interactiveRolls?.enabled&&combat.interactiveRolls.phase==="initiative"&&combat.actionLog.length===0){
+      return {...prepared,activeCombat:{...combat,fleshrakerStoryTrip:true as const}};
+    }
+    return prepared;
   };
   if (cmd.type === "act") {
     const combat = save.activeCombat;

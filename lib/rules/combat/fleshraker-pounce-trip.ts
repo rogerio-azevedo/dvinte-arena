@@ -1,5 +1,5 @@
 /** First opposed step of the MM III pp.40–41 Bote Saltador chain.
- * Only fresh isolated training. The later grapple/pin and shared-square
+ * Fresh isolated training or server-authoritative Story main encounter. The later grapple/pin and shared-square
  * placement (including failed grapple) remain explicit adjudication. */
 import { abilityModifier, SIZE_MANEUVER_MOD } from "../character";
 import { activeNegativeLevels } from "../negative-levels";
@@ -13,6 +13,7 @@ import { FLESHRAKER_POUNCE_ID } from "./fleshraker";
 import { formatOpposedCheck } from "./log-text";
 import { effectiveAbilityScore, holdsForCombatant, resolveTripCheck, tripAttackerBonus, tripDefenderBonus } from "./maneuvers";
 
+export const isFleshrakerTripEnabled=(s:CombatState):boolean=>s.fleshrakerPounceTripPractice===true||s.fleshrakerStoryTrip===true;
 export const FLESHRAKER_POUNCE_TRIP_SOURCE = "fleshraker-leaping-pounce:trip";
 type Log = (event: CombatEvent) => void;
 
@@ -28,7 +29,7 @@ export function tryTrainingPounceTrip(state:CombatState, attacker:Combatant, tar
   const ir=state.interactiveRolls;
   // Do not reorder pending poison saves or reactions; no inference from
   // unresolved damage or altered ability scores. No airborne/shared-space pilot.
-  if(state.fleshrakerPounceTripPractice!==true||!ir?.enabled||hasBlockingPendingRolls(state)||state.pendingAoo||state.pendingHellfireShield||
+  if(!isFleshrakerTripEnabled(state)||!ir?.enabled||hasBlockingPendingRolls(state)||state.pendingAoo||state.pendingHellfireShield||
      isCombatantAirborne(state.map,attacker)||isCombatantAirborne(state.map,target)||hasCondition(attacker,"prone")||
      holdsForCombatant(state,attacker.id).length||holdsForCombatant(state,target.id).length)return false;
   const aControl=resolveRollControllerForCombatant(attacker,ir),tControl=resolveRollControllerForCombatant(target,ir);

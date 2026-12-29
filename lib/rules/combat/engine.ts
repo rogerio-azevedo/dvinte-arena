@@ -31,7 +31,7 @@ import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {clearFleshrakerTrainingDosesAtFreshEncounter,recordFleshrakerSecondaryPoisonDose,takeDueFleshrakerSecondaryPoisonDose,FLESHRAKER_SECONDARY_POISON_ID,FLESHRAKER_SECONDARY_POISON_LABEL} from "./fleshraker-secondary-poison";
 import {FLESHRAKER_POUNCE_GRAPPLE_SOURCE,advanceLocalPounceGrapple,localPounceOverlapActionBlocked,reconcileLocalPounceLeases,settleLocalPounceGrappleP3} from "./fleshraker-pounce-grapple-runtime";
-import {FLESHRAKER_POUNCE_TRIP_SOURCE,tryTrainingPounceTrip,logPounceGrappleAdjudication} from "./fleshraker-pounce-trip";
+import {FLESHRAKER_POUNCE_TRIP_SOURCE,isFleshrakerTripEnabled,tryTrainingPounceTrip,logPounceGrappleAdjudication} from "./fleshraker-pounce-trip";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
@@ -18657,7 +18657,7 @@ function interactiveHooks(): InteractiveCombatHooks {
           spendStandardAction(attacker);
           syncMoveFlag(attacker);
         } else if (cont.maneuverKind === "trip") {
-          const pounceTrip=state.fleshrakerPounceTripPractice===true&&cont.sourceLabel===FLESHRAKER_POUNCE_TRIP_SOURCE;
+          const pounceTrip=isFleshrakerTripEnabled(state)&&cont.sourceLabel===FLESHRAKER_POUNCE_TRIP_SOURCE;
           const summary = formatOpposedCheck({
             actorName: attacker.name,
             targetName: defender.name,
