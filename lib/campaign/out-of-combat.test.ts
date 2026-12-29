@@ -585,3 +585,48 @@ test("Cura em massa na exploração pós-combate respeita pares, ACL, slots e bo
   expect(after.journeyClock!.elapsedSeconds-save.journeyClock!.elapsedSeconds).toBe(6);
   expect(()=>executeOutOfCombatAction(after,action,T1)).toThrow();
 });
+
+test.each(["extend-spell","persistent-spell"] as const)("Escudo Entrópico na preparação Story: DMM %s, alvo pessoal, custo exato, Nightstick não acumula, reload/carry",async featId=>{
+  const {combatantFromBuild}=await import("@/lib/game/build-character");
+  const {ramza:base,gunther}=makeParty();
+  const wanted=["extend-spell","persistent-spell","divine-metamagic","extra-turning"];
+  const ramza:CharacterBuild={...base,feats:[...wanted,...base.feats.filter(f=>!wanted.includes(f))].slice(0,base.feats.length),
+    divineMetamagicFeatId:featId,bag:["nightstick","nightstick"],spells:["entropic-shield"],
+    grimoire:{revision:1,preparedSpells:{"cleric:1":["entropic-shield"]}}};
+  const actor=combatantFromBuild(ramza,{x:3,y:3});
+  const onlyOne=combatantFromBuild({...ramza,bag:["nightstick"]},{x:3,y:3});
+  const zero=combatantFromBuild({...ramza,bag:[]},{x:3,y:3});
+  expect(actor.turnUndeadMax).toBe(onlyOne.turnUndeadMax);
+  expect(actor.turnUndeadMax!-zero.turnUndeadMax!).toBe(4);
+  const save={...createInitialCampaignSave([ramza,gunther],T0),phase:"chapter_intro" as const};
+  const opts=listHeroOutOfCombatOptions(save,ramza.id)!;
+  const normal=opts.spells.find(s=>s.spellId==="entropic-shield"&&!s.metamagic)!;
+  const option=opts.spells.find(s=>s.spellId==="entropic-shield"&&s.metamagic)!;
+  const spent=featId==="persistent-spell"?7:2,rounds=featId==="persistent-spell"?14400:260;
+  expect(option.preparedEntryId).toBe(normal.preparedEntryId);
+  expect(option.eligibleTargetIds).toEqual([ramza.id]);
+  expect(option.costLabel).toContain(`${spent} expulsões`);
+  const action={kind:"cast" as const,actorId:ramza.id,targetId:ramza.id,spellId:option.spellId,preparedEntryId:option.preparedEntryId,metamagic:option.metamagic};
+  const before=structuredClone(save);
+  expect(()=>executeOutOfCombatAction(save,{...action,targetId:gunther.id},T1)).toThrow();
+  expect(()=>transition(save,gunther.ownerId!,true,{type:"prepare-action",action},T1)).toThrow("denied");
+  expect(save).toEqual(before);
+  const after=transition(save,ramza.ownerId!,false,{type:"prepare-action",action},T1);
+  const vitals=after.partyVitals![ramza.id]!;
+  expect(vitals.dailyClassResources?.turnUndeadSpent).toBe(spent);
+  expect(vitals.spentPreparedEntryIds).toEqual([option.preparedEntryId]);
+  expect(vitals.activeEffects!.find(e=>e.effectSpecId==="spell:entropic-shield")).toMatchObject({durationRounds:rounds,remainingSeconds:rounds*6,rangedAttackRollMissChancePercent:20,metamagic:{featId,paidWithDmm:true,turnUndeadSpent:spent}});
+  expect(after.partyVitals?.[gunther.id]?.activeEffects?.some(e=>e.effectSpecId==="spell:entropic-shield")??false).toBe(false);
+  expect(after.journeyClock!.elapsedSeconds-save.journeyClock!.elapsedSeconds).toBe(6);
+  expect(after.journeyResources!.recentCasts).toHaveLength(1);
+  const restored=parseCampaignSave(JSON.stringify(after)).save;
+  expect(restored.partyVitals![ramza.id]!.dailyClassResources?.turnUndeadSpent).toBe(spent);
+  expect(()=>executeOutOfCombatAction(restored,action,T1)).toThrow();
+  const later=advanceJourneyGameTime(restored,60,T1);
+  expect(later.partyVitals![ramza.id]!.activeEffects!.find(e=>e.effectSpecId==="spell:entropic-shield")?.remainingSeconds).toBe(rounds*6-60);
+  const next=startChapterCombat(later,FIRST_CHAPTER_ID,T1);
+  const entered=next.activeCombat!.combatants.find(c=>c.id===ramza.id)!;
+  expect(entered.turnUndeadSpent).toBe(spent);
+  expect(entered.preparedEntries!.find(e=>e.entryId===option.preparedEntryId)?.spent).toBe(true);
+  expect(entered.activeEffects!.find(e=>e.effectSpecId==="spell:entropic-shield")).toMatchObject({remainingSeconds:rounds*6-60,rangedAttackRollMissChancePercent:20});
+});

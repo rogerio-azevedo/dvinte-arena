@@ -657,6 +657,9 @@ export function PartyResourcesPanel({
                     {options.spells.map((sp) => {
                       const key = `spell:${sp.preparedEntryId ?? sp.spellId}:${sp.metamagic?.featId ?? "normal"}`;
                       const metaLabel = sp.metamagic?.featId === "persistent-spell" ? "Persistir (24h)" : sp.metamagic?.featId === "extend-spell" ? "Estender (×2)" : null;
+                      // Prepared metamagic is a higher-circle slot, not DMM.
+                      // Never serialize the DMM surcharge for the prepared option.
+                      const preparedLabel = sp.preparedMetamagic === "persistent-spell" ? "Persistente (24h)" : sp.preparedMetamagic === "extend-spell" ? "Estendida (×2)" : null;
                       const chosen=sp.massSelection?validMassCureIds(sp.massSelection,massTargets[massKey(key)]??[],sp.eligibleTargetIds):[];
                       const targetId = chosen[0]??pickTarget(key, sp.eligibleTargetIds);
                       const targetName =
@@ -671,6 +674,7 @@ export function PartyResourcesPanel({
                             <p className="font-medium text-[#f3e6d0]">
                               {sp.namePt}{" "}
                               {metaLabel && <span className="rounded bg-amber-950 px-1.5 py-0.5 text-xs font-semibold text-amber-200">{metaLabel} · DMM</span>}
+                              {preparedLabel && <span className="rounded border border-sky-500/40 bg-sky-950 px-1.5 py-0.5 text-xs font-semibold text-sky-100">{preparedLabel} · preparo</span>}
                               <span className="text-[10px] text-[#9e8a73]">
                                 · {sp.circle}º ({sp.costLabel})
                               </span>
@@ -747,7 +751,7 @@ export function PartyResourcesPanel({
                               disabled={busy||Boolean(sp.massSelection&&!chosen.length)}
                               onClick={() =>
                                 setPendingConfirm({
-                                  label: `${sp.namePt}${metaLabel ? ` · ${metaLabel}` : ""} em ${sp.massSelection?chosenNames:targetName}`,
+                                  label: `${sp.namePt}${metaLabel || preparedLabel ? ` · ${metaLabel ?? preparedLabel}` : ""} em ${sp.massSelection?chosenNames:targetName}`,
                                   costLabel: sp.costLabel,
                                   ...(sp.massSelection?{revision:save.revision}:{}),
                                   action: {
@@ -778,7 +782,7 @@ export function PartyResourcesPanel({
                               }
                               className="rounded-lg border border-emerald-600/60 bg-emerald-950/50 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/60"
                             >
-                              {metaLabel ?? "Conjurar"}
+                              {metaLabel ?? (preparedLabel ? `Conjurar ${preparedLabel.toLowerCase()}` : "Conjurar")}
                             </button>
                           </div>
                         </div>

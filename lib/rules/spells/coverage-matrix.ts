@@ -384,7 +384,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "protection-from-arrows":
     "P6-DEFESA runtime: Toque, 1 h/NC ou descarga, RD 10/mágico estritamente contra armas à distância não-mágicas (reserva 10/NC, máx. 100 PV); corpo a corpo, raios, magias e flechas mágicas nunca reduzem dano nem drenam a reserva; outra RD >= 10 prevalece preservando a reserva. Selo permanece em Consulta até QA serial real.",
   "entropic-shield":
-    "P6-DEFESA runtime: Pessoal, 1 min/NC (D), 20% chance de falha por Abjuração contra ataques à distância com jogada de ataque (flechas, raios, toque à distância); não anulado por Visão da Verdade/Ver o Invisível/Visão às Cegas, sobrepõe sem somar com Nublar/Deslocamento, elegível a Estender/Persistente e exploração. Selo permanece em Consulta até QA serial real.",
+    "P6-DEFESA runtime: Pessoal, 1 min/NC (D), 20% chance de falha por Abjuração contra ataques à distância com jogada de ataque (flechas, raios, toque à distância); não anulado por Visão da Verdade/Ver o Invisível/Visão às Cegas, sobrepõe sem somar com Nublar/Deslocamento, elegível a Estender/Persistente e exploração. Preparar grupo Story Solo/Coop homologado para Escudo Entrópico pessoal com DMM C1 +2/+7 expulsões, recarga/ACL/relógio e Nightstick único; demais nuances e selo permanecem conforme matriz.",
   "protection-from-chaos":
     "P6-DEFESA runtime: Toque, 1 min/NC (D), [Ordem] (bloqueia Clérigo Caótico), +2 deflexão CA e +2 resistência TR vs Caóticos (sem acumular) e suprime controle mental contínuo. Barreira física contra criaturas invocadas aguarda P3B; selo permanece em Consulta até QA serial real.",
   "protection-from-good":

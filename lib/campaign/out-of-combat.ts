@@ -109,6 +109,9 @@ export const OUT_OF_COMBAT_SAFE_BUFF_SPELLS: ReadonlySet<string> = new Set([
   "freedom-of-movement",
   "spell-immunity",
   "spell-resistance",
+  // P6: pessoal, 20% de chance de falha contra ataques à distância;
+  // o contrato de pré-buff GM já homologado não depende de geometria/custo material.
+  "entropic-shield",
   "find-traps",
   // Buffs arcanos/utilitários seguros de preparação
   "mage-armor",
@@ -604,7 +607,9 @@ export function listHeroOutOfCombatOptions(
         category: check.category,
         massSelection: massCureSelection(state,actor,spell.id,eligibleTargetIds,entry.entryId),
         eligibleTargetIds: [...eligibleTargetIds],
-        costLabel: `1 preparo de ${entry.circle}º círculo`,
+        costLabel: entry.preparedMetamagic
+          ? `1 preparo de ${entry.circle}º círculo (magia de ${entry.preparedMetamagic.nativeCircle}º; sem expulsões)`
+          : `1 preparo de ${entry.circle}º círculo`,
       });
       // Distinct explicit option, never an automatic surcharge or an inferred
       // higher-level slot. The same original prepared entry is consumed.
