@@ -74,6 +74,8 @@ async function shot(p,name){assert(await p.page.evaluate(()=>document.documentEl
 async function confirm(p,button,cost,label,tag){await button.click();const r=p.page.getByRole("region",{name:"Confirmar gasto de recurso"});await r.waitFor();assert((await r.textContent()).includes(cost));assert((await r.textContent()).includes(label));await r.scrollIntoViewIfNeeded();await shot(p,tag);return r.getByRole("button",{name:"Confirmar gasto",exact:true});}
 try{
  for(const width of [1280,390]){
+  // Respect the production sign-in throttle between test groups.
+  if(width===390) await delay(65000);
    const u=await user("QA Story Solo"),build=cleric(u,"persistent-spell",true),hash=await persistBuilds([build]),p=await account(u,width);
    const initial={...createInitialCampaignSave([build],now()),phase:"chapter_intro",prologueCompleted:true},key=CAMPAIGN_STORAGE_KEY+":slot:"+randomUUID()+":Duration%20QA";
    const open=async()=>{await p.page.goto(origin+"/campaign",{waitUntil:"domcontentloaded"});await p.page.getByRole("button",{name:"Continuar Duration QA",exact:true}).click();};
