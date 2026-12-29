@@ -118,3 +118,29 @@ Revisão de ciclo P1C: 7/7 focais finais, incluindo fuga real + reimobilização
 
 - PostgreSQL novo descartável loopback com 40 migrações; Chrome real 1280×900 e 390×900, **6/6 casos**, zero erros de página. Entrada real Treino Tático → grupo de demonstração → Matilha de Lobos ativa marcador P1C (2 casos). Na fixture recuperada pela UI, a cadeia real Bote → Derrubar → Agarrar original e avanço de rodada foram certificados pelo motor, sem fabricar Hold. Cliques reais em Dano no agarrar (4 casos) com P3 manual desktop e reload + timeout real 10s mobile. Duas aplicações naturais (garra e Rasgar), sem ataque/crit adicional, uma Standard; sem RD uma dose de veneno, com RD integral zero dano/dose. Reload posterior não duplica. Fixture histórica exige aguardar reprodução normal do log anterior (timeout de teste ampliado para 120s; nenhuma alteração no tempo de jogo).
 - O gate não homologa o combate inteiro da investida pelo Chrome nesta etapa (P1B teve gate próprio), formas ativas nem hosts além do treino isolado. Sem DDL produção/ficha real/alteração de flags.
+
+##### P1C gate integrado sobre P1B (29/12)
+
+Merge `567aa8c0` de `83658639` em `bced4269`, conflito exclusivamente
+documental resolvido mantendo os dois checkpoints; produto auto-merge.
+Toda ancestralidade P1B/P1C, A1/A3 preservada, sem Spell Storing/DDL.
+Harness P1C parametrizado para portas e fixture efêmeras, restringindo
+loopback, DB específico e segredo sintético.
+
+- **101/101** focais em 7 suítes combinadas (Dino, terreno, prévia,
+  P3, A1 e A3); Vitest completo **4.149 testes/523 suítes** aprovados
+  (191 testes/83 suítes condicionais skipped). Typegen e TSC integral
+  verdes, lint full 0 erros/33 warnings (32 baseline e 1 import não
+  utilizado do novo harness, removido; lint focal final verde).
+  Next build de produção verde.
+- Dois bancos PostgreSQL loopback efêmeros, 40 migrações cada, Chrome
+  real Next start **6/6** (1280 e 390; entrada Treino real + sucesso
+  e RD integral pelo botão Dano no agarrar). Fixture certificada pelo
+  motor do Hold original e turno posterior; P3 manual desktop e reload
+  timeout 10s mobile; Garra+Rasgar e débito Standard reais, veneno
+  somente da garra que feriu, sem duplicação após reload. Zero pageerrors.
+  Smoke 5/5 HTTP200 por ambiente. Gate anterior P1B 6/6 não repetido
+  nesta etapa; focais e full conjuntos reexecutados.
+- Next/PG e fixtures descartáveis encerrados/removidos. Nenhuma mudança
+  real, DDL, flags ou publicação. Ainda local Treino/Sandbox exclusivo,
+  demais hosts e metamorfoses/geometrias não homologadas.

@@ -5,10 +5,12 @@ import {createRequire} from "node:module";
 import {readFileSync,writeFileSync} from "node:fs";
 import {setTimeout as sleep} from "node:timers/promises";
 const require=createRequire(import.meta.url);
-assert.equal(process.env.DATABASE_URL,"postgresql://postgres@127.0.0.1:54934/dvinte_fleshraker_rake_qa");
-const origin="http://127.0.0.1:39434";assert.equal(process.env.BETTER_AUTH_URL,origin);
+const db=new URL(process.env.DATABASE_URL??"");
+assert.equal(db.protocol,"postgresql:");assert.equal(db.hostname,"127.0.0.1");assert.equal(db.pathname,"/dvinte_fleshraker_rake_qa");
+const web=new URL(process.env.BETTER_AUTH_URL??"");assert.equal(web.protocol,"http:");assert.equal(web.hostname,"127.0.0.1");const origin=web.origin;
 assert(process.env.BETTER_AUTH_SECRET?.includes("fleshraker-rake-qa"));
-const file="/tmp/dvinte-fleshraker-rake-qa/fixture.json",key="dvinte.localArena.activeRun.v1";
+const file=process.env.RAKE_QA_FIXTURE??"/tmp/dvinte-fleshraker-rake-qa/fixture.json",key="dvinte.localArena.activeRun.v1";
+assert(file.startsWith("/tmp/")&&file.endsWith(".json")&&!file.includes(".."));
 const tripTag="fleshraker-leaping-pounce:trip";
 const gripTag="fleshraker-leaping-pounce:grapple";
 if(process.argv[2]==="seed"){
@@ -23,7 +25,6 @@ if(process.argv[2]==="seed"){
  const mkTarget=(team)=>{const u=makeCombatant({id:"target-synthetic",name:"Alvo Sintético",team,kind:team==="party"?"pc":"monster",ownerId:team==="party"?"qa-user":undefined,position:{x:6,y:2},poisonImmune:true,abilities:{str:2,dex:2,con:14,int:10,wis:10,cha:10},hp:2000,bab:0,attacks:[]});u.saves={fort:100,ref:0,will:0};u.speed=0;return u};
  const resolveInit=s=>{while(s.interactiveRolls?.phase==="initiative"){const r=s.interactiveRolls.pending[0];s=applyAction(s,{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id},{nowMs:2000});}return s};
  const makeRun=(combat,title)=>({builds:[build],companions:[rec],stage:1,title,combat,damageHistory:{},tacticalMode:true,scenarioId:"wolf-pack",runIsSandbox:true,activeSandboxRefs:[]});
- const {chooseMonsterAction}=require("../lib/ai/tactics.ts");
  const tactical=startTacticalScenarioCombat({scenarioId:"wolf-pack",builds:[build],companions:[rec],seed:4201,autoMonsters:false,fleshrakerPounceTripPractice:true,fleshrakerPounceGrapplePractice:true,fleshrakerPoisonPractice:true,fleshrakerPinnedRakePractice:true});
  assert(tactical.combat.fleshrakerPinnedRakePractice);
  let success,failure;
