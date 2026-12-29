@@ -49,3 +49,33 @@ grupo, seleção de dois, exclusão do terceiro, confirmação/novo snapshot
 e reload. Provar RM/P3 (quando disponível no host) separadamente;
 a cura fora de combate permanece usando a arbitragem existente.
 Selo Parcial preservado até gate de todas as superfícies. Sem deploy.
+
+## Gate PostgreSQL e navegador concluído
+
+- Banco exclusivamente descartável em loopback, 44 migrações: **2/2**
+  preparações reais pela Store Coop com três contas/fichas sintéticas.
+  C7 Cura Grave em Massa preparada e conversão de Coluna de Chamas
+  C5 em Cura Leve em Massa; dois alvos escolhidos (caster e aliado),
+  terceiro ferido excluído, ACL do dono, alvo inválido rejeitado,
+  requestKey repetido retorna mesmo recibo, chave nova com revisão
+  antiga bloqueada, slot gasto não pode ser usado novamente, relógio
+  +6s, um registro de conjuração e hashes globais iguais.
+- Chrome local real, servidor Next dev: **4/4**
+  Story Solo e Story Coop × 1280/390. C7 preparado no desktop, C5
+  convertido no mobile. Clique no painel "Preparar grupo", 2/3,
+  nomes dos dois escolhidos na confirmação, nenhum débito antes de
+  confirmar, execução pelo botão real. Solo persiste save local;
+  Coop captura request real com targetIds exatos e revalida
+  ACL/CAS/replay em PG, reload em duas contas. Terceiro permanece
+  ferido, um slot e +6s. Sem JS error e sem overflow.
+- Revisão visual mostrou que o estilo global Coop uniformiza
+  botões dourados; adicionado marcador explícito ✓/○ além da borda,
+  contador e estado acessível aria-pressed. As cinco etiquetas de
+  Cura em Massa no painel estão em PT, sem alterar IDs/catálogo.
+  Reexecutados 34/34 focais, PG 2/2, Chrome 4/4 após este polimento.
+  Focal lint PASS, 0 erros/avisos. Inspeção de screenshot móvel
+  confirma marca visual e texto "Curar Ferimentos Leves em Massa".
+- Harness versionado `scripts/qa-story-mass-cure-preparation-2912.mjs`.
+  Banco/Next encerrados e dados temporários removidos. Nenhuma
+  alteração em produção. GO integração privada; full/build e
+  gate de combinação ainda devem ser executados pelo integrador.

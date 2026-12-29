@@ -61,6 +61,7 @@ function MassCureTargetPicker({selection,eligible,targets,selected,onChange,disa
         return <button key={t.id} type="button" aria-pressed={chosen} disabled={disabled||incompatible}
           onClick={()=>onChange(chosen?selected.filter(id=>id!==t.id):[...selected,t.id])}
           className={`min-w-0 max-w-full whitespace-normal rounded-lg border px-2 py-1 text-left text-xs disabled:opacity-50 ${chosen?"border-emerald-500 bg-emerald-950 text-emerald-100":"border-[#57402a] bg-[#140f0c] text-[#f3e6d0]"}`}>
+          <span aria-hidden="true" className="mr-1 font-bold">{chosen?"✓":"○"}</span>
           {t.name} ({t.hp}/{t.maxHp} PV)
         </button>;
       })}

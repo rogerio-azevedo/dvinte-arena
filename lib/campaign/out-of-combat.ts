@@ -217,6 +217,18 @@ export interface OutOfCombatTargetSummary {
   dead: boolean;
 }
 
+/** Nomes das cinco curas em massa nesta superfície; não altera IDs/catálogo. */
+function massCureNamePt(spellId:string,fallback:string):string {
+  const labels:Record<string,string>={
+    "cure-light-wounds-mass":"Curar Ferimentos Leves em Massa",
+    "cure-moderate-wounds-mass":"Curar Ferimentos Moderados em Massa",
+    "cure-serious-wounds-mass":"Curar Ferimentos Graves em Massa",
+    "cure-critical-wounds-mass":"Curar Ferimentos Críticos em Massa",
+    "heal-mass":"Cura Completa em Massa",
+  };
+  return labels[spellId]??fallback;
+}
+
 export interface OutOfCombatMassSelection {
   maxTargets: number;
   /** Only the already eligible party IDs, never hidden or hostile units. */
@@ -585,7 +597,7 @@ export function listHeroOutOfCombatOptions(
       const spell = getSpell(canonical);
       spellMap.set(`entry:${entry.entryId}`, {
         spellId: spell.id,
-        namePt: spell.name,
+        namePt: massCureNamePt(spell.id,spell.name),
         circle: entry.circle,
         preparedEntryId: entry.entryId,
         ...(entry.preparedMetamagic ? { preparedMetamagic: entry.preparedMetamagic.featId } : {}),
@@ -621,7 +633,7 @@ export function listHeroOutOfCombatOptions(
       const spell = getSpell(canonical);
       spellMap.set(`spont:${spell.id}`, {
         spellId: spell.id,
-        namePt: spell.name,
+        namePt: massCureNamePt(spell.id,spell.name),
         circle: spell.level,
         category: check.category,
         massSelection: massCureSelection(state,actor,spell.id,eligibleTargetIds),
@@ -652,7 +664,7 @@ export function listHeroOutOfCombatOptions(
     } else {
       convMap.set(key, {
         cureSpellId: cureSpell.id,
-        cureNamePt: cureSpell.name,
+        cureNamePt: massCureNamePt(cureSpell.id,cureSpell.name),
         cureCircle: cureSpell.levelsByList?.cleric ?? cureSpell.level,
         sacrificedEntryId: entry.entryId,
         sacrificedSpellNamePt: getSpell(entry.spellId).name,
