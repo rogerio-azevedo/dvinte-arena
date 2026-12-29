@@ -44,7 +44,7 @@ try{
   receipt=await command(id,sid,receipt.revision,a,{type:"start"});
   let authority=await raw(id);
   assert(authority.progress.activeCombat.fleshrakerStoryTrip,"fresh official start must mark host");
-  assert(!authority.progress.activeCombat.fleshrakerPounceGrapplePractice&&!authority.progress.activeCombat.fleshrakerPoisonPractice);
+  assert(authority.progress.activeCombat.fleshrakerPounceGrapplePractice&&!authority.progress.activeCombat.fleshrakerPoisonPractice);
   // Resolve real initiative through ACL, then install only controlled
   // synthetic geometry and stats. The actual charge and P3 remain UI/server.
   for(let i=0;i<40;i++){

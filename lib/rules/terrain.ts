@@ -1,3 +1,4 @@
+import {pounceOverlapPairs,type PounceOverlapContext} from "./combat/fleshraker-overlap-view";
 import {weaponAlignmentNegativeLevels} from "./negative-levels";
 import { abilityModifier, SIZE_ORDER, sizeFootprintSquares } from "./character";
 import { hasCondition } from "./conditions";
@@ -1415,18 +1416,18 @@ export function canMeleeReach(
 /** Exact overlap exception for a failed Fleshraker pounce only. Reach-zero
  * creatures still threaten no squares. Ordinary same-XY behavior is unchanged. */
 export function isPounceOverlapThreat(
-  state:Pick<CombatState,"map">&Partial<Pick<CombatState,"fleshrakerPounceGrapplePractice"|"fleshrakerPounceGrappleLedger">>,
+  state:PounceOverlapContext,
   targetId:string|undefined,attackerId:string|undefined,targetPos:Position,attackerPos:Position,reachFeet:number,
   targetElevationFeet?:number,attackerElevationFeet?:number,
 ):boolean{
-  if(!state.fleshrakerPounceGrapplePractice||!targetId||!attackerId||reachFeet<5||targetPos.x!==attackerPos.x||targetPos.y!==attackerPos.y)return false;
+  if(!targetId||!attackerId||reachFeet<5||targetPos.x!==attackerPos.x||targetPos.y!==attackerPos.y)return false;
   const t=targetElevationFeet??elevationAt(state.map,targetPos),a=attackerElevationFeet??elevationAt(state.map,attackerPos);
-  return !!state.fleshrakerPounceGrappleLedger?.leases.some(l=>l.anchor.x===targetPos.x&&l.anchor.y===targetPos.y&&l.elevationFeet===t&&l.elevationFeet===a&&
+  return pounceOverlapPairs(state).some(l=>l.anchor.x===targetPos.x&&l.anchor.y===targetPos.y&&l.elevationFeet===t&&l.elevationFeet===a&&
     ((l.sourceId===attackerId&&l.targetId===targetId)||(l.sourceId===targetId&&l.targetId===attackerId)));
 }
 
 export function isCombatThreatenedBy(
-  state: Pick<CombatState, "map"> & Partial<Pick<CombatState,"fleshrakerPounceGrapplePractice"|"fleshrakerPounceGrappleLedger">>,
+  state: PounceOverlapContext,
   targetPos: Position,
   targetSize: Size,
   attackerPos: Position,
@@ -1528,7 +1529,7 @@ export function canCombatantMeleeReach(
 
 /** Fachada 3D direta por Combatant para ameaça corpo a corpo (inclui ameaça vertical na mesma coluna XY). */
 export function isCombatantThreatenedBy(
-  state: Pick<CombatState, "map"> & Partial<Pick<CombatState,"fleshrakerPounceGrapplePractice"|"fleshrakerPounceGrappleLedger">>,
+  state: PounceOverlapContext,
   target: Pick<Combatant, "position" | "size" | "flight"> & Partial<Pick<Combatant,"id">>,
   attacker: Pick<Combatant, "position" | "size" | "flight"> & Partial<Pick<Combatant,"id">>,
   reachFeet: number,

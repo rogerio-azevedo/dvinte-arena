@@ -16,6 +16,7 @@ import {
   canOccupyAnchor,
   combatantElevationFeet,
   elevationAt,
+  evaluateWalkStep,
   footprintSupported,
   hasTerrain,
   isCombatantAirborne,
@@ -698,6 +699,20 @@ export function hasLegalExitForPair(
   return findLegalExitSquare(state, moverId, anchor, preferred) !== null;
 }
 
+/** Certified one-cell Bote Hold must not release via a BFS that
+ * crosses occupied neighbors to a remote tile. Only an adjacent legal
+ * ground step in the same layer is eligible. If none exists, the host
+ * reconciler preserves a distinct overlap lease instead of teleporting. */
+function findPounceReleaseSquare(state:CombatState,mover:Combatant,hold:Hold):Position|null{
+  const blocked=occupiedTerrainKeys(state,mover.id),elev=combatantElevationFeet(state.map,mover);
+  const candidates=neighbors(hold.anchor,{width:state.map.width,height:state.map.height}).filter(pos=>{
+    if(elevationAt(state.map,pos)!==elev||!evaluateWalkStep(state.map,hold.anchor,pos,mover.size,blocked).ok)return false;
+    const volume=canOccupySpace3D(state,mover,pos,elev);
+    return volume.ok&&volume.grounded;
+  });
+  const preferred=candidates.find(p=>p.x===hold.escapeSquare?.x&&p.y===hold.escapeSquare?.y);
+  return preferred??candidates.sort((a,b)=>distanceFeet(hold.anchor,a)-distanceFeet(hold.anchor,b)||a.y-b.y||a.x-b.x)[0]??null;
+}
 /** Remove um vínculo específico, reposiciona a unidade que compartilhou o espaço e sincroniza condições. */
 export function releaseHold(
   state: CombatState,
@@ -732,7 +747,9 @@ export function releaseHold(
         : !grapplerStillHolding
           ? grappler
           : target;
-    const exit = findLegalExitSquare(state, mover.id, hold.anchor, hold.escapeSquare);
+    const certifiedPounce=state.fleshrakerPounceGrapplePractice===true&&hold.sourceAbilityId==="fleshraker-leaping-pounce"&&hold.initiatingAttackId==="fleshraker-leaping-pounce"&&
+      state.fleshrakerPounceGrappleLedger?.receipts.some(r=>r.outcome==="pinned"&&r.holdId===hold.id);
+    const exit = certifiedPounce?findPounceReleaseSquare(state,mover,hold):findLegalExitSquare(state, mover.id, hold.anchor, hold.escapeSquare);
     if (exit) {
       mover.position = exit;
       movedId = mover.id;

@@ -1,3 +1,4 @@
+import {isFleshrakerTripEnabled} from "./fleshraker-pounce-trip";
 /** P1B domain contract; runtime adapter is limited to isolated local training.
  * Monster Manual III pp.40–41: after a successful free trip during Leaping
  * Pounce, one opposed grapple either pins the foe or leaves it prone in the
@@ -67,6 +68,15 @@ export interface PounceGrapplePlan {
   sourceBonus:number;
   targetBonus:number;
 }
+/** Ordered tuple, not a JSON object: PostgreSQL jsonb reorders keys on
+ * durable reload. The cursor may legitimately advance only during P3; all
+ * identity, geometry, body and opposed modifiers remain exact. */
+export function pouncePlanIdentity(plan:PounceGrapplePlan,includeCursor:boolean):string{
+  return JSON.stringify([plan.version,plan.id,plan.sourceId,plan.targetId,plan.anchor.x,plan.anchor.y,
+    plan.targetPreviousPosition.x,plan.targetPreviousPosition.y,plan.elevationFeet,plan.sourceSize,plan.targetSize,
+    plan.sourceFormIdentity??null,plan.targetFormIdentity??null,plan.round,plan.turnIndex,plan.sourceBonus,plan.targetBonus,
+    ...(includeCursor?[plan.actionCount,plan.logCount,plan.rngState]:[])]);
+}
 type Failure={ok:false;reason:string};
 const fail=(reason:string):Failure=>({ok:false,reason});
 const eqPos=(a:Position,b:Position)=>a.x===b.x&&a.y===b.y;
@@ -100,7 +110,7 @@ export function emptyPrivatePounceGrapple(beforeCharge:CombatState,combat:Combat
 export function preparePrivatePounceGrapple(envelope:PrivatePounceGrappleEnvelope):{ok:true;plan:PounceGrapplePlan}|Failure{
   const {combat:s,ledger}=envelope;
   const witness=ledger.witness;
-  if(ledger.version!=="fleshraker-pounce-grapple-v1"||s.fleshrakerPounceTripPractice!==true||s.status!=="active"||
+  if(ledger.version!=="fleshraker-pounce-grapple-v1"||!isFleshrakerTripEnabled(s)||s.status!=="active"||
     !s.interactiveRolls?.enabled||hasBlockingPendingRolls(s)||s.pendingAoo||s.pendingHellfireShield)return fail("host-or-pending");
   if(!witness||witness.seed!==s.seed||witness.round!==s.round||witness.turnIndex!==s.turnIndex)return fail("charge-witness");
   // Last non-roll action is the original charge; do not accept an old trip
@@ -153,7 +163,7 @@ export function preparePrivatePounceGrapple(envelope:PrivatePounceGrappleEnvelop
 export function settlePrivateAiPounceGrapple(envelope:PrivatePounceGrappleEnvelope,plan:PounceGrapplePlan):{ok:true;next:PrivatePounceGrappleEnvelope;receipt:PounceGrappleReceipt}|Failure{
   const prepared=preparePrivatePounceGrapple(envelope);
   if(!prepared.ok)return prepared;
-  if(JSON.stringify(prepared.plan)!==JSON.stringify(plan))return fail("stale-plan");
+  if(pouncePlanIdentity(prepared.plan,true)!==pouncePlanIdentity(plan,true))return fail("stale-plan");
   const s=envelope.combat;
   const src=s.combatants.find(a=>a.id===plan.sourceId)!,dst=s.combatants.find(a=>a.id===plan.targetId)!;
   if(resolveRollControllerForCombatant(src,s.interactiveRolls!)!=="ai"||resolveRollControllerForCombatant(dst,s.interactiveRolls!)!=="ai")return fail("p3-required");
@@ -196,6 +206,10 @@ export function commitCanonicalPounceGrapple(combat:CombatState,ledger:PounceGra
     actorId:source.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,...(receipt.holdId?{holdId:receipt.holdId}:{}),
     dice:[{sides:20,value:check.actorRoll}],bonus:check.actorBonus,total:check.actorTotal,opposed:check,
     message:receipt.outcome==="pinned"?`Bote Saltador imobilizou ${target.name}. ${summary}.`:`Bote Saltador não agarrou ${target.name}; permanece caído no espaço do Fleshraker. ${summary}.`});
+  if(receipt.outcome==="pinned"&&combat.fleshrakerStoryTrip&&!combat.fleshrakerPinnedRakePractice){
+    combat.log.push({type:"monster-ability",actorId:source.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,
+      tag:"fleshraker-story-rake-manual",manualAdjudication:true,message:"Garra + Rasgar automáticos nas rodadas seguintes ainda não estão automatizados na História. Dano no agarrar permanece o dano comum."});
+  }
   return receipt;
 }
 

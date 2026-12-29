@@ -1,27 +1,32 @@
+import {isFleshrakerTripEnabled} from "./fleshraker-pounce-trip";
+import {pounceOverlapPairs} from "./fleshraker-overlap-view";
 /** Local isolated P1B host. No server/Arena Online/Story/Mesa ingress. */
-import type {CombatAction,CombatState,Combatant,OpposedCheckSummary} from "../types";
+import type {CombatAction,CombatState,Combatant,Hold,OpposedCheckSummary} from "../types";
 import {restoreRng,rollD20} from "../dice";
-import {footprintCells} from "../terrain";
+import {footprintCells,combatantElevationFeet,isCombatantAirborne} from "../terrain";
+import {canOccupySpace3D} from "../flight";
+import {hasCondition} from "../conditions";
 import {enqueuePendingRoll,hasBlockingPendingRolls,resolveRollControllerForCombatant} from "../interactive-rolls/core";
 import {holdsForCombatant,resolveOpposedCheck} from "./maneuvers";
 import {resolveCombatConsumableFromLegacyId} from "../spells/consumables";
 import {canonicalizeSpellId} from "../spells/canonical-id";
 import {FLESHRAKER_POUNCE_ID,hasFleshrakerLeapingPounce} from "./fleshraker";
-import {capturePrivatePounceCharge,commitCanonicalPounceGrapple,inspectPounceOverlap,preparePrivatePounceGrapple,type PounceGrappleLedger,type PounceGrapplePlan} from "./fleshraker-pounce-grapple-private";
+import {capturePrivatePounceCharge,commitCanonicalPounceGrapple,pouncePlanIdentity,inspectPounceOverlap,preparePrivatePounceGrapple,type PounceGrappleLedger,type PounceGrapplePlan} from "./fleshraker-pounce-grapple-private";
 
 export const FLESHRAKER_POUNCE_GRAPPLE_SOURCE="fleshraker-leaping-pounce:grapple";
 const newLedger=():PounceGrappleLedger=>({version:"fleshraker-pounce-grapple-v1",witness:null,receipts:[],leases:[]});
 const requestIsGrapple=(r:NonNullable<CombatState["interactiveRolls"]>["pending"][number])=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel===FLESHRAKER_POUNCE_GRAPPLE_SOURCE;
-const bodyStable=(c:Combatant)=>footprintCells(c.position,c.size).length===1&&!c.activeTransformation&&!c.pendingSpellCast&&!c.sizeGrowthRepairRequired&&
+const bodyGeometryStable=(c:Combatant)=>footprintCells(c.position,c.size).length===1&&!c.activeTransformation&&!c.sizeGrowthRepairRequired&&
   !c.activeEffects?.some(e=>e.sizeGrowthSnapshot||e.grantsFlight);
+const bodyStable=(c:Combatant)=>bodyGeometryStable(c)&&!c.pendingSpellCast;
 const geometrySpellId=(id:string|undefined)=>Boolean(id&&/^(?:enlarge-person|reduce-person|animal-growth|righteous-might|polymorph|draconic-polymorph|alter-self|shapechange|baleful-polymorph|fly|overland-flight|levitate|air-walk|gaseous-form)$/.test(canonicalizeSpellId(id)));
+const pendingGeometryAffects=(s:CombatState,ids:ReadonlySet<string>)=>s.combatants.some(c=>{
+  const pending=c.pendingSpellCast;
+  return Boolean(pending&&geometrySpellId(pending.spellId)&&[pending.targetId??c.id,...(pending.targetIds??[])].some(id=>ids.has(id)));
+});
 const localGeometry=(s:CombatState,plan:PounceGrapplePlan)=>{
   const ids=new Set([plan.sourceId,plan.targetId]);
-  return [...ids].every(id=>{const c=s.combatants.find(a=>a.id===id);return Boolean(c&&bodyStable(c));})&&
-    !s.combatants.some(c=>{
-      const pending=c.pendingSpellCast;
-      return Boolean(pending&&geometrySpellId(pending.spellId)&&[pending.targetId??c.id,...(pending.targetIds??[])].some(id=>ids.has(id)));
-    });
+  return [...ids].every(id=>{const c=s.combatants.find(a=>a.id===id);return Boolean(c&&bodyStable(c));})&&!pendingGeometryAffects(s,ids);
 };
 const reasons:Record<string,string>={"host-or-pending":"rolagem ou reação pendente","charge-witness":"investida sem recibo de continuidade","trip-witness":"Derrubar sem prova completa","injury-witness":"sem ferimento confirmado","actors":"alvo ou fonte inelegível","geometry":"espaço/saída indisponível","freedom-of-movement":"Movimentação Livre","already-settled":"teste já concluído","charge":"ação não corresponde à investida"};
 const manual=(s:CombatState,l:PounceGrappleLedger,reason:string)=>{
@@ -30,13 +35,62 @@ const manual=(s:CombatState,l:PounceGrappleLedger,reason:string)=>{
   l.witness=null;delete l.pendingPlan;
 };
 
+/** A successful P1B Hold has a canonical receipt. A projected Hold is
+ * already redacted by both-visible pair and can guide menus, never supply
+ * authority. Generic Holds and unrelated ability IDs are not certified. */
+function pounceHeldPairs(s:CombatState):Hold[]{
+  const holds=(s.holds??[]).filter(h=>h.mode==="normal"&&h.sourceAbilityId===FLESHRAKER_POUNCE_ID&&h.initiatingAttackId===FLESHRAKER_POUNCE_ID);
+  if(s.fleshrakerPounceGrapplePractice||s.fleshrakerPounceGrappleLedger)
+    return s.fleshrakerPounceGrapplePractice?holds.filter(h=>s.fleshrakerPounceGrappleLedger?.receipts.some(r=>r.outcome==="pinned"&&r.holdId===h.id)):[];
+  return holds;
+}
+const samePosition=(a:Combatant,b:Combatant)=>a.position.x===b.position.x&&a.position.y===b.position.y;
+const aliveBody=(a:Combatant)=>a.hp>-10&&!hasCondition(a,"dead");
+function certifiedHoldGeometry(s:CombatState,h:Hold,source:Combatant,target:Combatant):boolean{
+  const elev=combatantElevationFeet(s.map,source);
+  return samePosition(source,target)&&source.position.x===h.anchor.x&&source.position.y===h.anchor.y&&bodyGeometryStable(source)&&bodyGeometryStable(target)&&!pendingGeometryAffects(s,new Set([source.id,target.id]))&&
+    !isCombatantAirborne(s.map,source)&&!isCombatantAirborne(s.map,target)&&combatantElevationFeet(s.map,target)===elev&&
+    [source,target].every(c=>{
+      const v=canOccupySpace3D(s,c,h.anchor,elev,{ignoreCombatantIds:new Set([c.id===source.id?target.id:source.id])});
+      return v.ok&&v.grounded;
+    });
+}
+/** Existing normal Hold release may have no free square. Never pretend that
+ * removing the Hold also moved the bodies. Keep a distinct certified lease
+ * until a genuine departure is legal; no extra prone or attack. */
+function reconcileCertifiedHolds(before:CombatState,s:CombatState):void{
+  if(s.status!=="active"||!s.fleshrakerPounceGrapplePractice)return;
+  const ledger=s.fleshrakerPounceGrappleLedger;if(!ledger)return;
+  for(const h of pounceHeldPairs(before)){
+    const source=s.combatants.find(c=>c.id===h.grapplerId),target=s.combatants.find(c=>c.id===h.targetId);
+    if(!source||!target||!aliveBody(source)||!aliveBody(target))continue;
+    const stillHeld=s.holds?.some(x=>x.id===h.id);
+    if(!stillHeld&&!samePosition(source,target)){
+      if([source,target].some(c=>{const v=canOccupySpace3D(s,c,c.position,combatantElevationFeet(s.map,c));return !v.ok||!v.grounded;}))
+        throw Error("Saída do Agarrar do Bote sem volume legal.");
+      continue;
+    }
+    if(!certifiedHoldGeometry(s,h,source,target))throw Error("Geometria do Agarrar do Bote exige saída legal.");
+    if(stillHeld)continue;
+    if(holdsForCombatant(s,source.id).length||holdsForCombatant(s,target.id).length)throw Error("O Bote exige saída antes de novo vínculo.");
+    const receipt=ledger.receipts.find(r=>r.holdId===h.id&&r.outcome==="pinned");
+    if(!receipt||ledger.leases.some(l=>l.sourceId===source.id&&l.targetId===target.id))continue;
+    if(!h.escapeSquare)throw Error("Recibo de saída do Bote inválido.");
+    ledger.leases.push({version:"fleshraker-pounce-overlap-v1",id:receipt.id+":release",sourceId:source.id,targetId:target.id,
+      anchor:{...h.anchor},targetPreviousPosition:{...h.escapeSquare},elevationFeet:combatantElevationFeet(s.map,source),
+      sourceSize:source.size,targetSize:target.size,round:s.round,turnIndex:s.turnIndex});
+    s.log.push({type:"monster-ability",actorId:source.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,
+      tag:"fleshraker-release-overlap",message:"Agarrar encerrado; ambos ainda compartilham o espaço até haver uma saída legal."});
+  }
+}
+
 /** While sharing a square, no body-changing voluntary action is authorized
  * until a normal legal departure. All normal grounded moves, stand-up,
  * attacks, healing and saves remain available. No global occupancy override. */
 export function localPounceOverlapActionBlocked(s:CombatState,action:CombatAction):boolean{
-  const leases=s.fleshrakerPounceGrappleLedger?.leases??[];
-  if(!s.fleshrakerPounceGrapplePractice||!leases.length)return false;
-  const participants=new Set(leases.flatMap(l=>[l.sourceId,l.targetId]));
+  const leases=pounceOverlapPairs(s),held=pounceHeldPairs(s);
+  if(!leases.length&&!held.length)return false;
+  const participants=new Set([...leases.flatMap(l=>[l.sourceId,l.targetId]),...held.flatMap(h=>[h.grapplerId,h.targetId])]);
   if(participants.has(action.actorId)&&["transform","revert-form","fly","climb","hop-up","jump-down","long-jump","grapple-start"].includes(action.type))return true;
   if(action.type==="grapple-start"&&action.targetId&&participants.has(action.targetId))return true;
   // A spell or scroll that changes body footprint/flight can otherwise
@@ -66,7 +120,7 @@ export function reconcileLocalPounceLeases(s:CombatState):void{
   if(!checked.ok)throw Error("O espaço compartilhado do Bote exige uma saída legal antes desta ação.");
   for(const lease of checked.leases){
     const bodies=s.combatants.filter(c=>c.id===lease.sourceId||c.id===lease.targetId);
-    if(bodies.some(c=>!bodyStable(c)||holdsForCombatant(s,c.id).length))throw Error("Saia do espaço compartilhado do Bote antes de mudar forma, voo ou iniciar outro agarrão.");
+    if(bodies.some(c=>!bodyGeometryStable(c)||holdsForCombatant(s,c.id).length)||pendingGeometryAffects(s,new Set([lease.sourceId,lease.targetId])))throw Error("Saia do espaço compartilhado do Bote antes de mudar forma, voo ou iniciar outro agarrão.");
   }
   l.leases=checked.leases;
 }
@@ -74,7 +128,8 @@ export function reconcileLocalPounceLeases(s:CombatState):void{
 /** Called once per applied action, including resolve-roll and timeout.
  * Capture only real before/after charge; pending P1A rolls may resume it. */
 export function advanceLocalPounceGrapple(before:CombatState,s:CombatState,action:CombatAction,nowMs?:number):void{
-  if(s.fleshrakerPounceGrapplePractice!==true||s.fleshrakerPounceTripPractice!==true)return;
+  if(s.fleshrakerPounceGrapplePractice!==true||!isFleshrakerTripEnabled(s))return;
+  reconcileCertifiedHolds(before,s);
   reconcileLocalPounceLeases(s);
   if(s.status!=="active"){if(s.fleshrakerPounceGrappleLedger){s.fleshrakerPounceGrappleLedger.witness=null;delete s.fleshrakerPounceGrappleLedger.pendingPlan;}return;}
   let l=s.fleshrakerPounceGrappleLedger;
@@ -141,11 +196,12 @@ export function settleLocalPounceGrappleP3(s:CombatState,sourceId:string,targetI
   const checked=preparePrivatePounceGrapple({combat:probe,ledger:l});
   // Action/log cursor and RNG legitimately advanced through the first P3
   // die. Exact occurrence/body/bonuses may not change.
-  const invariant=(x:PounceGrapplePlan)=>JSON.stringify({...x,actionCount:0,logCount:0,rngState:0});
-  if(!checked.ok||invariant(checked.plan)!==invariant(p)||!localGeometry(s,p)){
+  if(!checked.ok||pouncePlanIdentity(checked.plan,false)!==pouncePlanIdentity(p,false)||!localGeometry(s,p)){
     manual(s,l,"geometria ou atributos alterados durante o teste");
     return s.log.at(-1)!.message;
   }
   commitCanonicalPounceGrapple(s,l,p,check);l.witness=null;delete l.pendingPlan;
-  return s.log.at(-1)!.message;
+  // The later-damage note is informational; the actual P3 result is the
+  // canonical pin/failure event, not its scope caveat.
+  return (s.log.at(-1)?.tag==="fleshraker-story-rake-manual"?s.log.at(-2):s.log.at(-1))!.message;
 }
