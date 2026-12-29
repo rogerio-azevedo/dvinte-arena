@@ -95,6 +95,15 @@ describe("V10 certified primary weapon",()=>{
    expect(victim(after).hp).toBeLessThan(victim(before).hp);expect(logs(after,"equipment-v10-brilliant-no-harm")).toHaveLength(0);
    expect(collectCombatSpellLightSources(after)).toHaveLength(0);expect(source(after).attacks[0]?.equipmentWeaponV10).toBeDefined();
  });
+ it("legacy dry-run without attack list and malformed certificate do not emit Brilliant light or throw",()=>{
+   const state=setup([BRILLIANT_ENERGY_ID]);
+   const original=source(state).attacks;
+   delete (source(state) as Partial<Combatant>).attacks;
+   expect(collectCombatSpellLightSources(state)).toHaveLength(0);
+   source(state).attacks=original;
+   delete (source(state).attacks[0]!.equipmentWeaponV10 as Partial<NonNullable<typeof original[0]["equipmentWeaponV10"]>>).propertyIds;
+   expect(collectCombatSpellLightSources(state)).toHaveLength(0);
+ });
  it("emits 20/40 feet light on exact equipped weapon only, no duplicate on reload",()=>{
    const s=setup([BRILLIANT_ENERGY_ID]);const l=collectCombatSpellLightSources(s);expect(l).toHaveLength(1);
    expect(l[0]).toMatchObject({anchor:{kind:"actor",actorId:base.id},brightFeet:20,dimFeet:40});

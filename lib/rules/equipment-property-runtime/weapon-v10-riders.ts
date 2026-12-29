@@ -47,5 +47,7 @@ export function brilliantEnergyTarget(target:Combatant):"living"|"immune"|"unkno
  return "unknown";
 }
 export function hasBrilliantEnergy(actor:Combatant):boolean{
- return actor.attacks.some(a=>a.equipmentWeaponV10?.propertyIds.includes(BRILLIANT_ENERGY_ID)&&validWeaponV10Certificate(actor,a)?.propertyIds.includes(BRILLIANT_ENERGY_ID));
+ // Legacy dry-run/import projections can lack a combat attack list. Never emit
+ // light from incomplete or malformed snapshots, including malformed cert IDs.
+ return Array.isArray(actor.attacks)&&actor.attacks.some(a=>Boolean(a&&validWeaponV10Certificate(actor,a)?.propertyIds.includes(BRILLIANT_ENERGY_ID)));
 }
