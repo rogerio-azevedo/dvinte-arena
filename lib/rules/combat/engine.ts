@@ -6324,6 +6324,7 @@ function resolveGrappleDamage(
   if(profiles){
     // One opposed win, two separate physical natural damage packets. No
     // attack roll, confirmation, Power Attack, fabricated hit or extra action.
+    let clawWound=0;
     for(const attack of [profiles.claw,profiles.rake]){
       if(opponent.hp<=0||isOutOfFight(opponent)||isOutOfFight(actor))break;
       const expr=effectiveAttackDamageDice(actor,attack),rolled=rollDice(rng,expr),dice=diceFromRolls(parseDice(expr).sides,rolled.rolls);
@@ -6333,8 +6334,11 @@ function resolveGrappleDamage(
       const dealt=hurt(state,opponent,amount,opts),drLabel=appliedDrLabel(opponent,amount,dealt,opts);
       log(state,{type:"damage",actorId:actor.id,targetId:opponent.id,holdId:hold.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:attack.id==="claw-left"?"fleshraker-pinned-claw":"fleshraker-pinned-rake",dice,bonus:amount-sumDice(dice),total:amount,dealt,...(drLabel?{drLabel}:{}),
         message:damageText({name:opponent.name,amount,dealt,drLabel,source:attack.name,hp:listedHp(opponent)})});
-      if(attack.id==="claw-left"&&dealt>0)tryPostHitPoison(state,actor,opponent,attack,rng,dealt);
+      if(attack.id==="claw-left")clawWound=dealt;
     }
+    // Complete the automatic physical packets before queuing poison: a
+    // victim killed by the Rake must not leave an orphan human Fortitude.
+    if(clawWound>0)tryPostHitPoison(state,actor,opponent,profiles.claw,rng,clawWound);
     checkEnd(state);
     return;
   }

@@ -1843,6 +1843,20 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     expect(s.log.filter(e=>e.tag==="fleshraker-pinned-rake")).toHaveLength(1);
     expect(s.interactiveRolls!.pending).toHaveLength(0);
   });
+  test("P1C second physical packet that incapacitates victim cannot leave orphan Fortitude",()=>{
+    const f=fixture({rake:true,targetHuman:true,sourceAi:true});let s=settleTrip(f.s);
+    while(pendingLabel(s,gripTag))s=roll(s,gripTag);
+    s=advanceToActor(s,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    const tag="fleshraker-leaping-pounce:pinned-rake";
+    const run=(state:CombatState)=>roll(applyAction(state,getLegalActions(state).find(a=>a.type==="grapple-damage")!,{nowMs:10000,aiAuto:true}),tag,"timeout");
+    const probe=run(s),packets=probe.log.filter(e=>e.tag==="fleshraker-pinned-claw"||e.tag==="fleshraker-pinned-rake");
+    expect(packets).toHaveLength(2);
+    const target=s.combatants.find(c=>c.id===f.tId)!;target.poisonImmune=false;target.hp=(packets[0]!.dealt??0)+1;
+    const outcome=run(s);
+    expect(outcome.log.filter(e=>e.tag==="fleshraker-pinned-claw"||e.tag==="fleshraker-pinned-rake")).toHaveLength(2);
+    expect(outcome.combatants.find(c=>c.id===f.tId)!.hp).toBeLessThanOrEqual(0);
+    expect(outcome.interactiveRolls!.pending.some(r=>r.continuation.kind==="monster-poison-save")).toBe(false);
+  });
   test("P1C authentic escape then ordinary re-pin cannot resurrect the Bote's later damage right",()=>{
     const f=fixture({rake:true}),pinned=roll(settleTrip(f.s),gripTag);
     let s=advanceToActor(pinned,f.tId);s.combatants.find(c=>c.id===f.tId)!.bab=1000;
