@@ -3026,6 +3026,8 @@ function provokeAoo(
     onlyReactorId?: string;
     onlyLeaseReactorId?:string;
     initiatorHpBefore?: number;
+    /** Only the top-level caller may certify that its action suspends/resumes. */
+    warlockEssencePauseAllowed?: true;
   },
 ): ProvokeResult {
   const movement = Boolean(opts.movement);
@@ -3082,6 +3084,7 @@ function provokeAoo(
         remainingReactorIds: reactors.slice(i + 1).map((c) => c.id),
         interrupted: structuredClone(opts.interrupted),
         moveOpts: { ...opts.moveOpts },
+        ...(opts.warlockEssencePauseAllowed?{warlockEssencePauseAllowed:true as const}:{}),
         ...(opts.initiatorHpBefore !== undefined ? { initiatorHpBefore: opts.initiatorHpBefore } : {}),
       };
       log(state, {
@@ -3093,7 +3096,7 @@ function provokeAoo(
       return "paused";
     }
     if (movement) markMovementAoo(reactor, mover.id);
-    const resumableEssence = movement && ["move","withdraw","charge","fly"].includes(opts.interrupted.type)
+    const resumableEssence = opts.warlockEssencePauseAllowed === true || (movement && ["move","withdraw","charge","fly"].includes(opts.interrupted.type))
       ? {
         mode: opts.aooMode,
         pending: {
@@ -3103,6 +3106,7 @@ function provokeAoo(
           ...(opts.remainingFlightPath ? {remainingFlightPath: opts.remainingFlightPath.map(p=>({...p}))} : {}),
           remainingReactorIds: reactors.slice(i+1).map(c=>c.id),
           interrupted: structuredClone(opts.interrupted), moveOpts:{ ...opts.moveOpts },
+          ...(opts.warlockEssencePauseAllowed?{warlockEssencePauseAllowed:true as const}:{}),
           ...(opts.initiatorHpBefore !== undefined ? {initiatorHpBefore:opts.initiatorHpBefore} : {}),
         }
       } : undefined;
@@ -15396,6 +15400,7 @@ function resumeAfterAoo(
         pending.reason === "escalada em área ameaçada" ||
         pending.reason === "salto em área ameaçada",
       initiatorHpBefore: pending.initiatorHpBefore,
+      warlockEssencePauseAllowed: pending.warlockEssencePauseAllowed,
     });
     if (result === "paused") return;
     if (result === "stopped") {
@@ -17279,6 +17284,7 @@ function applyActionImpl(
     if (threatened) {
       const result = provokeAoo(next, actor, actor.position, rng, "levantar", {
         aooMode,
+        warlockEssencePauseAllowed:true,
         interrupted: action,
         remainingPath: [],
         moveOpts: {},
@@ -17318,7 +17324,7 @@ function applyActionImpl(
         actor.position,
         rng,
         "ataque à distância em combate corpo a corpo",
-        { aooMode, interrupted: resolvedAction, remainingPath: [], moveOpts: {} },
+        { aooMode, warlockEssencePauseAllowed:true, interrupted: resolvedAction, remainingPath: [], moveOpts: {} },
       );
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) finishAttack();
@@ -17343,7 +17349,7 @@ function applyActionImpl(
         actor.position,
         rng,
         "ataque à distância em combate corpo a corpo",
-        { aooMode, interrupted: chosen, remainingPath: [], moveOpts: {} },
+        { aooMode, warlockEssencePauseAllowed:true, interrupted: chosen, remainingPath: [], moveOpts: {} },
       );
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) finishFull();
@@ -17692,6 +17698,7 @@ function applyActionImpl(
     if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "uso de item", {
         aooMode,
+        warlockEssencePauseAllowed:true,
         interrupted: action,
         remainingPath: [],
         moveOpts: {},
@@ -17709,7 +17716,7 @@ function applyActionImpl(
     const hpBefore = actor.hp;
     if (!chosen.defensive && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "invocação", {
-        aooMode, interrupted: chosen, remainingPath: [], moveOpts: {}, initiatorHpBefore: hpBefore,
+        aooMode, warlockEssencePauseAllowed:true, interrupted: chosen, remainingPath: [], moveOpts: {}, initiatorHpBefore: hpBefore,
       });
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) finishInterruptedAction(next, actor, chosen, rng, hpBefore);
@@ -17722,6 +17729,7 @@ function applyActionImpl(
     if (!chosen.defensive && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "invocação (Rajada Mística)", {
         aooMode,
+        warlockEssencePauseAllowed:true,
         interrupted: chosen,
         remainingPath: [],
         moveOpts: {},
@@ -17740,6 +17748,7 @@ function applyActionImpl(
     if (!chosen.defensive && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "invocação (Glaive Mística)", {
         aooMode,
+        warlockEssencePauseAllowed:true,
         interrupted: chosen,
         remainingPath: [],
         moveOpts: {},

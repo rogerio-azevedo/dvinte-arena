@@ -2123,6 +2123,8 @@ export interface PendingAoo {
   interrupted: CombatAction;
   moveOpts: { withdraw?: boolean; step?: boolean; charge?: boolean; fly?: boolean };
   skipProvoke?: boolean;
+  /** Autoridade interna: ingresso externo com retomada de essencia validada; nunca definido pelo cliente. */
+  warlockEssencePauseAllowed?: true;
   /** PV do iniciador antes do AoO, para cancelar grapple-start caso sofra dano. */
   initiatorHpBefore?: number;
 }
