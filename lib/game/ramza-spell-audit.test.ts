@@ -1,3 +1,5 @@
+import {makeCombatant} from "@/lib/rules/combat/factory";
+import {collectCombatSpellLightSources} from "@/lib/rules/vision";
 import { describe,expect,test } from "vitest";
 import {generateCharacter} from "@/lib/game/generate-character";
 import {startArenaCombat} from "@/lib/game/arena-session";
@@ -104,4 +106,103 @@ describe("auditoria sintética Ramza — 28 IDs, 7 domínios e Estender",()=>{
     expect(event?.modifiers?.some(m=>m.label.includes("brilho")&&m.value===-4)??false).toBe(kind==="melee");
   }
  });
+ test.each(["local","online","story-solo","story-coop"] as const)("%s: Luminosa/Vestimenta explícita sob AMF — CA, brilho e relógio",mode=>{
+   const b={...fixture(),weaponId:"mace",shieldId:"heavy-steel"};
+   let state=start(mode,b);
+   state.map={width:20,height:20,walls:[]};
+   const initial=own(state,b);initial.position={x:5,y:3};initial.flatFooted=false;
+   const oldEnemy=state.combatants.find(c=>c.team==="monsters")!;
+   const fieldCaster=makeCombatant({id:oldEnemy.id,name:"Mago AMF QA",team:"monsters",kind:"monster",position:{x:8,y:3},hp:200,bab:8,abilities:{str:10,dex:10,con:14,int:18,wis:10,cha:10},attacks:[attack("melee")],casterLevel:13,spellcasting:"prepared",spellAbility:"int",spells:[{id:"antimagic-field",remaining:1}]});
+   state.combatants=state.combatants.map((c,i)=>c.id===oldEnemy.id?fieldCaster:c.team==="monsters"?{...c,position:{x:18,y:i+2}}:c);
+   const clearTurn=(st:CombatState,id:string)=>{turn(st,id);const c=st.combatants.find(x=>x.id===id)!;c.usedStandard=c.usedMove=c.usedFullRound=false;c.flatFooted=false;return c;};
+   const before=publicAc(initial,state);
+   const luminousEntry=initial.preparedEntries!.find(e=>e.spellId===buffId)!;
+   const vestments=initial.preparedEntries!.filter(e=>e.spellId==="magic-vestment");
+   expect(vestments).toHaveLength(2);
+   for(const [entry,slot] of [[luminousEntry,undefined],[vestments[0],"armor"],[vestments[1],"shield"]] as const){
+     const c=clearTurn(state,b.id);
+     state=applyAction(state,{type:"cast",actorId:c.id,targetId:c.id,spellId:entry!.spellId,preparedEntryId:entry!.entryId,...(slot?{magicVestmentTarget:slot}: {})});
+   }
+   let actor=own(state,b);
+   const effectIds=actor.activeEffects!.filter(e=>e.effectSpecId==="spell:"+buffId||e.effectSpecId.startsWith("spell:magic-vestment:")).map(e=>e.id);
+   expect(effectIds).toHaveLength(3);
+   expect(actor.preparedEntries!.filter(e=>e.spent).map(e=>e.entryId).sort()).toEqual([luminousEntry.entryId,...vestments.map(e=>e.entryId)].sort());
+   const outsideAc=publicAc(actor,state);
+   expect(outsideAc).toBeGreaterThan(before);
+   expect(activeEffectMeleeAttackerPenalty(actor,state)).toBe(-4);
+   expect(collectCombatSpellLightSources(state).some(e=>e.anchor.kind==="actor"&&e.anchor.actorId===actor.id)).toBe(true);
+   clearTurn(state,fieldCaster.id);
+   state=applyAction(state,{type:"cast",actorId:fieldCaster.id,spellId:"antimagic-field",targetId:fieldCaster.id});
+   actor=own(state,b);expect(publicAc(actor,state)).toBe(outsideAc);
+   // Enter the actual field by the ordinary movement action; no clock/mutation
+   // may occur as a side effect of merely deriving CA or light.
+   clearTurn(state,actor.id);
+   const path=[{x:6,y:3}];
+   state=applyAction(state,{type:"move",actorId:actor.id,path,destination:path[0]});
+   actor=own(state,b);
+   expect(actor.position).toEqual(path[0]);
+   const insideEffects=structuredClone(actor.activeEffects);
+   const beforeAbility=actor.abilityDamage?.str??0;
+   expect(publicAc(actor,state)).toBe(before);
+   expect(activeEffectMeleeAttackerPenalty(actor,state)).toBe(0);
+   expect(collectCombatSpellLightSources(state).some(e=>e.anchor.kind==="actor"&&e.anchor.actorId===actor.id)).toBe(false);
+   const view=projectEffectiveSheetView({build:b,combatant:actor,combat:state,context:mode==="online"?"arena-pve":mode==="local"?"arena-local":"story-combat",viewerRole:"owner"});
+   expect(view.ac.normal.current).toBe(before);
+   for(const id of effectIds)expect(view.ac.normal.contributions.some(x=>x.sourceEffectId===id&&x.status==="suppressed"&&x.effectiveValue===0)).toBe(true);
+   for(const id of effectIds)expect(view.activeEffects.find(e=>e.id===id)).toMatchObject({effectiveState:"suppressed",stackingNotesPt:expect.arrayContaining([expect.stringContaining("Campo Antimagia")])});
+   expect(view.ac.normal.contextual.some(x=>x.sourceEffectId===effectIds[0]&&x.status==="suppressed"&&x.effectiveValue===0)).toBe(true);
+   // Stone separation: the same radius is harmless where line of effect
+   // does not reach the bearer. Extinguishing the source also reactivates
+   // the defense without recasting.
+   const wall=structuredClone(state);wall.map.walls=["7,3"];
+   expect(publicAc(own(wall,b),wall)).toBe(outsideAc);
+   expect(activeEffectMeleeAttackerPenalty(own(wall,b),wall)).toBe(-4);
+   const ended=structuredClone(state);
+   const field=ended.combatants.find(c=>c.id===fieldCaster.id)!.activeEffects!.find(e=>e.antimagicFieldRadiusFeet)!;
+   field.remainingRounds=0;field.remainingSeconds=0;
+   expect(publicAc(own(ended,b),ended)).toBe(outsideAc);
+   expect(activeEffectMeleeAttackerPenalty(own(ended,b),ended)).toBe(-4);
+
+   expect(actor.activeEffects).toEqual(insideEffects);
+   expect(actor.abilityDamage?.str??0).toBe(beforeAbility);
+   // Real melee attack log agrees with the CA/vision predicate.
+   for(const [x,glare] of [[6,false],[5,true]] as const){
+     const copy=structuredClone(state),hero=own(copy,b);hero.position={x,y:3};
+     const enemy=copy.combatants.find(c=>c.id===fieldCaster.id)!;
+     // A distinct melee NPC adjacent to the hero; AMF source remains x=8.
+     const attacker=makeCombatant({id:"qa-attacker",name:"Atacante QA",team:"monsters",kind:"monster",position:{x,y:4},hp:80,bab:6,abilities:{str:10,dex:10,con:14,int:10,wis:10,cha:10},attacks:[attack("melee")]});
+     copy.combatants.push(attacker);copy.initiative.push({...copy.initiative.find(i=>i.id===enemy.id)!,id:attacker.id});clearTurn(copy,attacker.id);
+     const startLog=copy.log.length;const next=applyAction(copy,{type:"attack",actorId:attacker.id,targetId:hero.id,attackId:"melee"});
+     const ev=next.log.slice(startLog).find(e=>["hit","miss"].includes(e.type)&&e.actorId===attacker.id);
+     expect(ev).toBeTruthy();expect(ev?.modifiers?.some(m=>m.label.includes("brilho")&&m.value===-4)??false).toBe(glare);
+   }
+   // Reload inside AMF, then leave; defense returns with the same IDs and no
+   // second cast, new slot, sacrifice, or duration reset.
+   state=JSON.parse(JSON.stringify(state));clearTurn(state,b.id);
+   state=applyAction(state,{type:"move",actorId:b.id,path:[{x:5,y:3}],destination:{x:5,y:3}});
+   actor=own(state,b);
+   expect(publicAc(actor,state)).toBe(outsideAc);
+   expect(activeEffectMeleeAttackerPenalty(actor,state)).toBe(-4);
+   expect(actor.activeEffects).toEqual(insideEffects);
+   expect(actor.abilityDamage?.str??0).toBe(beforeAbility);
+   expect(actor.preparedEntries!.filter(e=>e.spent)).toHaveLength(3);
+   // Natural expiry while suppressed still settles the mandatory sacrifice
+   // exactly once; no expiration is inferred by merely entering the field.
+   if(mode==="local"){
+     actor.position={x:6,y:3};
+     const luminous=actor.activeEffects!.find(e=>e.effectSpecId==="spell:"+buffId)!;
+     luminous.remainingRounds=1;luminous.remainingSeconds=6;
+     let expired=state;
+     for(let i=0;i<expired.initiative.length+2;i++){
+       const id=expired.initiative[expired.turnIndex]!.id;
+       expired=applyAction(expired,{type:"end-turn",actorId:id});
+       if(!own(expired,b).activeEffects!.some(e=>e.id===luminous.id))break;
+     }
+     expect(own(expired,b).activeEffects!.some(e=>e.id===luminous.id)).toBe(false);
+     expect(own(expired,b).abilityDamage?.str??0).toBeGreaterThanOrEqual(beforeAbility+1);
+     expect(own(expired,b).abilityDamage?.str??0).toBeLessThanOrEqual(beforeAbility+3);
+     expect(expired.log.filter(e=>e.tag==="sanctified-sacrifice"&&e.actorId===b.id)).toHaveLength(1);
+   }
+ });
+
 });
