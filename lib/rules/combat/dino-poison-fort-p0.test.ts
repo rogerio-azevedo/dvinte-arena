@@ -1632,7 +1632,7 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     return applyAction(JSON.parse(JSON.stringify(s)),{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},
       {nowMs:mode==="timeout"?req.deadlineAtMs!+1:Math.max(3500,req.availableAtMs),rollResolutionSource:mode});
   }
-  function fixture(opts:{defenderBab?:number;sourceAi?:boolean;targetHuman?:boolean;pilot?:boolean;targetSize?:"small"|"medium";sourceHp?:number}={}){
+  function fixture(opts:{defenderBab?:number;sourceAi?:boolean;targetHuman?:boolean;pilot?:boolean;targetSize?:"small"|"medium";sourceHp?:number;pendingGeometry?:boolean}={}){
     const a=makeDinoCombatant(makeSummitBuild(),{x:1,y:2});
     a.bab=25;a.abilities.str=50;if(opts.sourceHp)a.hp=opts.sourceHp;
     if(opts.sourceAi){a.companionMeta=undefined;a.ownerId=undefined;a.kind="monster";a.templateId="fleshraker";a.team="monsters";}
@@ -1643,6 +1643,9 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     let s=startCombat({seed:95,party:opts.sourceAi?[t]:[a],monsters:opts.sourceAi?[a]:[t],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1",
       fleshrakerPounceTripPractice:true,...(opts.pilot!==false?{fleshrakerPounceGrapplePractice:true as const}:{}),interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
     s=resolveAllPendingInit(s);s=advanceToActor(s,a.id);
+    if(opts.pendingGeometry){const caster=makeSyntheticTarget({id:"geometry-caster",fort:0,position:{x:8,y:8}});
+      caster.pendingSpellCast={spellId:"enlarge-person",targetId:t.id,casterLevel:5,spellAbility:"int",spellLevel:1,startedRound:s.round,lastChanneledRound:s.round,roundsTotal:1,roundsCompleted:0};
+      s.combatants.push(caster);}
     const action=getLegalActions(s).find(x=>x.type==="charge"&&x.targetId===t.id&&x.attackId==="claw-left")!;
     expect(action).toBeDefined();s=applyAction(s,action,{nowMs:3000});
     return {s,aId:a.id,tId:t.id};
@@ -1708,6 +1711,8 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     expect(failed.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
     const projected=stripPrivateSummonFields(failed);
     expect(projected.fleshrakerPounceGrappleLedger).toBeUndefined();expect(projected.fleshrakerPounceGrapplePractice).toBeUndefined();
+    const viewer=projectCombatForPlayer(failed,DEFAULT_GM_CAMPAIGN_SETTINGS,new Set(),[f.aId],"user-jardel");
+    expect(viewer.combat.fleshrakerPounceGrappleLedger).toBeUndefined();expect(viewer.combat.fleshrakerPounceGrapplePractice).toBeUndefined();
     let s=advanceToActor(failed,f.tId);
     s=applyAction(s,getLegalActions(s).find(a=>a.type==="stand-up")!,{aooMode:"auto"});
     const before=structuredClone(s);
@@ -1725,6 +1730,13 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     const result=roll(stale,gripTag);
     expect(result.holds??[]).toHaveLength(0);expect(result.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);expect(gripEvents(result)).toHaveLength(0);
     expect(pendingLabel(result,gripTag)).toBeUndefined();
+  });
+  test("conjuração anterior de crescimento de terceiro bloqueia lease sem desperdiçar rolagem de Agarrar",()=>{
+    const f=fixture({pendingGeometry:true});const after=settleTrip(f.s);
+    expect(after.combatants.find(c=>c.id===f.tId)!.conditions).toContain("prone");
+    expect(pendingLabel(after,gripTag)).toBeUndefined();expect(after.holds??[]).toHaveLength(0);
+    expect(after.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
+    expect(after.log.some(e=>e.tag==="fleshraker-grapple-chain-manual"&&e.manualAdjudication)).toBe(true);
   });
   test("old pilot unchanged; no client field or global constructor marker",()=>{
     const f=fixture({pilot:false});const s=settleTrip(f.s);expect(pendingLabel(s,gripTag)).toBeUndefined();expect(s.fleshrakerPounceGrappleLedger).toBeUndefined();
