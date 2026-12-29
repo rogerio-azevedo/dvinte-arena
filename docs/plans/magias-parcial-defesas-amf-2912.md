@@ -49,3 +49,30 @@ a projeção já suprimia a luz por Campo Antimagia.
 - **NO-GO publicação isolada** até gate serial. Sem novos flags/piloto,
   sem DDL, acesso a fichas reais, push ou deploy. Selos continuam
   Parcial; não homologamos o Campo Antimagia inteiro.
+
+## Gate serial parcial — Mesa real, banco sintético
+
+- Typegen + TypeScript integral PASS; PG descartável com 44 migrações
+  em dois cenários independentes PASS 2/2; Chrome em servidor Next local
+  PASS 2/2, 1280×900 e 390×900. Três conjurações reais pela ActionBar
+  (C5 Luminosa Estendida e duas C4 Vestimentas Estendidas, débito exato
+  por entrada, armadura e escudo) e Campo Antimagia C6; movimento e
+  avanço de turno pelo comando autenticado da Mesa, não por fallback
+  de conjuração. A CA e a penalidade −4 do motor mudam ao entrar/sair,
+  os IDs são preservados, replays idempotentes e hashes das fichas
+  globais sintéticas intactos. A parede foi provada na cópia da
+  geometria hidratada durante o cenário PG/Chrome, não editada na
+  sessão real. Ficha Viva aberta pelo atalho desktop/mobile,
+  motivo "Campo Antimagia" presente dentro e ausente fora;
+  screenshot desktop mostra três efeitos suprimidos, seus tempos
+  remanescentes preservados e CA 18. Reload e ausência de overflow
+  em ambas larguras; sem erro JS.
+- O teste focal de expiração natural no campo confirma sacrifício
+  1d3 FOR uma vez, mas não espera as 26h de duração num navegador.
+  O teste focal de ataque real valida −4 no registro, não apenas
+  a inferência de CA. O gate serial não homologa fonte AMF oculta
+  nem geometria vertical especial.
+- Harness reproduzível `scripts/qa-defensive-amf-browser-2912.mjs`,
+  apenas loopback, dados sintéticos. **GO para integração privada
+  do recorte, ainda NO-GO para publicação isolada** sem full/build
+  integrado. Nenhuma promoção a Automática, push, deploy ou DDL.
