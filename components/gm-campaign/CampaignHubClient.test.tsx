@@ -2,6 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CampaignHubClient } from "./CampaignHubClient";
+import { computeAnimalCompanionSheet, type AnimalCompanionRecord } from "@/lib/rules/companions";
+import { projectCompanionForViewer } from "@/lib/server/companions/store";
+import type { CharacterBuild } from "@/lib/rules/types";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -10,6 +13,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/ArenaBoard3D", () => ({
   ArenaBoard3D: () => <div data-testid="arena-board-3d" />,
 }));
+
+vi.mock("@/components/TokenPreview", () => ({ TokenPreview: () => <div data-testid="token-preview" /> }));
 
 vi.mock("./MapPreview3D", () => ({
   MapPreview3D: () => <div data-testid="map-preview-3d" />,
@@ -417,4 +422,64 @@ describe("CampaignHubClient (Onda B)", () => {
       expect(screen.getByDisplayValue("Nave do Sino Rachado")).toBeTruthy(),
     );
   });
+  it("monta a ficha do Dino somente no herói próprio da campanha e respeita o bloqueio do servidor", async () => {
+    const campaignId = "11111111-1111-4111-8111-111111111111";
+    const heroId = "hero-campaign-summit-qa";
+    const userId = "owner-campaign-summit-qa";
+    const timestamp = "2026-12-29T14:00:00.000Z";
+    const build: CharacterBuild = {
+      id: heroId, name: "Summit QA", ownerId: userId, raceId: "human", classId: "druid", level: 13,
+      classes: [{ classId: "druid", level: 8 }, { classId: "warshaper", level: 5 }], alignment: "NB",
+      baseScores: { str: 16, dex: 16, con: 14, int: 12, wis: 17, cha: 8 }, levelScores: { wis: 1 },
+      skillRanks: {}, feats: ["natural-bond"], weaponId: "quarterstaff", armorId: "leather", shieldId: null,
+      spells: [], xp: 0, goldCp: 200_000, shopRevision: 1,
+    };
+    const record: AnimalCompanionRecord = {
+      id: "dino-campaign-qa", ownerContext: "gm_hero", ownerEntityId: heroId, ownerUserId: userId,
+      campaignId, kind: "animal-companion", name: "Dino Campanha QA", speciesId: "fleshraker",
+      miniId: "fleshraker-dino", status: "active", knownTricks: ["attack"], bonusTricks: [],
+      feats: [], skillRanks: {}, vitals: { currentHp: 52, maxHp: 52, nonlethalDamage: 0, conditions: [], updatedAt: timestamp },
+      revision: 1, createdAt: timestamp, updatedAt: timestamp,
+    };
+    const view = projectCompanionForViewer(record, computeAnimalCompanionSheet(build, record), "player");
+    const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+    const hero = { id: heroId, name: build.name, classId: build.classId, level: build.level, build,
+      vitals: { currentHp: 94, maxHpSnapshot: 94, nonlethalDamage: 0, conditions: [], updatedAt: timestamp } };
+    let allowCompanions = true;
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === `/api/mesa/${campaignId}`) return response({
+        id: campaignId, title: "Campanha teste de companheiro", description: "", status: "active", revision: 1,
+        settings: { version: 1, showEnemyHpToPlayers: false, allowPlayerFreeRoll: true, defaultAiDifficulty: "adventurer" },
+        role: "player", you: userId, myHero: hero, members: [{ userId, role: "player", alias: "Druida", joinedAt: timestamp, hero }],
+        sessions: [], invites: [], creatures: [], encounters: [], artifactsEnabled: false,
+      });
+      if (url === `/api/mesa/${campaignId}/overview`) return response({ error: "Sem overview" }, 503);
+      if (url === `/api/companions?ownerContext=gm_hero&ownerEntityId=${heroId}`) return allowCompanions
+        ? response({ companions: [
+          { ...view, id: "global-qa", ownerContext: "character", name: "Dino Global NÃO" },
+          { ...view, id: "peer-qa", ownerUserId: "another-user", name: "Dino Outro NÃO" },
+          view,
+        ] }) : response({ error: "Desabilitado" }, 503);
+      if (url === `/api/companions/${record.id}/equipment`) return response({ error: "Equipamento indisponível durante combate" }, 403);
+      return response([]);
+    });
+    render(<CampaignHubClient campaignId={campaignId} initialSection="sessions" />);
+    await screen.findByText("Campanha teste de companheiro");
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/companions?"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /Abrir minha ficha/i }));
+    expect(await screen.findByRole("region", { name: "Companheiro animal: Dino Campanha QA" })).toBeTruthy();
+    expect(screen.queryByText("Dino Global NÃO")).toBeNull();
+    expect(screen.queryByText("Dino Outro NÃO")).toBeNull();
+    fireEvent.click(screen.getByTestId("open-companion-sheet"));
+    expect(await screen.findByText("Equipamento indisponível durante combate")).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === `/api/companions/${record.id}/equipment`)).toBe(true);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ownerContext=character"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /Ocultar ficha/i }));
+    allowCompanions = false;
+    fireEvent.click(screen.getByRole("button", { name: /Abrir minha ficha/i }));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/api/companions?")).length).toBe(2));
+    expect(screen.queryByTestId("open-companion-sheet")).toBeNull();
+  });
+
 });

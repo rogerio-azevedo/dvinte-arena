@@ -147,6 +147,7 @@ export const absentPlayerCombatActionSchema = z
       "divine-wholeness",
       "stabilize",
       "wake-ally",
+      "extinguish-brimstone",
       "stand-up",
       "face",
       "use-item",

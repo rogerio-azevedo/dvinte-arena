@@ -1,3 +1,6 @@
+import { FLESHRAKER_POUNCE_TRIP_SOURCE, logPounceGrappleAdjudication } from "../combat/fleshraker-pounce-trip";
+import { FLESHRAKER_POUNCE_ID } from "../combat/fleshraker";
+import { resolveEssenceSave } from "../combat/warlock-essence-save";
 import {canResolveDisruption,resolveDisruption} from "../equipment-property-runtime/weapon-v8-riders";
 import { applyThunderingDeafness } from "../equipment-property-runtime/weapon-v7-riders";
 import {weaponAlignmentNegativeLevels} from "../negative-levels";
@@ -154,6 +157,7 @@ export interface InteractiveCombatHooks {
     check: OpposedCheckSummary,
     rng: Rng,
   ) => { summaryPt: string };
+  continueWarlockEssence: (state: CombatState, continuation: Extract<RollContinuation, {kind:"warlock-essence-save"}>, rng: Rng) => void;
   resolveFlightStallFailure: (
     state: CombatState,
     actor: Combatant,
@@ -2213,7 +2217,7 @@ function resolveSinglePendingRoll(
         const dmgDiceRolls = rolled.rolls.map((value) => ({ sides: parsedDmg.sides, value }));
         const diceSum = dmgDiceRolls.reduce((sum, d) => sum + d.value, 0);
         const outcome = applyAbilityDamage(target, cont.ability, amt);
-        applyActiveEffect(target, {
+        if (!cont.fleshrakerSecondary) applyActiveEffect(target, {
           id: `poison-${cont.abilityId}-${state.round}-${state.log.length}`,
           effectSpecId: `poison:${cont.abilityId}`,
           rulesVersion: cont.rulesVersion,
@@ -2431,6 +2435,18 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "warlock-essence-save": {
+      const target = state.combatants.find(c => c.id === cont.targetId);
+      if (!target || target.id !== req.actorId) throw new Error("Alvo inválido para a essência mística.");
+      result = resolveEssenceSave(state, target, cont, rng, (s, event) => hooks.log(s, {
+        ...event, rollRequestId: req.id, resolutionSource: source,
+        ...(fallbackNoticePt ? {fallbackNoticePt} : {}),
+        message: `${event.message}${fallbackSuffix}`,
+      }));
+      if (fallbackNoticePt) result.fallbackLabelPt = fallbackNoticePt;
+      break;
+    }
+
     case "hellfire-shield-save": {
       const attacker = state.combatants.find((c) => c.id === cont.attackerId);
       if (!attacker) throw new Error("Alvo do Escudo Infernal não encontrado");
@@ -2499,6 +2515,7 @@ function resolveSinglePendingRoll(
         targetTotal: check.targetTotal!,
         rerolls: check.rerolls,
       });
+      const pounceTrip=state.fleshrakerPounceTripPractice===true&&cont.sourceLabel===FLESHRAKER_POUNCE_TRIP_SOURCE;
       const targetDefended = check.winner !== "actor";
       const msg = targetDefended
         ? `${target.name} resiste à tentativa de derrubar (${check.targetTotal} × ${check.actorTotal}). ${summary}.`
@@ -2508,6 +2525,7 @@ function resolveSinglePendingRoll(
       }
       hooks.log(state, {
         type: targetDefended ? "trip-fail" : "trip",
+        ...(pounceTrip?{tag:FLESHRAKER_POUNCE_TRIP_SOURCE,sourceAbilityId:FLESHRAKER_POUNCE_ID}:{}),
         actorId: attacker.id,
         targetId: target.id,
         dice: [{ sides: 20, value: check.targetRoll! }],
@@ -2519,6 +2537,7 @@ function resolveSinglePendingRoll(
         ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
         message: `${msg}${fallbackSuffix}`,
       });
+      if(pounceTrip&&!targetDefended)logPounceGrappleAdjudication(attacker,target,ev=>hooks.log(state,ev));
       result = {
         naturalRolls: [check.targetRoll!],
         natural: check.targetRoll!,
@@ -3618,6 +3637,7 @@ function resolveSinglePendingRoll(
     version: req.version + 1,
   };
   archiveResolvedRoll(ir, archived);
+  if(cont.kind==="warlock-essence-save" && (cont.glaive?.penalties.length || cont.aooResume)) hooks.continueWarlockEssence(state,cont,rng);
   if(cont.kind==="r4-host-phase")afterR4RuntimePhase(state,hooks.r4HostContext?.(),rng,nowMs,hooks.log);
   if(cont.kind==="enlarge-self-concentration"){
     const actor=state.combatants.find(c=>c.id===req.actorId);

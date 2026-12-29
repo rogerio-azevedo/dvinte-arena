@@ -196,7 +196,7 @@ export const WARLOCK_INVOCATIONS: readonly WarlockInvocationDef[] = [
     damageTypeOverride: "fire",
     save: {
       type: "ref",
-      effectPt: "Incendeia (2d6 fogo/rodada por 1 rodada a cada 5 níveis de invocador, mín. 1)",
+      effectPt: "Incendeia (2d6 fogo/rodada por 1 rodada a cada 5 níveis de invocador, mín. 1; sem somar; apagar custa rodada completa)",
     },
     srApplies: true,
     support: "executable",
@@ -215,7 +215,7 @@ export const WARLOCK_INVOCATIONS: readonly WarlockInvocationDef[] = [
     damageTypeOverride: "cold",
     save: {
       type: "fort",
-      effectPt: "Penalidade de −4 em Destreza por 10 minutos se falhar em Fortitude",
+      effectPt: "Penalidade de −4 em Destreza por 10 minutos se falhar em Fortitude; não acumula",
     },
     srApplies: true,
     support: "executable",

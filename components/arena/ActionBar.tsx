@@ -723,7 +723,8 @@ export function ActionBar({
   const weaponCommands=legal.filter(a=>a.type==="weapon-element-command"&&isElementCommandProperty(a.abilityId)&&typeof a.armed==="boolean");
   const throwActions=legal.filter(a=>a.type==="throw-weapon");
   const defendingActions=legal.filter(a=>a.type==="weapon-defending-allocation");
-  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0||defendingActions.length>0||throwActions.length>0;
+  const dancingActions=legal.filter(a=>a.type==="dancing-practice-launch"||a.type==="dancing-practice-retrieve");
+  const hasWeaponDrawer=swaps.length>0||weaponCommands.length>0||defendingActions.length>0||throwActions.length>0||dancingActions.length>0;
   const items = legal.filter((action) => action.type === "use-item");
   const escapeGrapple = legal.find(
     (action) => action.type === "grapple-escape" && action.escapeMethod === "grapple",
@@ -1335,6 +1336,17 @@ export function ActionBar({
             onClick={() => onAction(grappleReleases[0]!)}
           />
         ),
+        can("extinguish-brimstone") && (
+          <UrgentButton
+            key="extinguish-brimstone"
+            phone={phone}
+            disabled={disabled}
+            accent="amber"
+            label="Apagar chamas"
+            title="Rodada completa · Extingue as Chamas de Enxofre sem novo teste"
+            onClick={() => onAction({ type: "extinguish-brimstone", actorId: actor.id })}
+          />
+        ),
         can("stand-up") && (
           <UrgentButton
             key="stand-up"
@@ -1704,6 +1716,7 @@ export function ActionBar({
 
   const swapList = (
     <div className="space-y-1.5">
+      {dancingActions.map(action=><button key={action.type} type="button" disabled={disabled} className="block w-full min-h-10 rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] px-3 py-2" onClick={()=>{onAction(action);setDrawer(null);}}>{action.type==="dancing-practice-launch"?"Liberar arma dançarina":"Recuperar arma dançarina"}<span className="block text-xs text-[#b9a48a]">{action.type==="dancing-practice-launch"?"Treino · ação padrão · luta por quatro rodadas":"Treino · ação livre · relançar após quatro rodadas"}</span></button>)}
       {throwActions.map(action=><button key={`throw:${action.itemId}:${action.targetId}`} type="button" disabled={disabled} className="block w-full min-h-10 rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] px-3 py-2" onClick={()=>{onAction(action);setDrawer(null);}}>Arremessar em {combatantNames?.[action.targetId??""]??"alvo"}<span className="block text-xs text-[#b9a48a]">Ação padrão · perde a arma da mão</span></button>)}
       {defendingActions.map(action=><button key={`defending:${action.itemId}:${action.amount}`} type="button" disabled={disabled} className="block w-full min-h-10 rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] px-3 py-2" onClick={()=>{onAction(action);setDrawer(null);}}>Defensora +{action.amount} CA <span className="block text-xs text-[#b9a48a]">–{action.amount} ataque e dano · ação livre até próximo turno</span></button>)}
       {weaponCommands.map(action=>isElementCommandProperty(action.abilityId)&&(
@@ -2013,8 +2026,19 @@ export function ActionBar({
           )}
           {hellfireLvl >= 2 && (
             <div className="rounded-xl border border-[#d4a054]/30 bg-[#201912] px-3 py-2 text-xs text-[#e6d7be]">
-              <p className="font-medium">Infusão Infernal · Arbitragem do Mestre</p>
-              <p>Exige item com cargas e metamagia. Automação indisponível; nenhum uso é consumido.</p>
+              {legal.some(a=>a.type==="hellfire-practice-enlarge"||a.type==="hellfire-practice-stow") ? <>
+                <p className="font-medium">Infusão Infernal · Treino local</p>
+                <p>Ampliar Alcance · Enganar Item (Take 10 voluntário). Sacar movimento + Infusão rápida + ativar padrão. 1 carga e 1 uso diário.</p>
+                {legal.filter(a=>a.type==="hellfire-practice-enlarge"||a.type==="hellfire-practice-stow").map(a=>{
+                  const wand=actor.consumableInstances?.find(i=>i.instanceId===a.consumableInstanceId);
+                  const name=combatantNames?.[a.targetId??""]??targets.find(t=>t.id===a.targetId)?.name;
+                  return <button key={`${a.type}:${a.consumableInstanceId}:${a.targetId}`} type="button" disabled={disabled} className="mt-2 block w-full min-h-10 rounded-lg border border-amber-500/40 p-2 text-left text-sm" onClick={()=>{onAction(a);setDrawer(null);}}>{a.type==="hellfire-practice-stow"?"Guardar varinha (movimento)":`Sacar e infundir ${wand?.namePt??"Varinha"} (${wand?.charges??0} cargas) → ${name??"Alvo"}`}<span className="block text-xs opacity-80">Instância: {a.consumableInstanceId?.slice(-8)}</span></button>;
+                })}
+              </> : massCastCombat?.localHellfireWandPractice?.actorId===actor.id ? <>
+                <p className="font-medium">Infusão Infernal · Treino local</p>
+                <p>{massCastCombat.localHellfireWandPractice.heldInstanceId?"Varinha permanece empunhada. Guarde-a com ação de movimento quando disponível.":"Sem ativação elegível neste turno."} {actor.hellfireInfusionRemaining??0} uso(s) diário(s) restante(s).</p>
+              </> : <p className="font-medium">Infusão Infernal · Arbitragem do Mestre</p>}
+              {!massCastCombat?.localHellfireWandPractice&&!legal.some(a=>a.type==="hellfire-practice-enlarge"||a.type==="hellfire-practice-stow")&&<p>Exige item com cargas e metamagia. Fora do piloto elegível, nenhum uso é consumido.</p>}
             </div>
           )}
           {hellfireLvl >= 3 && (
@@ -3397,7 +3421,7 @@ export function ActionBar({
       }`}
       onClick={() => toggleDrawer("swap")}
     >
-      {phone || (weaponCommands.length>0||defendingActions.length>0||throwActions.length>0) ? "Armas" : "Trocar arma"}
+      {phone || (weaponCommands.length>0||defendingActions.length>0||throwActions.length>0||dancingActions.length>0) ? "Armas" : "Trocar arma"}
     </button>
   );
 

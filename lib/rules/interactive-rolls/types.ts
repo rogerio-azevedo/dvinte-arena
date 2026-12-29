@@ -1,6 +1,9 @@
+import type { GlaiveContinuation, SavingEssenceId } from "../combat/warlock-essence-save";
 import type {R4RuntimeLedger,R4RuntimeReceipt} from "@/lib/rules/spells/r4-host-runtime";
 import type {
   Ability,
+  AooMode,
+  PendingAoo,
   AnyspellPreparationMeta,
   CharacterPortrait,
   CombatAction,
@@ -379,6 +382,8 @@ export type RollContinuation =
     }
   | {
       kind: "monster-poison-save";
+      /** Canonical second-stage dose; no new poison marker on resolution. */
+      fleshrakerSecondary?: true;
       casterId: string;
       targetId: string;
       abilityId: string;
@@ -410,6 +415,17 @@ export type RollContinuation =
       dc: number;
       impactDiceCount: number;
       rulesVersion: CombatRuleVersion;
+    }
+  | {
+      kind: "warlock-essence-save";
+      actorId: string;
+      targetId: string;
+      essenceId: SavingEssenceId;
+      dc: number;
+      dotRounds: number;
+      rulesVersion: CombatRuleVersion;
+      glaive?: GlaiveContinuation;
+      aooResume?: { pending: PendingAoo; mode: AooMode };
     }
   | {
       kind: "hellfire-shield-save";

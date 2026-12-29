@@ -1,4 +1,5 @@
 "use client";
+import {getLocalHellfireWandActions,localHellfireAcceptsOrdinaryAction} from "@/lib/game/local-hellfire-wand-host";
 import { computeHiddenEnemyIdsForTeam } from "@/lib/rules/combat-vision";
 import { useFleshrakerAttackChoice, type FleshrakerRequest } from "@/components/arena/FleshrakerAttackChoice";
 import { useNaturalManeuverControls } from "@/components/arena/NaturalManeuverControls";
@@ -13,6 +14,7 @@ import { getEmptyAttackTargetsMessage } from "@/components/arena/attack-target-f
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IDLE_END_TURN_MS, onlyEndTurnRemains } from "@/lib/game/arena-session";
+import {getLocalDancingPracticeActions} from "@/lib/game/local-dancing-practice";
 import {
   canUseAttackWhileProne,
   currentActor,
@@ -260,10 +262,10 @@ export function ArenaClient({
     [canResolveRoll, isGm, you, canControl],
   );
   const legal = useMemo(
-    () => (ownTurn && actor ? getLegalActions(combat, actor.id).filter(action =>
+    () => (ownTurn && actor ? [...getLegalActions(combat, actor.id).filter(a=>sheetContext!=="arena-local"||!sandbox||localHellfireAcceptsOrdinaryAction(combat,a)),...(sheetContext==="arena-local"&&sandbox?[...getLocalDancingPracticeActions(combat,actor.id),...getLocalHellfireWandActions(combat,actor.id)]:[])].filter(action =>
       (action.type !== "turn-undead" && action.type !== "greater-turn-undead") || !vision?.enabled ||
       (sheetContext !== "story-combat" && sheetContext !== "arena-coop")) : []),
-    [ownTurn, actor, combat, vision?.enabled, sheetContext],
+    [ownTurn, actor, combat, vision?.enabled, sheetContext,sandbox],
   );
   const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);
@@ -729,6 +731,7 @@ export function ArenaClient({
       !blockingRolls &&
       idleActorId &&
       !presenting &&
+      !legal.some(a=>a.type==="dancing-practice-launch"||a.type==="dancing-practice-retrieve"||a.type==="hellfire-practice-enlarge"||a.type==="hellfire-practice-stow")&&
       onlyEndTurnRemains(combat, idleActorId),
   );
   useEffect(() => {
@@ -1396,6 +1399,14 @@ export function ArenaClient({
       </div>
     ) : undefined;
 
+  const dancingLedger=sheetContext==="arena-local"&&sandbox&&actor&&combat.localDancingPractice?.actorId===actor.id
+    ?combat.localDancingPractice.custody?.ledger:undefined;
+  const dancingSlot=dancingLedger?<span className="rounded-lg border border-[#d4a054]/40 bg-[#3a2a1c] px-2 py-1 text-xs text-[#f0c36a]">
+    {dancingLedger.phase==="dancing"?`Dancing · ${4-dancingLedger.roundsCompleted} rodadas restantes`:
+      dancingLedger.phase==="retrieved"&&dancingLedger.cooldownUntilRound!==undefined&&combat.round<dancingLedger.cooldownUntilRound
+      ?`Dancing · relançar em ${dancingLedger.cooldownUntilRound-combat.round} rodadas`:
+      dancingLedger.phase==="dropped"?"Arma dançarina no chão":dancingLedger.phase==="cancelled"?"Treino da arma interrompido":"Arma dançarina recuperada"}
+  </span>:undefined;
   const actionBar = (
     <ActionBar
       actor={actor&&canControl(actor.id)?actor:null}
@@ -1407,7 +1418,7 @@ export function ArenaClient({
       legal={legal.filter((action) => {
         // Invocations use list buttons rather than map target selection; apply
         // the same Fog-of-War presentation gate to avoid identifying concealed foes.
-        if (action.type !== "eldritch-blast" && action.type !== "eldritch-glaive") return true;
+        if (action.type !== "eldritch-blast" && action.type !== "eldritch-glaive" && action.type !== "hellfire-practice-enlarge") return true;
         if (!effectiveVision?.enabled || effectiveVision.gmTranslucentOverlay) return true;
         const target = combat.combatants.find((c) => c.id === action.targetId);
         return Boolean(target && (target.team === viewerTeam || isPositionVisibleInProjection(effectiveVision, target.position, target.size)));
@@ -1434,7 +1445,7 @@ export function ArenaClient({
       flightPreview={flightPreview}
       flightSlot={flightSlot}
       flightStallWarning={ownTurn && actor ? getFlightStallWarning(combat, actor) : null}
-      extraContextSlot={companionAutoSlot ?? (majorCloakSlot||alignWeaponSlot?<div className="flex flex-wrap gap-2">{majorCloakSlot}{alignWeaponSlot}</div>:undefined)}
+      extraContextSlot={companionAutoSlot ?? (majorCloakSlot||alignWeaponSlot||dancingSlot?<div className="flex flex-wrap gap-2">{majorCloakSlot}{alignWeaponSlot}{dancingSlot}</div>:undefined)}
       onOpenClimb={
         climbGroups.length > 0
           ? () => setClimbPromptEdgeId(climbGroups[0]!.edgeId)

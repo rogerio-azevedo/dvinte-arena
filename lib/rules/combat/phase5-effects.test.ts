@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { applyAction, publicAc, remainingMoveFeet, startCombat } from "./engine";
+import { applyAction, getLegalActions, publicAc, remainingMoveFeet, startCombat } from "./engine";
 import { makeCombatant } from "./factory";
 import { hasCondition } from "../conditions";
 import { effectiveSaveBreakdown } from "../checks";
@@ -407,6 +407,26 @@ describe("Fase 5 — Motor de Magias Tipadas e Consumíveis com Cargas", () => {
     expect(
       state.combatants.find((c) => c.id === hero.id)!.consumableInstances![0]!.charges,
     ).toBe(50);
+
+    // Instancia explicita inexistente ou de outro item nunca cai no fallback de catalogo.
+    for (const consumableInstanceId of ["missing-wand", "inst-scroll-cat"]) {
+      expect(() => applyAction(state, {
+        type: "use-item", actorId: hero.id, itemId: "wand-magic-missile-5th",
+        consumableInstanceId, targetId: "goblin",
+      })).toThrow();
+      expect(state.combatants.find(c => c.id === hero.id)!.consumableInstances!.map(i => i.charges)).toEqual([50,1]);
+    }
+
+    // O snapshot moderno esgotado/duplicado nao pode reativar uma copia legada.
+    for (const mode of ["empty", "duplicate"]) {
+      const invalid = structuredClone(state);
+      const owner = invalid.combatants.find(c => c.id === hero.id)!;
+      const wand = owner.consumableInstances![0]!;
+      if (mode === "empty") wand.charges = 0;
+      else owner.consumableInstances!.push({...wand});
+      expect(getLegalActions(invalid, hero.id).some(a => a.type === "use-item" && a.itemId === wand.itemId)).toBe(false);
+      expect(() => applyAction(invalid,{type:"use-item",actorId:hero.id,itemId:wand.itemId,targetId:"goblin"})).toThrow();
+    }
 
     // Uso válido da varinha: causa dano e gasta exatamente 1 carga (50 -> 49)
     state = applyAction(state, {

@@ -1,4 +1,8 @@
 import {SPELL_STORING_ID,projectSpellStoragePreviewForOwner,offerSpellStorageDischarge,declineSpellStorageDischarge,planSpellStorageDischarge,settleSpellStorageDischarge,type SpellStoragePreview,type SpellStorageAuthority,type InstanceEvidence,type SettledItemCast} from "../equipment-property-runtime/spell-storing-contract";
+import {exactCombatConsumable,preflightSpellTrigger,adjudicateSpellTrigger,preflightHellfireEnlarge,type SpellTriggerRequest,type SpellTriggerHostWitness} from "../spells/spell-trigger-authorization";
+import {kiStrikeDrQualifiers} from "../equipment-property-runtime/ki-strike-runtime";
+import {beginDancing,planDancingRound,settleDancingRound,retrieveDancing,cancelDancingPractice,dancingHandDoesNotHold,type DancingLedger} from "../equipment-property-runtime/dancing-contract";
+import {makeCombatant} from "./factory";
 import {GHOST_TOUCH_ID,SEEKING_ID,incorporealTarget,incorporealWeaponGate,isVersionedManufacturedPhysical,validWeaponV11Certificate} from "../equipment-property-runtime/weapon-v11-riders";
 import { availableThrow,dropOrLaunch,markThrownMovement,settleReturningAtTurnStart } from "../equipment-property-runtime/weapon-v12-throwing";
 import { BRILLIANT_ENERGY_ID, MIGHTY_CLEAVING_ID, brilliantEnergyTarget, validWeaponV10Certificate } from "../equipment-property-runtime/weapon-v10-riders";
@@ -25,6 +29,8 @@ import { reconcileEnlargePersonSuppression,currentFootprintShrinkAnchor } from "
 import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,requiresEnlargeCompoundArbitration } from "../spells/enlarge-person/carry";
 import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
+import {clearFleshrakerTrainingDosesAtFreshEncounter,recordFleshrakerSecondaryPoisonDose,takeDueFleshrakerSecondaryPoisonDose,FLESHRAKER_SECONDARY_POISON_ID,FLESHRAKER_SECONDARY_POISON_LABEL} from "./fleshraker-secondary-poison";
+import {FLESHRAKER_POUNCE_TRIP_SOURCE,tryTrainingPounceTrip,logPounceGrappleAdjudication} from "./fleshraker-pounce-trip";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
 import {isApprovedR4PreflightForState,type R4Preflight} from "../spells/r4-host-preflight";
@@ -471,6 +477,7 @@ import {
   resolveBindVestigeCombatAction,
   resolveEldritchBlastAction,
   resolveEldritchGlaiveAction,
+  continueEldritchGlaiveStrikes,
   resolveWarlockUtilityAction,
   resolveFiendishResilienceAction,
   resolveHellfireInfusionAction,
@@ -479,6 +486,7 @@ import {
   tickTurnStartWarlockBinder,
   type WarlockCombatHooks,
 } from "./warlock-binder";
+import { BRIMSTONE_BURN_SPEC, brimstoneTickEffect, extinguishBrimstoneFlames, hasBrimstoneFlames } from "./warlock-essence-save";
 import { getWarlockInvocation, resolveEldritchBlastMetrics } from "../warlock";
 import type {
   Ability,
@@ -1327,6 +1335,8 @@ export function startCombat(input: {
   sleepAllocationVersion?: CombatState["sleepAllocationVersion"];
   transformationAbilityVersion?: CombatState["transformationAbilityVersion"];
   catalogRevision?: string;
+  fleshrakerPoisonPractice?: true;
+  fleshrakerPounceTripPractice?: true;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
   fallImpactEnabled?: boolean;
@@ -1343,6 +1353,7 @@ export function startCombat(input: {
     ...dedupeCombatantsByCompanion(input.party),
     ...dedupeCombatantsByCompanion(input.monsters),
   ]);
+  clearFleshrakerTrainingDosesAtFreshEncounter(initialCombatants);
   activateCarriedConditionClocks(initialCombatants);
   const flightErrors = validateCombatantFlightState({
     map: input.map,
@@ -1370,6 +1381,8 @@ export function startCombat(input: {
     ...(input.sleepAllocationVersion ? { sleepAllocationVersion: input.sleepAllocationVersion } : {}),
     ...(input.transformationAbilityVersion ? { transformationAbilityVersion: input.transformationAbilityVersion } : {}),
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
+    ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
+    ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
     ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
@@ -1571,6 +1584,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
       if(d.kind==="lifecycle"||d.kind==="cursor"||d.kind==="blocked"){markSnaPilotBoundary(state,"pre-turn");return;}
       if(hasSnaPilotBoundary(state))clearSnaPilotBoundary(state);
     }
+    if (resolveDueFleshrakerSecondaryPoison(state,rng)) return;
+    if (state.status !== "active") return;
     const actor=state.combatants.find(c=>c.id===((pilot?currentSummonSubturnActorId(state):undefined)??state.initiative[state.turnIndex]?.id));
     if(!actor){stepTurnIndex(state);guard+=1;continue;}
     const returning=settleReturningAtTurnStart(state,actor);
@@ -1864,7 +1879,9 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     // Dano contínuo (DoT) de efeitos ativos (ex.: Flecha Ácida) antes do tick de expiração.
+    const brimstoneTick = brimstoneTickEffect(actor);
     for (const eff of [...(actor.activeEffects ?? [])]) {
+      if (eff.effectSpecId === BRIMSTONE_BURN_SPEC && eff !== brimstoneTick) continue;
       if (!eff.dotDamageDice || hasCondition(actor, "dead") || actor.hp <= -10) continue;
       const rolled = rollDice(rng, eff.dotDamageDice);
       const sides = parseDice(eff.dotDamageDice).sides;
@@ -2324,6 +2341,7 @@ function warlockHooks(): WarlockCombatHooks {
     engagedInMelee,
     listedHp,
     checkEnd,
+    nowMs: () => activeActionOptions?.nowMs,
     getConcealmentPercent: (attacker, target, s) =>
       activeActionOptions?.getConcealmentPercent?.(attacker, target, s) ?? 0,
   };
@@ -2885,12 +2903,13 @@ function resolveOneAoo(
   mover: Combatant,
   rng: Rng,
   reason: string,
-): void {
+  essenceResume?: { pending: import("../types").PendingAoo; mode: AooMode },
+): boolean {
   const glaive = reactor.eldritchGlaiveActive;
   const useGlaiveAoo =
     Boolean(glaive) && combatDistanceFeet(state, reactor, mover) <= (glaive?.reachFeet ?? 0);
   const attack = useGlaiveAoo ? undefined : meleeAttack(reactor, state);
-  if (!useGlaiveAoo && !attack) return;
+  if (!useGlaiveAoo && !attack) return false;
   const max = aooMax(reactor);
   const used = max - reactor.aooRemaining + 1;
   reactor.aooRemaining -= 1;
@@ -2908,18 +2927,19 @@ function resolveOneAoo(
     }),
   });
   if (useGlaiveAoo && glaive) {
-    resolveSingleEldritchGlaiveStrike(state, reactor, mover, rng, warlockHooks(), {
+    return resolveSingleEldritchGlaiveStrike(state, reactor, mover, rng, warlockHooks(), {
       aoo: true,
       essenceId: glaive.essenceId,
       hellfire: glaive.hellfireOnAoo,
       payConCostNow: glaive.hellfireOnAoo,
+      aooResume: essenceResume,
     });
-    return;
   }
   resolveAttack(state, reactor, mover, attack!, rng, {
     aoo: true,
     movementAoo: reason === "saiu de quadrado ameaçado",
   });
+  return false;
 }
 
 function logDeniedAoo(
@@ -3063,7 +3083,24 @@ function provokeAoo(
       return "paused";
     }
     if (movement) markMovementAoo(reactor, mover.id);
-    resolveOneAoo(state, reactor, mover, rng, reason);
+    const resumableEssence = movement && ["move","withdraw","charge","fly"].includes(opts.interrupted.type)
+      ? {
+        mode: opts.aooMode,
+        pending: {
+          reactorId: reactor.id, moverId: mover.id, from: { ...from },
+          ...(opts.fromElevationFeet !== undefined ? {fromElevationFeet: opts.fromElevationFeet} : {}),
+          reason, remainingPath: opts.remainingPath.map(p => ({...p})),
+          ...(opts.remainingFlightPath ? {remainingFlightPath: opts.remainingFlightPath.map(p=>({...p}))} : {}),
+          remainingReactorIds: reactors.slice(i+1).map(c=>c.id),
+          interrupted: structuredClone(opts.interrupted), moveOpts:{ ...opts.moveOpts },
+          ...(opts.initiatorHpBefore !== undefined ? {initiatorHpBefore:opts.initiatorHpBefore} : {}),
+        }
+      } : undefined;
+    if (resolveOneAoo(state, reactor, mover, rng, reason, resumableEssence)) {
+      // The pending roll owns the private continuation. No second reaction window while waiting.
+      state.pendingAoo = undefined;
+      return "paused";
+    }
     if (!canAct(mover) && mover.hp <= 0) return "stopped";
     if (state.status !== "active") return "stopped";
     if (!wasProne && hasCondition(mover, "prone")) return "prone";
@@ -3712,12 +3749,48 @@ function tryPostHitSaveEffect(
   }
 }
 
+/** Before any initiative-slot side effects, resolve due independent doses once. */
+function resolveDueFleshrakerSecondaryPoison(state: CombatState, rng: Rng): boolean {
+  for (let due; (due = takeDueFleshrakerSecondaryPoisonDose(state));) {
+    const {target,sourceActorId,dc}=due;
+    const attacker=state.combatants.find(c=>c.id===sourceActorId);
+    const ctx: SaveContext={source:"poison",descriptor:"poison",poisonWardSuppressed:hasAntimagicSuppressionAt(state,target),
+      sourceLabel:FLESHRAKER_SECONDARY_POISON_LABEL,immuneCreatureTypes:["undead","construct"],
+      ...(attacker?{magicCircleEvilBonus:magicCircleEvilBonus(state,target,attacker)}:{})};
+    if (!immunityReasonForSave(target,ctx)&&state.interactiveRolls?.enabled&&shouldPromptInteractiveRollForCombatant(state,target)) {
+      const bd=effectiveSaveBreakdown(target,"fort",ctx);
+      enqueuePendingRoll(state.interactiveRolls,{kind:"save",subkind:"poison",actor:target,dieSides:20,bonus:bd.total,modifiers:bd.modifiers,dc,saveType:"fort",
+        sourceActorId,sourceRef:FLESHRAKER_SECONDARY_POISON_ID,title:"Fortitude — Veneno secundário!",
+        narrative:`${target.name}: passou um minuto da exposição. Role Fortitude contra o veneno secundário.`,
+        tooltip:"Dano secundário de 1d6 DES após 10 rodadas, mesmo após resistir ao teste inicial.",nowMs:activeActionOptions?.nowMs,
+        continuation:{kind:"monster-poison-save",fleshrakerSecondary:true,casterId:sourceActorId,targetId:target.id,abilityId:FLESHRAKER_SECONDARY_POISON_ID,
+          abilityName:FLESHRAKER_SECONDARY_POISON_LABEL,dc,ability:"dex",abilityDamageDice:"1d6",rulesVersion:effectiveRulesVersion(state)}});
+      state.interactiveRolls.resumeAfterPending={kind:"skip-inactive"};
+      return true;
+    }
+    const res=resolveSavingThrow(rng,target,"fort",dc,ctx,{actorId:sourceActorId,naturalAuto:true,rulesVersion:effectiveRulesVersion(state),dynamic:true});
+    log(state,{type:"save",actorId:sourceActorId,targetId:target.id,sourceAbilityId:FLESHRAKER_SECONDARY_POISON_ID,saveType:"fort",dc,
+      dice:res.outcome.dice,bonus:res.bonus,total:res.total,modifiers:res.modifiers,natural:res.natural,check:res.outcome,
+      message:res.immune?`${target.name} é imune ao veneno secundário (${res.immuneReason}).`:
+        `${target.name} ${res.passed?"resiste":"falha"} ao veneno secundário (Fortitude ${res.total} contra CD ${dc})${res.natural===1?" (1 natural)":res.natural===20?" (20 natural)":""}.`});
+    if(!res.passed&&!res.immune){
+      const rolled=rollDice(rng,"1d6"),amt=rolled.total,outcome=applyAbilityDamage(target,"dex",amt);
+      log(state,{type:"condition",actorId:sourceActorId,targetId:target.id,sourceAbilityId:FLESHRAKER_SECONDARY_POISON_ID,tag:"poison",dice:diceFromRolls(6,rolled.rolls),bonus:0,total:amt,
+        message:`${target.name} sofre ${amt} de dano de Destreza pelo veneno secundário (restante: ${outcome.remainingScore})${outcome.paralyzed?" e fica paralisado":""}.`});
+      checkEnd(state);
+      if(state.status!=="active")break;
+    }
+  }
+  return false;
+}
+
 function tryPostHitPoison(
   state: CombatState,
   attacker: Combatant,
   target: Combatant,
   attack: AttackProfile,
   rng: Rng,
+  woundDamage: number,
 ): void {
   if (target.hp <= 0 || isOutOfFight(target) || isOutOfFight(attacker)) return;
   const specs = findPoisonAbilities(attacker, attack.id);
@@ -3728,6 +3801,7 @@ function tryPostHitPoison(
     const ability = spec.effect.ability;
     const dmgDice = spec.effect.abilityDamageDice;
     if (typeof dc !== "number" || !ability || !dmgDice) continue;
+    if (state.fleshrakerPoisonPractice === true && spec.id === "fleshraker-poison" && woundDamage <= 0) continue;
     const poisonCtx: SaveContext = {
       source: "poison",
       descriptor: "poison",
@@ -3737,6 +3811,7 @@ function tryPostHitPoison(
       magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
     };
     const poisonImm = immunityReasonForSave(target, poisonCtx);
+    if (!poisonImm && spec.id === "fleshraker-poison") recordFleshrakerSecondaryPoisonDose(state,attacker,target,attack.id,dc);
     if (
       !poisonImm &&
       state.interactiveRolls?.enabled &&
@@ -4571,15 +4646,17 @@ function resolveAttack(
   const vorpal = !suppressWeaponRiders&&!nonlethal ? vorpalOutcome(attacker,attack,target,d20,weaponConfirmation) : "none";
   const alignAuthorization=state.alignWeaponMesaRunId ? attacker.activeEffects?.some(e=>e.alignedWeapon?.instanceId===attack.equipmentPhysicalInstanceId&&e.mesaAlignWeaponCarry&&state.alignWeaponMesaVerifiedEffects?.[attacker.id]?.includes(e.id)) : state.alignWeaponPilot;
   const alignedTags = alignAuthorization ? alignedWeaponDrTags(attacker,attack,hasAntimagicSuppressionAt(state,attacker)) : [];
-  const weaponAlignmentTags = [...new Set([...(equipmentV2Hit?.alignmentBypass ?? []),...alignedTags])];
+  const ki=kiStrikeDrQualifiers(attacker,attack,hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
+  const weaponAlignmentTags = [...new Set([...(equipmentV2Hit?.alignmentBypass ?? []),...alignedTags,...(ki.lawful?["lawful" as const]:[])])];
   const attackDamageOpts: DamageOptions = {
     ...(weaponAlignmentTags.length ? {weaponAlignmentTags} : {}),
     damageType: attack.damageType,
     attackKind: attack.kind,
     magical:
-      Boolean(attack.magical) ||
+      Boolean(attack.magical) || ki.magic ||
       isAttackMagicalFromEffects(attacker, attack) ||
       (attack.kind === "natural" && hasMagicNaturalAttacks(attacker)),
+    ...(ki.adamantine?{adamantineDrBypass:true}:{}),
     ...(attack.material ? { material: attack.material } : {}),
   };
   let dealt = 0;
@@ -4988,7 +5065,7 @@ function resolveAttack(
     tryPostHitSaveEffect(state, attacker, target, attack, rng);
   }
   if (isTacticsV2(state) && !opts.aoo) {
-    tryPostHitPoison(state, attacker, target, attack, rng);
+    tryPostHitPoison(state, attacker, target, attack, rng, nonlethal ? 0 : dealt);
   }
 
   if (!opts.aoo && !opts.forbidExtraAttacks && !ranged && !mightyTargetWasDown && foeDown(target) && (!v8 || (canAct(attacker)&&!hasCondition(attacker,"disabled")))) {
@@ -11674,7 +11751,7 @@ function findSwapTarget(actor: Combatant, itemId: string | undefined, map?: Aren
   // and does not reconcile the snapshot or occupied natural slots; fail closed.
   const activeEqState = getWildShapeEquipmentState(actor);
   if (!itemId || activeEqState?.polymorphCaveTrollFit || activeEqState?.polymorphTrollGearMask) return null;
-  if(actor.activeTransformation&&(actor.weaponThrownEmptyHand||actor.weaponInFlight||(actor.droppedWeapons??[]).some(w=>w.attack.equipmentWeaponV12)))return null;
+  if(actor.activeTransformation&&(actor.weaponThrownEmptyHand||actor.weaponDancingEmptyHand||actor.weaponInFlight||(actor.droppedWeapons??[]).some(w=>w.attack.equipmentWeaponV12)))return null;
   const spare = actor.spareWeapons ?? [];
   const spareIndex = spare.findIndex((weapon) => weapon.itemId === itemId);
   if (spareIndex >= 0) {
@@ -11716,7 +11793,7 @@ export function swapCost(actor: Combatant, itemId: string | undefined, drop = fa
 
   let moves = 0;
   let provokes = false;
-  if (!drop && !actor.weaponThrownEmptyHand) {
+  if (!drop && !actor.weaponThrownEmptyHand && !actor.weaponDancingEmptyHand) {
     moves += 1;
     provokes = true;
   }
@@ -11763,7 +11840,7 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
     attack: actor.attacks[0]!,
     twoHanded: actor.weaponTwoHanded ?? false,
   };
-  const emptyHand=actor.weaponThrownEmptyHand&&actor.weaponItemId==="unarmed-strike";
+  const emptyHand=(actor.weaponThrownEmptyHand||actor.weaponDancingEmptyHand)&&actor.weaponItemId==="unarmed-strike";
   let nextWeapon: { itemId: string; attack: AttackProfile; twoHanded: boolean };
   if (target.source === "spare") {
     const spare = actor.spareWeapons ?? [];
@@ -11792,6 +11869,7 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
   actor.attacks = [nextWeapon.attack, ...actor.attacks.slice(1)];
   actor.weaponItemId = nextWeapon.itemId;
   delete actor.weaponThrownEmptyHand;
+  delete actor.weaponDancingEmptyHand;
   actor.weaponTwoHanded = nextWeapon.twoHanded;
   refreshShield(actor);
   const release = drop ? "larga" : "guarda";
@@ -11867,15 +11945,18 @@ function findConsumableForAction(
   action: CombatAction,
 ): { instance?: CombatConsumable; legacyIndex?: number; resolved: CombatConsumable } | null {
   const instances = actor.consumableInstances ?? [];
-  if (action.consumableInstanceId) {
-    const inst = instances.find(
-      (c) => c.instanceId === action.consumableInstanceId && c.charges > 0,
-    );
-    if (inst) return { instance: inst, resolved: inst };
+  if (action.consumableInstanceId !== undefined) {
+    const inst = exactCombatConsumable(instances, action.consumableInstanceId, action.itemId);
+    return inst ? { instance: inst, resolved: inst } : null;
   }
   if (action.itemId) {
-    const inst = instances.find((c) => c.itemId === action.itemId && c.charges > 0);
-    if (inst) return { instance: inst, resolved: inst };
+    const matching = instances.filter((c) => c.itemId === action.itemId);
+    // A represented inventory item is not a second legacy copy. Fail closed
+    // on depleted/corrupt snapshots, or when the caller omitted its identity.
+    if (matching.length) {
+      const inst = matching.find(c => c.instanceId === undefined && c.charges > 0);
+      return inst ? { instance: inst, resolved: inst } : null;
+    }
     const bag = actor.consumables ?? [];
     const idx = bag.indexOf(action.itemId);
     if (idx >= 0) {
@@ -11921,7 +12002,7 @@ function spendValidatedConsumable(
   }
 }
 
-function resolveItem(state: CombatState, actor: Combatant, action: CombatAction, rng: Rng): void {
+function resolveItem(state: CombatState, actor: Combatant, action: CombatAction, rng: Rng, privateEnlargedRangeFeet?: number): void {
   const found = findConsumableForAction(actor, action);
   if (!found) throw new Error("Item inválido");
   const item = found.resolved;
@@ -11970,7 +12051,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
       return;
     }
 
-    const itemRangeFeet = effectiveSpellRangeFeet(spell, item.casterLevel ?? 1);
+    const itemRangeFeet = privateEnlargedRangeFeet ?? effectiveSpellRangeFeet(spell, item.casterLevel ?? 1);
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
     const itemEffect = getSpellEffect(spell.id);
@@ -12929,6 +13010,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   const hasActiveHold = activeHolds.length > 0;
   const globallyGrappled = tacticsV2 && isGloballyGrappled(state, actor.id);
 
+  if (!globallyGrappled && !hasActiveHold && canStartFullRoundCast(actor) && hasBrimstoneFlames(actor)) {
+    actions.push({ type: "extinguish-brimstone", actorId: actor.id });
+  }
+
   const isAirborne = isCombatantAirborne(state.map, actor);
 
   const inSolidFog = isCombatantInSolidFog(state, actor);
@@ -13074,7 +13159,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         .map((weapon) => weapon.itemId),
     ];
     for (const itemId of swapIds) {
-      for (const drop of actor.weaponThrownEmptyHand?[false]:[true, false]) {
+      for (const drop of (actor.weaponThrownEmptyHand||actor.weaponDancingEmptyHand)?[false]:[true, false]) {
         if (!swapCost(actor, itemId, drop, state.map).allowed) continue;
         actions.push({ type: "swap-weapon", actorId: actor.id, itemId, drop });
       }
@@ -13303,10 +13388,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
       const instanceItemIds = new Set<string>();
       for (const inst of actor.consumableInstances ?? []) {
-        if (inst.charges > 0) {
-          instanceItemIds.add(inst.itemId);
-          pushConsumableActions(inst);
-        }
+        instanceItemIds.add(inst.itemId);
+        if (inst.charges <= 0) continue;
+        if (inst.instanceId !== undefined && !exactCombatConsumable(actor.consumableInstances ?? [], inst.instanceId, inst.itemId)) continue;
+        pushConsumableActions(inst);
       }
       for (const itemId of actor.consumables ?? []) {
         if (instanceItemIds.has(itemId)) continue;
@@ -15033,7 +15118,8 @@ function finishInterruptedAction(
            canCombatantMeleeReach(state,actor,target,effectiveAttackReachFeet(actor,rake))){
           resolveAttack(state,actor,target,rake,rng,{charge:true,skipProvoke:true,forbidExtraAttacks:true,grabIntent:"off",damageMode:action.damageMode});
         }
-        if(state.status==="active"&&canAct(actor)&&action.grabIntent!=="off"&&hasFleshrakerPostChargeTripWitness(state,actor,target,mark)){
+        if(state.status==="active"&&canAct(actor)&&action.grabIntent!=="off"&&hasFleshrakerPostChargeTripWitness(state,actor,target,mark)&&
+          !tryTrainingPounceTrip(state,actor,target,rng,ev=>log(state,ev),activeActionOptions?.nowMs)){
           log(state,{type:"monster-ability",actorId:actor.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:"fleshraker-trip-chain-manual",
             message:"Bote Saltador: Derrubar, depois Agarrar/Imobilizar, exigem adjudicação do Mestre; nenhum teste foi rolado automaticamente."});
         }
@@ -15322,7 +15408,10 @@ function applyPendingReaction(
     }
     if (!canMakeAoo(reactor, state)) throw new Error("Ataque de oportunidade indisponível");
     breakHideWardForActor(state, reactor);
-    resolveOneAoo(state, reactor, mover, rng, pending.reason);
+    if (resolveOneAoo(state, reactor, mover, rng, pending.reason, {pending: structuredClone(pending), mode: aooMode})) {
+      state.pendingAoo = undefined;
+      return;
+    }
   } else {
     log(state, {
       type: "aoo-declined",
@@ -15812,6 +15901,166 @@ export function resolveVerifiedSpellStorageSr(state:CombatState,auth:SpellStorag
      hasBlockingPendingRolls(rolled)||rolled.round!==state.round||rolled.turnIndex!==state.turnIndex)throw Error("RM de arma armazenadora indisponível.");
   const afterActor=rolled.combatants.find(c=>c.id===actor.id)!,afterTarget=rolled.combatants.find(c=>c.id===target.id)!;
   return finishVerifiedSpellStorageDischarge(rolled,auth,ledger,items,input,{actor:afterActor,items},afterTarget,settled.result.passed!==true);
+}
+
+/** Detached narrow proof of one real Hellfire Infusion. NOT a CombatAction
+ * or legal/public host. Caller must retain the resulting wand custody and
+ * receipt together via a future CAS journal. The only supported sequence is
+ * draw a certified wand from a free hand (move), Enlarge infusion (swift),
+ * then voluntary Deceive Item Take 10 and activate (standard). No dice are
+ * rolled for UMD Take 10; all other UMD paths require a future P3 host.
+ * The state remains unchanged if any preflight or canonical resolution fails. */
+export function executeDetachedHellfireWandEnlarge(state:CombatState,input:{authorizedHost:boolean;request:SpellTriggerRequest;witness:SpellTriggerHostWitness;operationId:string;targetId:string;expectedRound:number;expectedTurnIndex:number;expectedRngState:number;expectedCharges:number;expectedRemaining:number;method:"umd-take10";metamagic:"enlarge"}):{combat:CombatState;receipt:{operationId:string;instanceId:string;actorId:string;held:true;chargesSpent:1;dailySpent:1;rangeFeet:number}} {
+  const {request,witness}=input, actor=state.combatants.find(c=>c.id===request.actorId),target=state.combatants.find(c=>c.id===input.targetId);
+  if(!input.authorizedHost||!input.operationId||input.method!=="umd-take10"||input.metamagic!=="enlarge"||state.weaponThrowingPractice!==true||state.status!=="active"||state.round!==input.expectedRound||state.turnIndex!==input.expectedTurnIndex||state.rngState!==input.expectedRngState||state.initiative[state.turnIndex]?.id!==request.actorId||state.combatants.filter(c=>c.team==="party").length!==1||!actor||actor.ownerId!==request.ownerId||actor.kind!=="pc"||actor.team!=="party"||actor.size!=="medium"||actor.activeEffects?.length||actor.negativeLevels||actor.abilityDamage&&Object.values(actor.abilityDamage).some(Boolean)||actor.abilityDrain&&Object.values(actor.abilityDrain).some(Boolean)||actor.activeTransformation||actor.meldedEquipment||(!actor.weaponItemId||actor.weaponTwoHanded!==false||actor.attacks.length!==1)||actor.weaponInFlight||actor.weaponThrownEmptyHand||actor.weaponDancingEmptyHand||state.localDancingPractice||actor.shieldItemId&&actor.shieldItemId!=="none"||actor.pendingSpellCast||actor.attackSequence||!canAct(actor)||hasCondition(actor,"disabled")||hasCondition(actor,"staggered")||hasCondition(actor,"grappled")||isGloballyGrappled(state,actor.id)||!canSpendMoveAction(actor)||!hasStandardAction(actor)||actor.usedSwiftAction||actor.usedImmediateAction||threatenedByEnemy(state,actor)||isCombatantSilenced(state,actor)||hasAntimagicSuppressionAt(state,actor)||hasPendingCombatResolution(state)||hasBlockingPendingRolls(state))throw Error("Infusão de treino indisponível.");
+  if(!target||target.ownerId||target.team===actor.team||!isTargetableEnemy(target)||!seekingTargetPerceived(state,actor,target)||hasAntimagicSuppressionAt(state,target))throw Error("Alvo indisponível.");
+  const eligibility=preflightSpellTrigger(actor.consumableInstances??[],witness,request,input.method);
+  if(!eligibility||witness.warlockClassLevel!==actor.warlockClassLevel||eligibility.item.spellId!=="magic-missile"||eligibility.item.casterLevel!==5||eligibility.item.charges!==input.expectedCharges||input.expectedRemaining!==actor.hellfireInfusionRemaining||!adjudicateSpellTrigger(eligibility)?.authorized)throw Error("Ativação da varinha indisponível.");
+  const plan=preflightHellfireEnlarge(eligibility,{realHellfireLevel:actor.hellfireWarlockLevel??0,remaining:actor.hellfireInfusionRemaining??0,swiftAvailable:true,antimagic:false});
+  if(!plan||combatDistanceFeet(state,actor,target)>plan.enlargedRangeFeet)throw Error("Alvo fora do alcance ampliado.");
+  // The private host cannot yet coordinate P3 RM. This narrow witness is an
+  // ownerless target without RM; reject rather than silently auto-roll.
+  if((target.spellResistance??0)>0)throw Error("Resistência à magia requer host de rolagem.");
+  const next=cloneState(state),owner=currentActor(next),rng=restoreRng(next.rngState);
+  owner.usedMove=true;
+  owner.usedSwiftAction=true;
+  owner.hellfireInfusionRemaining!--;
+  log(next,{type:"info",tag:"hellfire-infusion",actorId:owner.id,message:`${owner.name}: Infusão Infernal (Ampliar alcance).`});
+  resolveItem(next,owner,{type:"use-item",actorId:owner.id,itemId:request.itemId,consumableInstanceId:request.instanceId,targetId:target.id},rng,plan.enlargedRangeFeet);
+  spendStandardAction(owner);
+  next.rngState=rng.state();
+  return {combat:next,receipt:{operationId:input.operationId,instanceId:request.instanceId,actorId:owner.id,held:true,chargesSpent:1,dailySpent:1,rangeFeet:plan.enlargedRangeFeet}};
+}
+
+/** Stow the privately held wand as a real movement action, never a free reset. */
+export function stowDetachedHellfireWandPractice(state:CombatState,actorId:string,ownerId:string):CombatState{
+  const a=state.combatants.find(c=>c.id===actorId&&c.ownerId===ownerId);
+  if(!a||state.weaponThrowingPractice!==true||state.status!=="active"||state.initiative[state.turnIndex]?.id!==actorId||!canAct(a)||hasCondition(a,"disabled")||hasCondition(a,"grappled")||isGloballyGrappled(state,actorId)||!canSpendMoveAction(a)||threatenedByEnemy(state,a)||hasPendingCombatResolution(state)||hasBlockingPendingRolls(state))throw Error("Guardar varinha indisponível.");
+  const next=cloneState(state);currentActor(next).usedMove=true;log(next,{type:"info",actorId,message:"Varinha guardada (ação de movimento)."});return next;
+}
+
+/** Detached isolated training bridge, never exposed in legal actions or a
+ * public route. The physical weapon is not inserted as a creature/collision
+ * body, does not threaten or react, and uses a virtual attack profile with
+ * neutral ability scores solely for the actual canonical resolveAttack.
+ * Caller must keep combat and private ledger together. The next step is
+ * binding this to a persistent host-owned custody and turn scheduler. */
+export interface DetachedDancingPractice {
+  readonly ledger:DancingLedger;
+  readonly physicalAttack:AttackProfile;
+}
+type DancingAuthority=Parameters<typeof beginDancing>[0];
+type DancingItems=Parameters<typeof beginDancing>[1]["items"];
+function dancingPracticeOwner(state:CombatState,auth:DancingAuthority){
+  const actor=state.combatants.find(c=>c.id===auth.actorId);
+  if(state.weaponThrowingPractice!==true||state.status!=="active"||!auth.authorizedHost||!auth.isolatedPractice||
+    !actor||actor.ownerId!==auth.ownerId||actor.kind!=="pc"||actor.team!=="party"||actor.size!=="medium"||
+    state.initiative[state.turnIndex]?.id!==actor.id||hasPendingCombatResolution(state)||hasBlockingPendingRolls(state)||
+    !canAct(actor)||hasCondition(actor,"disabled")||hasCondition(actor,"grappled")||actor.activeTransformation||actor.meldedEquipment||
+    actor.shieldItemId&&actor.shieldItemId!=="none"||actor.pendingSpellCast||actor.attackSequence||actor.weaponInFlight||
+    (actor.activeEffects?.length??0)>0||state.zones?.length||state.combatants.some(c=>c.team===actor.team&&c.id!==actor.id)||isCombatantAirborne(state.map,actor)||hasAntimagicSuppressionAt(state,actor))throw Error("Arma dançarina indisponível no treino.");
+  return actor;
+}
+export function beginDetachedDancingPractice(state:CombatState,auth:DancingAuthority,items:DancingItems,input:{instanceId:string;opId:string;recordAbsentUnderLock:boolean}){
+  const actor=dancingPracticeOwner(state,auth);
+  if(actor.attacks.length!==1||actor.usedStandard||actor.usedFullRound||!hasStandardAction(actor)||hasCondition(actor,"prone"))throw Error("Arma dançarina indisponível no treino.");
+  const oldAttack=structuredClone(actor.attacks[0]!);
+  const next=cloneState(state),owner=currentActor(next);
+  owner.attacks=[{id:"unarmed-strike",name:"Ataque desarmado",kind:"melee",damage:"1d3",damageType:"bludgeoning",critRange:20,critMultiplier:2,
+    rangeIncrement:0,reachFeet:5,attackBonus:0,damageBonus:0,unarmed:true,light:true,defaultNonlethal:!hasFeat(owner,"improved-unarmed-strike")}];
+  owner.weaponItemId="unarmed-strike";owner.weaponTwoHanded=false;owner.weaponDancingEmptyHand=true;
+  spendStandardAction(owner);syncMoveFlag(owner);
+  const started=beginDancing(auth,{actor,items,round:state.round,ownerTurn:true,antimagic:false,opId:input.opId},input.instanceId,owner,input.recordAbsentUnderLock);
+  if(!started.ok)throw Error("Arma dançarina indisponível no treino.");
+  log(next,{type:"info",actorId:owner.id,tag:"equipment-dancing-private-launch",message:"Arma dançarina liberada no treino."});
+  return {combat:next,custody:{ledger:started.ledger,physicalAttack:oldAttack} satisfies DetachedDancingPractice};
+}
+function dancingSimpleTarget(state:CombatState,owner:Combatant,target:Combatant){
+  return target.team!==owner.team&&!target.ownerId&&target.kind==="monster"&&target.hp>0&&isTargetableEnemy(target)&&target.creatureType?.split("(")[0]?.trim().toLowerCase()==="humanoid"&&
+    !target.pendingSpellCast&&!target.activeTransformation&&!target.hellfireShieldArmed&&!incorporealTarget(target)&&!(target.activeEffects?.length)&&
+    !isCombatantAirborne(state.map,target)&&combatantElevationFeet(state.map,owner)===combatantElevationFeet(state.map,target)&&!hasAntimagicSuppressionAt(state,target)&&combatDistanceFeet(state,owner,target)===5&&
+    seekingTargetPerceived(state,owner,target)&&hasCombatantLineOfEffect(state,owner,target);
+}
+export function runDetachedDancingPracticeRound(state:CombatState,auth:DancingAuthority,items:DancingItems,custody:DetachedDancingPractice,input:{opId:string;targetIds?:readonly string[]}){
+  const actor=dancingPracticeOwner(state,auth),ledger=custody.ledger,original=custody.physicalAttack;
+  if(!dancingHandDoesNotHold(actor,ledger)||actor.attacks.length!==1||
+    original.id!==ledger.weapon.attackId||original.equipmentPhysicalInstanceId!==ledger.instanceId||
+    original.damage!==ledger.weapon.damageDice||original.kind!=="melee"||original.unarmed)throw Error("Posse da arma dançarina indisponível.");
+  const adjacent=state.combatants.filter(c=>c.team!==actor.team&&c.hp>0&&isTargetableEnemy(c)&&combatDistanceFeet(state,actor,c)<=5);
+  // No hidden or special creature is silently ignored or surfaced as a
+  // target. This deliberately rejects those fixtures until the real host
+  // supports perception, reactions, objects and item-specific continuations.
+  if(adjacent.some(c=>!dancingSimpleTarget(state,actor,c)))throw Error("Treino de arma dançarina indisponível.");
+  const automatic=input.targetIds===undefined;
+  const numberOfSlots=Math.max(1,Math.ceil(ledger.weapon.bab/5));
+  adjacent.sort((a,b)=>a.id.localeCompare(b.id));
+  const chosenTargets=input.targetIds??(adjacent[0]?Array.from({length:numberOfSlots},()=>adjacent[0]!.id):[]);
+  if(chosenTargets.some(id=>!adjacent.some(c=>c.id===id)))throw Error("Treino de arma dançarina indisponível.");
+  const evidence=(targetId:string)=>({targetId,preciselyPerceived:true,edgeDistanceFeet:5,lineOfEffect:true,hostileCreature:true});
+  const targetEvidence=chosenTargets.map(evidence);
+  const ctx={actor,items,round:state.round,ownerTurn:true,antimagic:false,opId:input.opId};
+  const planned=planDancingRound(auth,ctx,ledger,ledger.revision,targetEvidence,adjacent.length===0);
+  if(!planned.ok)throw Error("Treino de arma dançarina indisponível.");
+  const next=cloneState(state),owner=currentActor(next),rng=restoreRng(next.rngState);
+  const attack:AttackProfile={id:original.id,name:"Arma dançarina",kind:"melee",damage:ledger.weapon.damageDice,damageType:ledger.weapon.damageType,critRange:ledger.weapon.critRange,
+    critMultiplier:ledger.weapon.critMultiplier,rangeIncrement:0,reachFeet:5,attackBonus:ledger.weapon.enhancement,damageBonus:ledger.weapon.enhancement,magical:true,
+    enhancementBonus:ledger.weapon.enhancement};
+  // Virtual source shares activator id/space only for canonical geometry and
+  // log attribution; it is never registered in initiative or actor arrays.
+  const virtual=makeCombatant({id:owner.id,name:"Arma dançarina",team:owner.team,position:{...owner.position},abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},
+    hp:1,bab:ledger.weapon.bab,attacks:[attack],kind:"pc",size:"medium"});
+  virtual.weaponItemId=attack.id;
+  const attempts:{targetId:string;attackBonus:number}[]=[];
+  for(const [index,targetId] of chosenTargets.entries()){
+    const target=automatic?next.combatants.filter(c=>dancingSimpleTarget(next,owner,c)).sort((a,b)=>a.id.localeCompare(b.id))[0]:next.combatants.find(c=>c.id===targetId);
+    if(!target&&automatic)break;
+    if(!target||!dancingSimpleTarget(next,owner,target))throw Error("Treino não suporta retarget após morte.");
+    resolveAttack(next,virtual,target,attack,rng,{skipProvoke:true,forbidExtraAttacks:true,iterativePenalty:-5*index});
+    attempts.push({targetId:target.id,attackBonus:planned.attackBonuses[index]!});
+    if(hasPendingCombatResolution(next)||hasBlockingPendingRolls(next))throw Error("Treino exige continuação não homologada.");
+  }
+  const shortenedCanonicalTail=automatic&&attempts.length<chosenTargets.length&&!next.combatants.some(c=>dancingSimpleTarget(next,owner,c));
+  const dropping=ledger.roundsCompleted===3;
+  if(dropping){
+    owner.droppedWeapons=[...(owner.droppedWeapons??[]),{itemId:original.id,attack:structuredClone(original),twoHanded:false,position:{...owner.position}}];
+    log(next,{type:"info",actorId:owner.id,tag:"equipment-dancing-private-drop",message:"Arma dançarina cai ao chão."});
+  }
+  const settled=settleDancingRound(auth,ctx,ledger,ledger.revision,attempts.map(a=>evidence(a.targetId)),adjacent.length===0,{runId:ledger.runId,instanceId:ledger.instanceId,round:state.round,
+    attempts,source:"dancing-weapon",noOwnerSpend:actor.usedStandard===owner.usedStandard&&actor.usedMove===owner.usedMove&&actor.usedFullRound===owner.usedFullRound,
+    noAoo:true,canonicalExecuted:true,shortenedCanonicalTail,...(dropping?{droppedAtOwnerPosition:{...owner.position}}:{})});
+  if(!settled.ok)throw Error("Treino de arma dançarina indisponível.");
+  next.rngState=rng.state();checkEnd(next);
+  return {combat:next,custody:{ledger:settled.ledger,physicalAttack:original} satisfies DetachedDancingPractice};
+}
+
+/** A free recovery by the activating actor in the private training bridge;
+ * valid exact item + demonstrably unoccupied hand. Preserve cooldown in
+ * returned ledger; never initialize an empty cycle after retrieval. */
+export function retrieveDetachedDancingPractice(state:CombatState,auth:DancingAuthority,items:DancingItems,custody:DetachedDancingPractice,opId:string){
+  const actor=dancingPracticeOwner(state,auth),ledger=custody.ledger,physical=custody.physicalAttack;
+  if(actor.weaponItemId!=="unarmed-strike"||actor.attacks.length!==1||!actor.attacks[0]?.unarmed||physical.id!==ledger.weapon.attackId||
+    physical.equipmentPhysicalInstanceId!==ledger.instanceId||physical.kind!=="melee"||physical.unarmed)throw Error("Mão livre e arma dançarina exigidas.");
+  const next=cloneState(state),owner=currentActor(next);
+  owner.attacks=[structuredClone(physical)];owner.weaponItemId=physical.id;owner.weaponTwoHanded=false;delete owner.weaponDancingEmptyHand;
+  const ctx={actor,items,round:state.round,ownerTurn:true,antimagic:false,opId};
+  const restored=retrieveDancing(auth,ctx,ledger,ledger.revision,{...ctx,actor:owner},{freeHand:true,freeAction:true,noDuplicate:true});
+  if(!restored.ok)throw Error("Recuperação de arma dançarina indisponível.");
+  log(next,{type:"info",actorId:owner.id,tag:"equipment-dancing-private-retrieve",message:"Arma dançarina recuperada em ação livre."});
+  return {combat:next,custody:{ledger:restored.ledger,physicalAttack:physical} satisfies DetachedDancingPractice};
+}
+
+/** Explicit fail-closed isolated-training cancellation when the private
+ * bridge encounters unsupported facts. Does not claim SRD AMF/death rule. */
+export function cancelDetachedDancingPractice(state:CombatState,auth:DancingAuthority,custody:DetachedDancingPractice,opId:string){
+  if(state.weaponThrowingPractice!==true)throw Error("Treino indisponível.");
+  const actor=state.combatants.find(c=>c.id===auth.actorId),original=custody.physicalAttack;
+  if(!actor||original.id!==custody.ledger.weapon.attackId||original.equipmentPhysicalInstanceId!==custody.ledger.instanceId)throw Error("Posse inconsistente.");
+  const settled=cancelDancingPractice(auth,custody.ledger,actor,state.round,opId);
+  if(!settled.ok)throw Error("Posse inconsistente.");
+  const next=cloneState(state),owner=next.combatants.find(c=>c.id===actor.id)!;
+  owner.droppedWeapons=[...(owner.droppedWeapons??[]),{itemId:original.id,attack:structuredClone(original),twoHanded:false,position:{...owner.position}}];
+  log(next,{type:"info",actorId:owner.id,tag:"equipment-dancing-private-cancel",message:"Treino da arma dançarina interrompido; arma colocada no chão."});
+  return {combat:next,custody:{ledger:settled.ledger,physicalAttack:original} satisfies DetachedDancingPractice};
 }
 
 /** Pure eligibility shared by the private Mesa pilot projection and execution. */
@@ -17114,6 +17363,14 @@ function applyActionImpl(
       spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     }
     paused = result === "paused";
+  } else if (action.type === "extinguish-brimstone") {
+    if (!canStartFullRoundCast(actor) || isGloballyGrappled(next, actor.id) || !extinguishBrimstoneFlames(actor)) {
+      throw new Error("Não é possível extinguir as chamas agora.");
+    }
+    clearAttackSequence(actor);
+    spendFullRoundCastAction(actor);
+    log(next,{type:"condition-end",actorId:actor.id,targetId:actor.id,tag:"extinguish-brimstone",
+      message: `${actor.name} usa uma rodada completa para apagar as Chamas de Enxofre.`});
   } else if (action.type === "total-defense") {
     addCondition(actor, "total-defense");
     spendStandardAction(actor);
@@ -18103,6 +18360,19 @@ function interactiveHooks(): InteractiveCombatHooks {
     nextHoldId,
     applyConstrictDamage,
     currentActor,
+    continueWarlockEssence: (state, cont, rng) => {
+      if (cont.aooResume) {
+        if (state.pendingAoo || state.status !== "active") return;
+        state.pendingAoo = cont.aooResume.pending;
+        resumeAfterAoo(state,rng,cont.aooResume.mode);
+        return;
+      }
+      const actor = state.combatants.find(c => c.id === cont.actorId);
+      const target = state.combatants.find(c => c.id === cont.targetId);
+      if (actor && target && cont.glaive && state.initiative[state.turnIndex]?.id === actor.id && actor.usedFullRound) {
+        continueEldritchGlaiveStrikes(state, actor, target, rng, warlockHooks(), cont.glaive);
+      }
+    },
     executeDeferredCombatActionCheck: (state, actor, cont, rng) => {
       const prevOpts = activeActionOptions;
       activeActionOptions = { ...(prevOpts ?? {}), bypassInteractivePrompt: true };
@@ -18300,6 +18570,7 @@ function interactiveHooks(): InteractiveCombatHooks {
           spendStandardAction(attacker);
           syncMoveFlag(attacker);
         } else if (cont.maneuverKind === "trip") {
+          const pounceTrip=state.fleshrakerPounceTripPractice===true&&cont.sourceLabel===FLESHRAKER_POUNCE_TRIP_SOURCE;
           const summary = formatOpposedCheck({
             actorName: attacker.name,
             targetName: defender.name,
@@ -18315,6 +18586,7 @@ function interactiveHooks(): InteractiveCombatHooks {
             addCondition(defender, "prone");
             log(state, {
               type: "trip",
+              ...(pounceTrip?{tag:FLESHRAKER_POUNCE_TRIP_SOURCE,sourceAbilityId:FLESHRAKER_POUNCE_ID}:{}),
               actorId: attacker.id,
               targetId: defender.id,
               dice: [{ sides: 20, value: check.targetRoll! }],
@@ -18323,9 +18595,11 @@ function interactiveHooks(): InteractiveCombatHooks {
               opposed: check,
               message: `${defender.name} foi derrubado (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
             });
+            if(pounceTrip)logPounceGrappleAdjudication(attacker,defender,ev=>log(state,ev));
           } else {
             log(state, {
               type: "trip-fail",
+              ...(pounceTrip?{tag:FLESHRAKER_POUNCE_TRIP_SOURCE,sourceAbilityId:FLESHRAKER_POUNCE_ID}:{}),
               actorId: attacker.id,
               targetId: defender.id,
               dice: [{ sides: 20, value: check.targetRoll! }],
@@ -18676,6 +18950,8 @@ export function replayCombat(input: {
   sleepAllocationVersion?: CombatState["sleepAllocationVersion"];
   transformationAbilityVersion?: CombatState["transformationAbilityVersion"];
   catalogRevision?: string;
+  fleshrakerPoisonPractice?: true;
+  fleshrakerPounceTripPractice?: true;
   aiDifficulty?: AiDifficulty;
   fallImpactEnabled?: boolean;
 }): CombatState {

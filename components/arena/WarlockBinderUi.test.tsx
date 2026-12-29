@@ -255,3 +255,27 @@ describe("Fatia F — Warlock, Hellfire, Binder & GSA UI (390px phone + desktop 
     expect(screen.getAllByText(/Manual/i).length).toBeGreaterThan(0);
   });
 });
+
+test.each([false,true])("Apagar chamas only when a full round is legal (phone=%s)", phone => {
+  const {combat,actor} = makeBaltazarInCombat();
+  actor.activeEffects = [{id:"flame",effectSpecId:"invocation:brimstone-burn",appliedRound:1,
+    conditions:[],remainingRounds:2,label:"Chamas de Enxofre",dotDamageDice:"2d6",dotDamageType:"fire"}];
+  const onAction = vi.fn();
+  render(<ActionBar actor={actor} mode="attack" spellId={null} legal={getLegalActions(combat,actor.id)}
+    hint="Escolha uma ação" disabled={false} phone={phone} onAction={onAction}
+    onMode={()=>{}} onSpell={()=>{}} />);
+  fireEvent.click(screen.getByRole("button",{name:/apagar chamas/i}));
+  expect(onAction).toHaveBeenCalledWith({type:"extinguish-brimstone",actorId:actor.id});
+});
+
+test.each([false,true])("local infusion supplies exact wand/target CTA while manual badge stays outside pilot (phone=%s)",phone=>{
+ const {actor}=makeBaltazarInCombat();
+ actor.consumableInstances=[{instanceId:"qa-wand-abcdef01",itemId:"wand-magic-missile-5th",namePt:"Varinha de Mísseis Mágicos NC5",kind:"wand",spellId:"magic-missile",casterLevel:5,charges:2,maxCharges:50}];
+ const exact:CombatAction={type:"hellfire-practice-enlarge",actorId:actor.id,itemId:actor.consumableInstances[0]!.itemId,consumableInstanceId:actor.consumableInstances[0]!.instanceId,targetId:"m-goblin"};
+ const onAction=vi.fn();
+ render(<ActionBar actor={actor} mode="attack" spellId={null} legal={[exact]} hint="Escolha" disabled={false} phone={phone} combatantNames={{"m-goblin":"Goblin Guardião"}} onMode={()=>{}} onSpell={()=>{}} onAction={onAction}/>);
+ fireEvent.click(screen.getByRole("button",{name:/Invocações · Rajada 6d6/i}));
+ expect(screen.getByText("Infusão Infernal · Treino local")).toBeTruthy();
+ fireEvent.click(screen.getByRole("button",{name:/Sacar e infundir Varinha de Mísseis Mágicos NC5 \(2 cargas\).*Goblin Guardião.*abcdef01/i}));
+ expect(onAction).toHaveBeenCalledWith(exact);
+});

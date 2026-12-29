@@ -365,6 +365,8 @@ export interface MultiDrBypassContext {
   magical?: boolean;
   damageType?: DamageType;
   material?: WeaponMaterial;
+  /** Ki Strike counts as adamantine solely for the DR bypass clause. */
+  adamantineDrBypass?: boolean;
   attackKind?: AttackKind;
   weaponAlignmentTags?: readonly ("good"|"evil"|"lawful"|"chaotic")[];
 }
@@ -387,7 +389,7 @@ export function bypassesDrClause(
         return options?.damageType === token;
       }
       if (token === "cold iron" || token === "cold-iron") return options?.material === "cold-iron";
-      if (token === "adamantine" || token === "adamantina") return options?.material === "adamantine";
+      if (token === "adamantine" || token === "adamantina") return options?.material === "adamantine" || options?.adamantineDrBypass === true;
       if (token === "silver" || token === "prata") return options?.material === "silver";
       return false;
     }),

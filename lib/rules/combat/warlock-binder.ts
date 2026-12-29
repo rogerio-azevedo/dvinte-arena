@@ -6,10 +6,12 @@ import {
 } from "../ability-damage";
 import { hasBoundVestige, resolveVestigeBindingCheck } from "../binder";
 import { abilityModifier, iterativePenalties, SIZE_ATTACK_MOD } from "../character";
-import { applyReflexDamageWithEvasion, effectiveSaveBreakdown, resolveSavingThrow } from "../checks";
+import { applyReflexDamageWithEvasion, effectiveSaveBreakdown, immunityReasonForSave, resolveSavingThrow } from "../checks";
 import { enqueuePendingRoll, shouldPromptInteractiveRollForCombatant } from "../interactive-rolls/core";
 import { saveBannerText } from "../interactive-rolls/combat-runtime";
-import { applyActiveEffect, hasCondition, heal, isImmuneToCriticalHits } from "../conditions";
+import type { RollContinuation } from "../interactive-rolls/types";
+import { essenceSaveContext, resolveEssenceSave, isSavingEssence, type GlaiveContinuation } from "./warlock-essence-save";
+import { applyActiveEffect, canAct, hasCondition, heal, isImmuneToCriticalHits } from "../conditions";
 import { rollD20, rollDice, rollDie, type Rng } from "../dice";
 import {
   combatCoverBonus,
@@ -27,6 +29,8 @@ import type {
   DamageType,
   DieRoll,
   PendingHellfireShield,
+  PendingAoo,
+  AooMode,
 } from "../types";
 import {
   getWarlockInvocation,
@@ -62,6 +66,7 @@ export interface WarlockCombatHooks {
   engagedInMelee: (state: CombatState, attacker: Combatant, target: Combatant) => boolean;
   listedHp: (target: Combatant) => number | undefined;
   checkEnd: (state: CombatState) => void;
+  nowMs?: () => number | undefined;
   getConcealmentPercent?: (attacker: Combatant, target: Combatant, state: CombatState) => number;
 }
 
@@ -313,144 +318,52 @@ function applyEssenceRiderEffect(
   saveDc: number,
   rng: Rng,
   hooks: WarlockCombatHooks,
-): void {
-  if (!essenceId || hasCondition(target, "dead") || target.hp <= -10) return;
+  options: { glaive?: GlaiveContinuation; aoo?: boolean; aooResume?: {pending: PendingAoo; mode: AooMode} } = {},
+): boolean {
+  if (!essenceId || hasCondition(target, "dead") || target.hp <= -10) return false;
   const invLevel = Math.max(1, actor.effectiveInvokingLevel ?? actor.warlockClassLevel ?? 1);
   const dotRounds = Math.max(1, Math.floor(invLevel / 5));
   const rulesVersion = effectiveRulesVersion(state);
 
-  if (essenceId === "brimstone-blast") {
-    const save = resolveSavingThrow(
-      rng,
-      target,
-      "ref",
-      saveDc,
-      { source: "ability", sourceLabel: "Rajada de Enxofre" },
-      { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
-    );
-    hooks.log(state, {
-      type: "save",
-      actorId: actor.id,
-      targetId: target.id,
-      saveType: "ref",
-      dice: save.outcome.dice,
-      bonus: save.bonus,
-      dc: saveDc,
-      total: save.total,
-      modifiers: save.modifiers,
-      natural: save.natural,
-      check: save.outcome,
-      message: save.passed
-        ? `${target.name} evita incendiar-se contra Rajada de Enxofre (Ref ${save.total} vs CD ${saveDc}).`
-        : `${target.name} pega fogo pela Rajada de Enxofre (Ref ${save.total} vs CD ${saveDc}; 2d6 fogo/rodada por ${dotRounds} rodada${dotRounds > 1 ? "s" : ""}).`,
-    });
-    if (!save.passed) {
-      applyActiveEffect(target, {
-        id: `brimstone-${actor.id}-${state.round}-${state.log.length}`,
-        effectSpecId: "invocation:brimstone-burn",
-        rulesVersion,
-        sourceActorId: actor.id,
-        appliedRound: state.round,
-        durationRounds: dotRounds,
-        remainingRounds: dotRounds,
-        conditions: [],
-        dc: saveDc,
-        label: "Chamas de Enxofre",
-        dotDamageDice: "2d6",
-        dotDamageType: "fire",
-      });
-    }
-  } else if (essenceId === "hellrime-blast") {
-    const save = resolveSavingThrow(
-      rng,
-      target,
-      "fort",
-      saveDc,
-      { source: "ability", sourceLabel: "Rajada de Geada Infernal" },
-      { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
-    );
-    hooks.log(state, {
-      type: "save",
-      actorId: actor.id,
-      targetId: target.id,
-      saveType: "fort",
-      dice: save.outcome.dice,
-      bonus: save.bonus,
-      dc: saveDc,
-      total: save.total,
-      modifiers: save.modifiers,
-      natural: save.natural,
-      check: save.outcome,
-      message: save.passed
-        ? `${target.name} resiste ao frio entorpecente da Geada Infernal (Fort ${save.total} vs CD ${saveDc}).`
-        : `${target.name} sofre −4 em Destreza por 10 min pela Geada Infernal (Fort ${save.total} vs CD ${saveDc}).`,
-    });
-    if (!save.passed) {
-      applyActiveEffect(target, {
-        id: `hellrime-${actor.id}-${state.round}-${state.log.length}`,
-        effectSpecId: "invocation:hellrime-dex-penalty",
-        rulesVersion,
-        sourceActorId: actor.id,
-        appliedRound: state.round,
-        durationRounds: 100,
-        remainingRounds: 100,
-        conditions: [],
-        dc: saveDc,
-        label: "Geada Infernal (−4 DES)",
-        abilityBonus: { dex: -4 },
-      });
-    }
-  } else if (essenceId === "frightful-blast") {
-    if (isProtectedByStormsEyeAura(state, target)) {
+  if (isSavingEssence(essenceId)) {
+    // Complete Arcane p. 133: already shaken targets take the damage, not another fear rider.
+    if (essenceId === "frightful-blast" && hasCondition(target, "shaken")) return false;
+    if (essenceId === "frightful-blast" && isProtectedByStormsEyeAura(state, target)) {
       hooks.log(state, {
-        type: "info",
-        actorId: actor.id,
-        targetId: target.id,
+        type: "info", actorId: actor.id, targetId: target.id,
         message: `${target.name} está protegido contra o medo da Rajada Aterradora pelo Estandarte do Olho da Tempestade.`,
       });
-      return;
+      return false;
     }
-    const save = resolveSavingThrow(
-      rng,
-      target,
-      "will",
-      saveDc,
-      { source: "ability", descriptor: "fear", sourceLabel: "Rajada Aterradora" },
-      { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
-    );
-    hooks.log(state, {
-      type: "save",
-      actorId: actor.id,
-      targetId: target.id,
-      saveType: "will",
-      dice: save.outcome.dice,
-      bonus: save.bonus,
-      dc: saveDc,
-      total: save.total,
-      modifiers: save.modifiers,
-      natural: save.natural,
-      check: save.outcome,
-      message: save.immune
-        ? `${target.name} é imune à Rajada Aterradora (${save.immuneReason}).`
-        : save.passed
-          ? `${target.name} resiste à Rajada Aterradora (Von ${save.total} vs CD ${saveDc}).`
-          : `${target.name} fica abalado por 10 rodadas pela Rajada Aterradora (Von ${save.total} vs CD ${saveDc}).`,
-    });
-    if (!save.immune && !save.passed) {
-      applyActiveEffect(target, {
-        id: `frightful-${actor.id}-${state.round}-${state.log.length}`,
-        effectSpecId: "invocation:frightful-shaken",
-        rulesVersion,
-        sourceActorId: actor.id,
-        appliedRound: state.round,
-        durationRounds: 10,
-        remainingRounds: 10,
-        conditions: ["shaken"],
-        dc: saveDc,
-        label: "Rajada Aterradora (Abalado)",
+    const { saveType, context } = essenceSaveContext(essenceId);
+    const cont: Extract<RollContinuation, { kind: "warlock-essence-save" }> = {
+      kind: "warlock-essence-save", actorId: actor.id, targetId: target.id,
+      essenceId, dc: saveDc, dotRounds, rulesVersion,
+      ...(options.glaive ? { glaive: options.glaive } : {}),
+      ...(options.aooResume ? { aooResume: options.aooResume } : {}),
+    };
+    // AoO can pause only with an authenticated continuation from the interruptible host.
+    if ((!options.aoo || options.aooResume) && state.interactiveRolls?.enabled &&
+        shouldPromptInteractiveRollForCombatant(state, target) &&
+        !immunityReasonForSave(target, context)) {
+      const bd = effectiveSaveBreakdown(target, saveType, context);
+      const banner = saveBannerText(saveType, context.sourceLabel!, "ability");
+      const sourceHidden = computeHiddenEnemyIdsForTeam(state, target.team).has(actor.id);
+      enqueuePendingRoll(state.interactiveRolls, {
+        kind: "save", subkind: essenceId, actor: target, dieSides: 20,
+        bonus: bd.total, modifiers: bd.modifiers, dc: saveDc, saveType,
+        sourceActorId: actor.id, sourceActorName: actor.name,
+        sourceHiddenFromPlayers: sourceHidden,
+        visibility: sourceHidden ? "owner-and-gm" : "public", nowMs: hooks.nowMs?.(),
+        title: banner.title, narrative: `Role o teste para evitar o efeito de ${context.sourceLabel}.`,
+        tooltip: banner.tooltip, continuation: cont,
       });
+      return true;
     }
-  } else if (essenceId === "vitriolic-blast") {
+    resolveEssenceSave(state, target, cont, rng, hooks.log);
+    return false;
+  }
+  if (essenceId === "vitriolic-blast") {
     applyActiveEffect(target, {
       id: `vitriolic-${actor.id}-${state.round}-${state.log.length}`,
       effectSpecId: "invocation:vitriolic-acid",
@@ -465,6 +378,7 @@ function applyEssenceRiderEffect(
       dotDamageType: "acid",
     });
   }
+  return false;
 }
 
 function resolveBlastCritMultiplier(
@@ -550,7 +464,8 @@ function dealBlastHitDamage(
   rng: Rng,
   label: string,
   hooks: WarlockCombatHooks,
-): void {
+  options: { glaive?: GlaiveContinuation; aoo?: boolean; aooResume?: {pending: PendingAoo; mode: AooMode} } = {},
+): boolean {
   const baseRolls: DieRoll[] = [];
   let baseTotal = 0;
   for (let i = 0; i < critMultiplier; i += 1) {
@@ -597,8 +512,9 @@ function dealBlastHitDamage(
     message: `${target.name} sofre ${totalDealt} de dano de ${label} [${breakdown}]${hpNote !== undefined ? ` (PV ${hpNote})` : ""}.`,
   });
 
-  applyEssenceRiderEffect(state, actor, target, metrics.essence?.id, metrics.saveDc, rng, hooks);
+  const paused = applyEssenceRiderEffect(state, actor, target, metrics.essence?.id, metrics.saveDc, rng, hooks, options);
   hooks.checkEnd(state);
+  return paused;
 }
 
 export function resolveEldritchBlastAction(
@@ -768,10 +684,12 @@ export function resolveSingleEldritchGlaiveStrike(
     iterativePenalty?: number;
     aoo?: boolean;
     payConCostNow?: boolean;
+    glaive?: GlaiveContinuation;
+    aooResume?: {pending: PendingAoo; mode: AooMode};
   } = {},
-): void {
+): boolean {
   const effInv = actor.effectiveInvokingLevel ?? actor.warlockClassLevel ?? 0;
-  if (effInv <= 0) return;
+  if (effInv <= 0) return false;
 
   const useHellfire = Boolean(opts.hellfire && (actor.hellfireWarlockLevel ?? 0) > 0);
   if (useHellfire && opts.payConCostNow) {
@@ -782,7 +700,7 @@ export function resolveSingleEldritchGlaiveStrike(
         actorId: actor.id,
         message: `${actor.name} não pode aplicar Fogo Infernal neste golpe: ${check.reason}`,
       });
-      return;
+      return false;
     }
     const survived = payHellfireConCost(
       state,
@@ -790,7 +708,7 @@ export function resolveSingleEldritchGlaiveStrike(
       opts.aoo ? "AoO com Glaive Mística Infernal" : "Glaive Mística Infernal",
       hooks,
     );
-    if (!survived) return;
+    if (!survived) return false;
   }
 
   const metrics = resolveEldritchBlastMetrics({
@@ -829,7 +747,7 @@ export function resolveSingleEldritchGlaiveStrike(
       tag: useHellfire ? "hellfire-glaive" : "eldritch-glaive",
       message: `${actor.name} não consegue atingir ${target.name} com ${label}: cobertura total bloqueia a linha de efeito.`,
     });
-    return;
+    return false;
   }
   const appliedCover = cover;
   const touchAc = hooks.combatantAc(target, actor, "touch", appliedCover, {
@@ -854,12 +772,12 @@ export function resolveSingleEldritchGlaiveStrike(
     message: `${actor.name} golpeia ${target.name} com ${label} (toque corpo a corpo): d20(${d20})+${attackBonus}=${total} vs CA de Toque ${touchAc}${appliedCover > 0 ? ` (cobertura +${appliedCover})` : ""} → ${hits ? "acerto" : "erro"}.`,
   });
 
-  if (!hits) return;
+  if (!hits) return false;
   if (!checkInvocationConcealment(state, actor, target, rng, label, false, hooks)) {
-    return;
+    return false;
   }
   if (!checkInvocationSpellResistance(state, actor, target, rng, label, metrics.srApplies, hooks)) {
-    return;
+    return false;
   }
 
   const critMultiplier = resolveBlastCritMultiplier(
@@ -875,7 +793,7 @@ export function resolveSingleEldritchGlaiveStrike(
     hooks,
   );
 
-  dealBlastHitDamage(state, actor, target, metrics, critMultiplier, rng, label, hooks);
+  return dealBlastHitDamage(state, actor, target, metrics, critMultiplier, rng, label, hooks, { glaive: opts.glaive, aoo: opts.aoo, aooResume: opts.aooResume });
 }
 
 export function resolveEldritchGlaiveAction(
@@ -962,16 +880,25 @@ export function resolveEldritchGlaiveAction(
     hellfireOnAoo: useHellfire && policy === "per-attack",
   };
 
-  const penalties = iterativePenalties(effectiveBab(actor));
-  for (const penalty of penalties) {
-    if (hasCondition(actor, "dead") || hasCondition(target, "dead") || target.hp <= -10) break;
-    if (state.status !== "active") break;
-    resolveSingleEldritchGlaiveStrike(state, actor, target, rng, hooks, {
-      essenceId: action.essenceId,
-      hellfire: useHellfire,
-      iterativePenalty: penalty,
-      payConCostNow: useHellfire && policy === "per-attack",
+  continueEldritchGlaiveStrikes(state, actor, target, rng, hooks, {
+    penalties: iterativePenalties(effectiveBab(actor)), essenceId: action.essenceId,
+    hellfire: useHellfire, payPerAttack: useHellfire && policy === "per-attack",
+  });
+}
+
+/** Only called by activation or trusted roll continuation; never takes client-supplied penalties. */
+export function continueEldritchGlaiveStrikes(
+  state: CombatState, actor: Combatant, target: Combatant, rng: Rng,
+  hooks: WarlockCombatHooks, seq: GlaiveContinuation,
+): void {
+  for (let i = 0; i < seq.penalties.length; i++) {
+    if (!canAct(actor) || hasCondition(target, "dead") || target.hp <= -10 || state.status !== "active") break;
+    const paused = resolveSingleEldritchGlaiveStrike(state, actor, target, rng, hooks, {
+      essenceId: seq.essenceId, hellfire: seq.hellfire,
+      iterativePenalty: seq.penalties[i], payConCostNow: seq.payPerAttack,
+      glaive: { ...seq, penalties: seq.penalties.slice(i + 1) },
     });
+    if (paused) break;
   }
 }
 

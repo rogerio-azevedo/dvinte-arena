@@ -1,8 +1,10 @@
 "use client";
+import {startLocalHellfireWandPractice,restoreLocalHellfireWandPractice,commitLocalHellfireWandPractice,dispatchLocalHellfireWandPractice,localHellfireAcceptsOrdinaryAction,LOCAL_HELLFIRE_WAND_JOURNAL} from "@/lib/game/local-hellfire-wand-host";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
+import {startLocalDancingPractice,restoreLocalDancingPractice,dispatchLocalDancingPractice,commitLocalDancingPractice,LOCAL_DANCING_JOURNAL} from "@/lib/game/local-dancing-practice";
 import { createLocalRoundContext,continueLocalRoundContext,restoreLocalRoundContext,stripLocalRoundContext,LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
 import { startLocalAlignWeaponPilot,restoreLocalAlignWeaponPilot,commitLocalEquipmentPilots,stripLocalAlignWeaponPilot,LOCAL_ALIGN_WEAPON_JOURNAL } from "@/lib/game/local-align-weapon";
 import { CharacterAvatar } from "./CharacterAvatar";
@@ -152,12 +154,18 @@ function trainingRoundContext(mode:LocalRoundMode,party:CharacterBuild[],previou
 }
 function commitLocalCombat(previous:CombatState,next:CombatState):CombatState{
   try {
-    return commitLocalEquipmentPilots(previous,next,window.sessionStorage);
+    const equipment=commitLocalEquipmentPilots(previous,next,window.sessionStorage);
+    return commitLocalHellfireWandPractice(previous,commitLocalDancingPractice(previous,equipment,window.sessionStorage),window.sessionStorage);
   } catch {return stripLocalAlignWeaponPilot(stripLocalRoundContext(previous));}
 }
-function startIsolatedAlignPilot(state:CombatState,builds:CharacterBuild[],newRun:boolean){
+function startIsolatedAlignPilot(state:CombatState,builds:CharacterBuild[],newRun:boolean,hellfireOptIn=false){
   if(!newRun)return state;
-  try{return startLocalAlignWeaponPilot(state,builds,window.sessionStorage,window.crypto.randomUUID());}catch{return state;}
+  try{
+    const infused=startLocalHellfireWandPractice(state,builds,window.sessionStorage,window.crypto.randomUUID(),hellfireOptIn);
+    if(infused.localHellfireWandPractice)return infused;
+    const aligned=startLocalAlignWeaponPilot(state,builds,window.sessionStorage,window.crypto.randomUUID());
+    return startLocalDancingPractice(aligned,builds,window.sessionStorage,window.crypto.randomUUID(),true);
+  }catch{return state;}
 }
 
 function nextCombatSeed(): number {
@@ -207,6 +215,7 @@ export function LocalArena() {
   const [tacticalMode, setTacticalMode] = useState(false);
   const [dragonshapeLocalFamiliarity, setDragonshapeLocalFamiliarity] = useState(false);
   const [trainingSetupOpen, setTrainingSetupOpen] = useState(false);
+  const [hellfireWandOptIn,setHellfireWandOptIn]=useState(false);
   const [trainingDemoAccepted, setTrainingDemoAccepted] = useState(false);
   const [scenarioId, setScenarioId] = useState<TacticalScenarioId | null>(null);
   const [sessionId, setSessionId] = useState(0);
@@ -236,7 +245,9 @@ export function LocalArena() {
         if (raw) {
           const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
           if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
-            const restored=restoreLocalAlignWeaponPilot(restoreLocalRoundContext(parsed.combat,window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode)),window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode));
+            const isolated=Boolean(parsed.runIsSandbox||parsed.tacticalMode);
+            const custodyRestored=restoreLocalDancingPractice(restoreLocalHellfireWandPractice(parsed.combat,window.sessionStorage,isolated),window.sessionStorage,isolated);
+            const restored=restoreLocalAlignWeaponPilot(restoreLocalRoundContext(custodyRestored,window.sessionStorage,isolated),window.sessionStorage,isolated);
             const exp = expireArenaPendingRolls(restored, currentTimestampMs());
             setBuilds(parsed.builds);
             setCompanions(parsed.companions ?? []);
@@ -407,6 +418,8 @@ export function LocalArena() {
         window.sessionStorage.removeItem(LOCAL_ARENA_SESSION_KEY);
         window.sessionStorage.removeItem(LOCAL_ROUND_ITEM_JOURNAL);
         window.sessionStorage.removeItem(LOCAL_ALIGN_WEAPON_JOURNAL);
+        window.sessionStorage.removeItem(LOCAL_DANCING_JOURNAL);
+        window.sessionStorage.removeItem(LOCAL_HELLFIRE_WAND_JOURNAL);
       } catch {
         // ignore
       }
@@ -419,6 +432,7 @@ export function LocalArena() {
     setTacticalMode(false);
     setTrainingSetupOpen(false);
     setTrainingDemoAccepted(false);
+    setHellfireWandOptIn(false);
     setFallImpactEnabled(false);
     setScenarioId(null);
     setRunIsSandbox(false);
@@ -461,7 +475,7 @@ export function LocalArena() {
       },
       dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
       dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
-      ...(roundMode!=="disabled"?{weaponThrowingPractice:true as const}:{}),
+      ...(roundMode!=="disabled"?{weaponThrowingPractice:true as const,fleshrakerPoisonPractice:true as const,fleshrakerPounceTripPractice:true as const}:{}),
       roundItemContext:trainingRoundContext(roundMode,preparedParty,combat),
       ...((nextStage>1||roundMode==="carry-isolated")&&combat?{previousWeaponCommandCombat:combat}:{}),
     });
@@ -474,7 +488,7 @@ export function LocalArena() {
     setScenarioId(null);
     claimed.current = null;
     resetPresentation();
-    setCombat(startIsolatedAlignPilot(started.combat,preparedParty,roundMode==="new-isolated"));
+    setCombat(startIsolatedAlignPilot(started.combat,preparedParty,roundMode==="new-isolated",hellfireWandOptIn));
   }
 
   async function begin() {
@@ -631,6 +645,8 @@ export function LocalArena() {
         dragonshapePersistence: LOCAL_ARENA_DRAGONSHAPE_PERSISTENCE,
         dragonshapeClock: { restEpoch: 1, day: 1, elapsedSeconds: 0 },
         weaponThrowingPractice:true,
+        fleshrakerPoisonPractice:true,
+        fleshrakerPounceTripPractice:true,
         roundItemContext:trainingRoundContext(retryParty?"carry-isolated":"new-isolated",preparedParty,combat),
         ...(retryParty&&combat?{previousWeaponCommandCombat:combat}:{}),
       });
@@ -647,7 +663,7 @@ export function LocalArena() {
       setScenarioId(targetScenarioId);
       claimed.current = null;
       resetPresentation();
-      setCombat(startIsolatedAlignPilot(started.combat,preparedParty,!retryParty));
+      setCombat(startIsolatedAlignPilot(started.combat,preparedParty,!retryParty,hellfireWandOptIn));
     } catch (err) {
       setError(
         err instanceof Error
@@ -701,8 +717,10 @@ export function LocalArena() {
       action.type === "resolve-rolls-batch";
     if (busy && !reacting) return;
     try {
+      const privateHellfire=action.type==="hellfire-practice-enlarge"||action.type==="hellfire-practice-stow";
+      if(!privateHellfire&&!localHellfireAcceptsOrdinaryAction(combat,action))throw Error("Guarde a varinha ou use a Infusão pelo treino.");
       setCombat(commitLocalCombat(combat,
-        applyPlayerAction(combat, action, {
+        privateHellfire?dispatchLocalHellfireWandPractice(combat,action):action.type==="dancing-practice-launch"||action.type==="dancing-practice-retrieve"?dispatchLocalDancingPractice(combat,action):applyPlayerAction(combat, action, {
           autoMonsters: false,
           rollResolutionSource: "manual",
           nowMs: Date.now(),
@@ -875,6 +893,10 @@ export function LocalArena() {
         <p className="mt-2 text-sm text-[#b9a48a]">
           Escolha um desafio para experimentar as regras de combate. XP, saque e alterações de ficha não serão gravados.
         </p>
+        <label className="mt-4 flex items-start gap-3 rounded-xl border border-[#d4a054]/35 p-3 text-sm text-[#f3e6d0]">
+          <input type="checkbox" checked={hellfireWandOptIn} onChange={e=>setHellfireWandOptIn(e.target.checked)} />
+          <span>Treino isolado de Infusão Infernal (Enlarge / Take 10)<span className="block text-xs text-[#b9a48a]">Um único Bruxo elegível com varinha Mísseis Mágicos NC5 identificada. Não altera ficha oficial.</span></span>
+        </label>
         <section className="mt-6 rounded-2xl border border-[#3a2a1c] bg-[#1a120e] p-4">
           <h2 className="text-base font-semibold text-[#f3e6d0]">Seu grupo</h2>
           {selectedRefs.length > 0 ? (
@@ -1163,6 +1185,10 @@ export function LocalArena() {
           </section>
         )}
 
+        <label className="mt-3 flex items-start gap-3 rounded-xl border border-[#d4a054]/35 p-3 text-sm text-[#f3e6d0]">
+          <input type="checkbox" checked={hellfireWandOptIn} onChange={e=>setHellfireWandOptIn(e.target.checked)} />
+          <span>Treino isolado de Infusão Infernal (Enlarge / Take 10)<span className="block text-xs text-[#b9a48a]">Um único Bruxo elegível com varinha Mísseis Mágicos NC5 identificada. Não altera ficha oficial; o piloto só funciona em Sandbox/Treino e encerra após o encontro.</span></span>
+        </label>
         {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
         <button
           className="mt-6 rounded-full bg-[#c45c26] px-5 py-2 text-white disabled:opacity-50"
@@ -1234,7 +1260,7 @@ export function LocalArena() {
         onBuildChange={(next) =>
           setBuilds((current) => current.map((build) => (build.id === next.id ? next : build)))
         }
-        onNextStage={!tacticalMode && stage < MAX_STAGE ? nextStage : undefined}
+        onNextStage={!tacticalMode && !combat.localHellfireWandPractice && stage < MAX_STAGE ? nextStage : undefined}
         onPresentingChange={setPresenting}
         accessibleTargets
       />

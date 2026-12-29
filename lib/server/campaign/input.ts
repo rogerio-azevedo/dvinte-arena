@@ -69,6 +69,7 @@ const action = z.strictObject({
     "greater-turn-undead",
     "stabilize",
     "wake-ally",
+    "extinguish-brimstone",
     "stand-up",
     "face",
     "swap-weapon",

@@ -313,6 +313,7 @@ export function effectiveAbilityBreakdown(
     value: number;
     sourceEffectId?: string;
     isRayOfEnfeeblement: boolean;
+    isHellrime?: boolean;
   }[] = [];
 
   const idiocyPenalties:{id:string;label:string;value:number;suppressed:boolean}[]=[];
@@ -335,6 +336,7 @@ export function effectiveAbilityBreakdown(
         value: val,
         sourceEffectId: eff.id,
         isRayOfEnfeeblement: eff.effectSpecId === "spell:ray-of-enfeeblement",
+        isHellrime: ability === "dex" && eff.effectSpecId === "invocation:hellrime-dex-penalty",
       });
     }
   }
@@ -515,7 +517,18 @@ export function effectiveAbilityBreakdown(
     }
   }
 
+  const hellrimeWinner = spellPenaltyEntries.filter(p=>p.isHellrime).reduce<typeof spellPenaltyEntries[number] | undefined>(
+    (best,p) => !best || p.value < best.value ? p : best, undefined,
+  );
   for (const pen of spellPenaltyEntries) {
+    if (pen.isHellrime && pen !== hellrimeWinner) {
+      contributions.push({
+        label: pen.label, value: pen.value, bonusType: "penalty", status: "suppressed", effectiveValue: 0,
+        ...(pen.sourceEffectId ? {sourceEffectId:pen.sourceEffectId} : {}),
+        reasonPt: "Geada Infernal não acumula com outras Rajadas de Geada Infernal.",
+      });
+      continue;
+    }
     let appliedPen = pen.value;
     if (pen.isRayOfEnfeeblement && runningScore + appliedPen < 1) {
       appliedPen = Math.min(0, 1 - runningScore);

@@ -418,6 +418,8 @@ export interface ActiveEffect {
   remainingRounds?: number | null;
   /** Host-created timing for conditions only; never attached to ordinary legacy effects. */
   conditionClock?: ActiveEffectConditionClock;
+  /** Isolated training: host-exposure initiative cursor for independent Fleshraker poison doses. */
+  fleshrakerPoisonExposureTurnIndex?: number;
   /** Preserve a later raw condition application if its independent duration is not known. */
   untrackedConditionClaims?: Condition[];
   /** Semântica explícita de duração (evita interpretar `null` automaticamente como permanente). */
@@ -1275,12 +1277,17 @@ export type CombatActionType =
   | "divine-wholeness"
   | "stabilize"
   | "wake-ally"
+  | "extinguish-brimstone"
   | "stand-up"
   | "face"
   | "swap-weapon"
   | "use-item"
   | "major-cloak-command"
   | "throw-weapon"
+  | "hellfire-practice-enlarge"
+  | "hellfire-practice-stow"
+  | "dancing-practice-launch"
+  | "dancing-practice-retrieve"
   | "weapon-defending-allocation"
   | "weapon-element-command"
   | "grapple-start"
@@ -1738,6 +1745,8 @@ export interface Combatant {
   justiciarLevel?: number;
   /** Nível efetivo na classe Druida (usado para limites de Forma Selvagem; nunca o nível total multiclasse). */
   druidLevel?: number;
+  /** Authoritative native monk Ki Strike source, set only by build adapter. */
+  kiStrikeMonkLevel?: number;
   /** Nível na classe de prestígio Metamorfo de Guerra (Complete Warrior, 1–5). */
   warshaperLevel?: number;
   /** Verdadeiro apenas para fontes ilimitadas de mudança de forma (habilita Forma Instantânea no Nv 5). */
@@ -1801,6 +1810,8 @@ export interface Combatant {
   weaponTwoHanded?: boolean;
   weaponInFlight?: import("./equipment-property-runtime/weapon-v12-throwing").InFlightWeapon;
   weaponThrownEmptyHand?: boolean;
+  /** Private local Dancing release: actual empty hand without forbidding ordinary unarmed attacks. */
+  weaponDancingEmptyHand?: true;
   spareWeapons?: { itemId: string; attack: AttackProfile; twoHanded: boolean; ready?: boolean }[];
   /** Armas largadas no chão durante a luta. */
   droppedWeapons?: {
@@ -2192,6 +2203,14 @@ export interface CombatState {
   dragonshapeClock?: import("./armor-dragonshape/types").DragonshapeGameClockSnapshot;
   /** Explicit host-provided durable day ledger; never initialized by combat entry. */
   weaponThrowingPractice?: true;
+  /** Only fresh isolated local training encounters; never carried across encounters. */
+  fleshrakerPoisonPractice?: true;
+  /** First opposed trip of MM III Bote, in newly created isolated practice only. */
+  fleshrakerPounceTripPractice?: true;
+  /** Local isolated journal only; never initialized or accepted by server modes. */
+  localDancingPractice?: import("../game/local-dancing-practice").LocalDancingPracticeHost;
+  /** Local-only explicit Hellfire training resource/custody journal. */
+  localHellfireWandPractice?: import("../game/local-hellfire-wand-host").LocalHellfireWandPracticeHost;
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
   /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
   alignWeaponPilot?: true;
