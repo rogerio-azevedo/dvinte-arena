@@ -799,11 +799,11 @@ export function transition(
     if(freshPrepared||!freshKind)return candidate;
     freshPrepared=true;
     const prepared=applyFreshStoryCombatHook(save,candidate,options?.prepareFreshStoryCombat);
-    // P1A definitive server Story main encounter only. Existing saves, night
+    // P1A/P1B definitive server Story main encounter only. Existing saves, night
     // encounters and other hosts are untouched; no client-supplied marker.
     const combat=prepared.activeCombat;
     if(freshKind==="main"&&combat?.status==="active"&&combat.interactiveRolls?.enabled&&combat.interactiveRolls.phase==="initiative"&&combat.actionLog.length===0){
-      return {...prepared,activeCombat:{...combat,fleshrakerStoryTrip:true as const}};
+      return {...prepared,activeCombat:{...combat,fleshrakerStoryTrip:true as const,fleshrakerPounceGrapplePractice:true as const}};
     }
     return prepared;
   };

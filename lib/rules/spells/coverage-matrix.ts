@@ -162,11 +162,11 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   fireball:
     "Dano 1d6/NC (máx. 10d6), alcance Longo por NC, Reflexos metade, Evasão e RM são automáticos; passagem por fresta estreita, incêndio de objetos e derretimento de metais ficam ao Mestre.",
   "luminous-armor-greater":
-    "Restrição Bondoso (pré-validada em getLegalActions/applyAction), +8 armadura, −4 ataques corpo a corpo contra o alvo, Luz do Dia e sacrifício 1d3 FOR são automáticos; incorpóreos/atacantes cegos ficam ao Mestre.",
+    "Restrição Bondoso (pré-validada em getLegalActions/applyAction), +8 armadura, −4 ataques corpo a corpo contra o alvo, Luz do Dia e sacrifício 1d3 FOR são automáticos; Campo Antimagia suprime bônus de armadura, brilho e luz sem remover duração/sacrifício (motor e Ficha Viva com campo observável). Incorpóreos/atacantes cegos, projeção de campo oculto e demais hosts browser ainda exigem homologação.",
   "magic-circle-against-evil":
     "Aura 3 m (+2 deflexão e +2 resistência contra Malignos) automática; barreira física contra invocados, supressão de controle mental contínuo e diagrama invertido ficam ao Mestre.",
   "magic-vestment":
-    "Melhoria +1/4 NC (máx. +5) em armadura/roupa ou escudo (pré-validado NC 4+) automática; aplicação em peças soltas no chão fica ao Mestre.",
+    "Melhoria +1/4 NC (máx. +5) em armadura/roupa ou escudo (pré-validado NC 4+) automática; em Campo Antimagia, melhorias da magia de armadura/escudo são temporariamente suprimidas sem alterar efeito/relógio. Peças soltas no chão, projeção de campo oculto e QA browser ainda pendentes.",
   spikes:
     "Pré-validação de arma corpo a corpo de madeira no menu legal e no executor, +2 ataque, +1/NC dano (máx. +10) e dobra de crítico automáticos; RD física dupla concussão/perfuração e arma solta no chão ficam ao Mestre.",
 

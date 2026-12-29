@@ -471,7 +471,9 @@ export type RollContinuation =
         | "jump-down"
         | "long-jump"
         | "stabilize-heal"
-        | "defensive-cast";
+        | "defensive-cast"
+        | "post-aoo-warlock-concentration"
+        | "post-aoo-prepared-concentration";
       action: CombatAction;
       /** Quando `grapple-start`, o toque já foi resolvido e acertou antes do teste oposto. */
       touchAlreadyHit?: boolean;
@@ -484,6 +486,8 @@ export type RollContinuation =
       preparedEntryId?: string;
       spellId?: string;
       effectiveSpellLevel?: number;
+      /** Actual HP lost by the interrupted action before the concentration check. */
+      opportunityDamage?: number;
     }
   | {
       kind: "opposed-dual-human-initiator";

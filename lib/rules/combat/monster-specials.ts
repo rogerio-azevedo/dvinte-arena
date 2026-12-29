@@ -1,3 +1,4 @@
+import {suppressedDefensiveSpellEffects} from "../spells/defensive-amf";
 import { findStagedGrowthExit,strictGrowthExit } from "./maneuvers";
 import { applyCombatantAbilityDamage } from "../ability-damage";
 import { sizeDifference } from "../character";
@@ -167,9 +168,12 @@ export function activeEffectCritRange(
   return Math.max(15, 2 * attack.critRange - 21);
 }
 
-export function activeEffectMeleeAttackerPenalty(target: Combatant): number {
+export function activeEffectMeleeAttackerPenalty(target: Combatant,state?:CombatState): number {
   let worst = 0;
-  for (const eff of target.activeEffects ?? []) {
+  if (!target.activeEffects?.length) return 0;
+  const suppressed=suppressedDefensiveSpellEffects(target,state);
+  for (const eff of target.activeEffects) {
+    if (suppressed.some(e=>e.id===eff.id)) continue;
     if (eff.meleeAttackerPenalty && eff.meleeAttackerPenalty < worst) {
       worst = eff.meleeAttackerPenalty;
     }

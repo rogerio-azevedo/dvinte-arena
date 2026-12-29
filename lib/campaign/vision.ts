@@ -1,3 +1,4 @@
+import {projectStoryPounceOverlapView} from "@/lib/rules/combat/fleshraker-overlap-view";
 import { stripPrivateSummonFields, isTemporarySummon } from "@/lib/rules/spells/p3b-summoning/state-projection";
 import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
@@ -419,6 +420,17 @@ export function projectCampaignCombatForViewer(input: {
   stripSecrets?: boolean;
 }): CampaignCombatProjection {
   const { combat, vision, viewerHeroIds, viewerUserId, stripSecrets = false } = input;
+  const finishCombatProjection=(projected:CombatState):CombatState=>{
+    const clean=stripPrivateSummonFields(projected);
+    if(!stripSecrets)return clean;
+    const visibleById=new Map(clean.combatants.map(c=>[c.id,c]));
+    const view=projectStoryPounceOverlapView(combat,new Set(visibleById.keys()))?.filter(pair=>{
+      const source=visibleById.get(pair.sourceId)!,target=visibleById.get(pair.targetId)!;
+      return footprintCells(source.position,source.size).length===1&&footprintCells(target.position,target.size).length===1&&
+        combatantElevationFeet(clean.map,source)===pair.elevationFeet&&combatantElevationFeet(clean.map,target)===pair.elevationFeet;
+    });
+    return view?.length?{...clean,fleshrakerOverlapView:view}:clean;
+  };
   const viewerControlledActorIds = viewerHeroIds
     ? new Set(
         combat.combatants
@@ -448,7 +460,7 @@ export function projectCampaignCombatForViewer(input: {
     });
     if (!stripSecrets) {
       return {
-        combat: stripPrivateSummonFields({ ...combat, combatants: visible, flankingHints: getVisibleFlankingHints(combat) }),
+        combat: finishCombatProjection({ ...combat, combatants: visible, flankingHints: getVisibleFlankingHints(combat) }),
         vision: null,
         hiddenEnemyIds: [],
         currentActorHidden: false,
@@ -462,7 +474,7 @@ export function projectCampaignCombatForViewer(input: {
         })
       : undefined;
     return {
-      combat: stripPrivateSummonFields({
+      combat: finishCombatProjection({
         ...combat,
         combatants: visible,
         flankingHints: getVisibleFlankingHints(combat),
@@ -561,6 +573,7 @@ export function projectCampaignCombatForViewer(input: {
     visibleIdSet.has(combat.pendingAoo.moverId)
       ? {
           ...structuredClone(combat.pendingAoo),
+          initiatorDamageBaseline:undefined,
           reason: referencesHidden(combat.pendingAoo.reason) ? "Reação" : combat.pendingAoo.reason,
           remainingReactorIds: combat.pendingAoo.remainingReactorIds.filter(id=>visibleIdSet.has(id)),
           remainingPath: [],
@@ -627,7 +640,7 @@ export function projectCampaignCombatForViewer(input: {
   };
 
   return {
-    combat: stripPrivateSummonFields(projectedCombat),
+    combat: finishCombatProjection(projectedCombat),
     vision: projection,
     hiddenEnemyIds: [...hiddenIds],
     currentActorHidden,

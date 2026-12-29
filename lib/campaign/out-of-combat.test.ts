@@ -552,3 +552,36 @@ test("Story Neutralizar Veneno: preparo exato, proteção persistente no próxim
   expect(expired.partyVitals![gunther.id]!.abilityDamage?.dex).toBe(2);
   expect(expired.partyVitals![caster.id]!.spentPreparedEntryIds).toEqual([option.preparedEntryId]);
 });
+
+test("Cura em massa na exploração pós-combate respeita pares, ACL, slots e board real",()=>{
+  const {gunther,ramza:base,summit}=makeParty();
+  const ramza:CharacterBuild={...base,baseScores:{str:14,dex:10,con:14,int:10,wis:24,cha:14},grimoire:{revision:1,preparedSpells:{"cleric:7":["cure-serious-wounds-mass"]}}};
+  let save=startChapterCombat(createInitialCampaignSave([gunther,ramza,summit],T0),FIRST_CHAPTER_ID,T0);
+  const combat=structuredClone(save.activeCombat!);
+  combat.status="party_won";combat.map={width:20,height:20,walls:[]};
+  for(const c of combat.combatants){
+    if(c.team==="monsters"){c.hp=0;c.conditions=["dead"];continue;}
+    c.hp=10;c.position={x:c.id===gunther.id?1:c.id===ramza.id?7:13,y:4};
+  }
+  save=beginPostCombatExploration(updateActiveCombat(save,combat,T1),T1);
+  const spellId="cure-serious-wounds-mass";
+  const opt=listHeroOutOfCombatOptions(save,ramza.id)!.spells.find(s=>s.spellId===spellId)!;
+  expect(opt.eligibleTargetIds).toEqual(expect.arrayContaining([gunther.id,ramza.id,summit.id]));
+  expect(opt.massSelection?.compatibleTargetIdsById[gunther.id]).toContain(ramza.id);
+  expect(opt.massSelection?.compatibleTargetIdsById[gunther.id]).not.toContain(summit.id);
+  const action={kind:"cast" as const,actorId:ramza.id,targetId:gunther.id,spellId,preparedEntryId:opt.preparedEntryId,targetIds:[gunther.id,ramza.id]};
+  const before=JSON.stringify(save);
+  for(const targetIds of [[gunther.id,summit.id],[gunther.id,gunther.id],[gunther.id,"not-in-party"]])expect(()=>executeOutOfCombatAction(save,{...action,targetIds},T1)).toThrow();
+  expect(()=>transition(save,gunther.ownerId!,true,{type:"prepare-action",action},T1)).toThrow("denied");
+  expect(JSON.stringify(save)).toBe(before);
+  const after=transition(save,ramza.ownerId!,false,{type:"prepare-action",action},T1);
+  for(const id of [gunther.id,ramza.id]){
+    expect(after.partyVitals![id]!.currentHp).toBeGreaterThan(10);
+    expect(after.activeCombat!.combatants.find(c=>c.id===id)!.hp).toBe(after.partyVitals![id]!.currentHp);
+  }
+  expect(after.partyVitals![summit.id]!.currentHp).toBe(10);
+  expect(after.partyVitals![ramza.id]!.spentPreparedEntryIds).toContain(opt.preparedEntryId);
+  expect(after.journeyResources!.recentCasts).toHaveLength(1);
+  expect(after.journeyClock!.elapsedSeconds-save.journeyClock!.elapsedSeconds).toBe(6);
+  expect(()=>executeOutOfCombatAction(after,action,T1)).toThrow();
+});

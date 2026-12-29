@@ -1,3 +1,4 @@
+import {keyOf} from "@/lib/rules/grid";
 import { describe, expect, test } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
 import {
@@ -1770,6 +1771,46 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
       s=roll(s,gripTag,"timeout");expect(s.holds?.[0]?.pinned).toBe(true);expect(gripEvents(s)).toHaveLength(1);
     }
   });
+  test("Story view receives only a visible overlap pair, exact route/eligibility; cannot resolve authoritative action",()=>{
+    const f=fixture({sourceAi:true,targetHuman:true,defenderBab:100}),failed=roll(settleTrip(f.s),gripTag);
+    const lease=failed.fleshrakerPounceGrappleLedger!.leases[0]!;
+    let host=advanceToActor(failed,f.tId);host.fleshrakerStoryTrip=true; // synthetic future host contract, not live Story admission
+    const stand=getLegalActions(host).find(a=>a.type==="stand-up")!;
+    host=applyAction(host,stand,{aooMode:"auto"});
+    // Source's AoO budget from the stand may be spent; reset this test
+    // fixture only to compare the next departure in the two read models.
+    host.combatants.find(c=>c.id===f.aId)!.aooRemaining=1;
+    const viewer=projectCampaignCombatForViewer({combat:host,vision:null,viewerHeroIds:[f.tId],viewerUserId:"target-human",stripSecrets:true}).combat;
+    const expected={sourceId:f.aId,targetId:f.tId,anchor:lease.anchor,elevationFeet:lease.elevationFeet};
+    expect(viewer.fleshrakerOverlapView).toEqual([expected]);
+    expect(viewer.fleshrakerPounceGrappleLedger).toBeUndefined();
+    expect(viewer.fleshrakerPounceGrapplePractice).toBeUndefined();
+    expect(viewer.fleshrakerStoryTrip).toBeUndefined();
+    expect(JSON.stringify(viewer.fleshrakerOverlapView)).not.toContain(lease.id);
+    const auth=previewMoveTo(host,f.tId,lease.targetPreviousPosition)!;
+    const projected=previewMoveTo(viewer,f.tId,lease.targetPreviousPosition)!;
+    expect(projected.active.aooTriggers).toEqual(auth.active.aooTriggers);
+    expect(projected.active.aooTriggers[0]!.reactors.map(r=>r.id)).toEqual([f.aId]);
+    const paths=(state:CombatState)=>getLegalActions(state,f.tId).filter(a=>a.type==="move"||a.type==="five-foot-step").map(a=>JSON.stringify([a.type,a.destination])).sort();
+    expect(paths(viewer)).toEqual(paths(host));
+    const other=makeSyntheticTarget({id:"other-same-square",team:"party",position:lease.anchor,fort:0});
+    expect(isCombatantThreatenedBy(viewer,{...other,position:lease.anchor},viewer.combatants.find(c=>c.id===f.aId)!,5)).toBe(false);
+    const shape={type:"transform" as const,actorId:f.tId,formId:"fleshraker",transformationSource:"wild-shape" as const};
+    expect(()=>applyAction(viewer,{type:"end-turn",actorId:f.tId})).toThrow(/projetado/);
+    expect(detectTamperedCombatActionPayload({...shape,fleshrakerOverlapView:[expected]})).toContain("fleshrakerOverlapView");
+    expect(stripPrivateSummonFields(viewer).fleshrakerOverlapView).toBeUndefined();
+    const forged=structuredClone(host);forged.fleshrakerOverlapView=[{...expected,targetId:"other"}];
+    expect(isPounceOverlapThreat(forged,"other",f.aId,lease.anchor,lease.anchor,5)).toBe(false);
+    const hostile=structuredClone(host);hostile.combatants.find(c=>c.id===f.aId)!.activeEffects=[{id:"hidden-source",effectSpecId:"spell:invisibility",remainingRounds:10,appliedRound:hostile.round,conditions:[]}];
+    const hiddenViewer=projectCampaignCombatForViewer({combat:hostile,vision:null,viewerHeroIds:[f.tId],viewerUserId:"target-human",stripSecrets:true}).combat;
+    expect(hiddenViewer.combatants.some(c=>c.id===f.aId)).toBe(false);
+    expect(hiddenViewer.fleshrakerOverlapView).toBeUndefined();
+    const revealed=structuredClone(hostile);revealed.combatants.find(c=>c.id===f.tId)!.activeEffects=[{id:"visible-source",effectSpecId:"spell:see-invisibility",remainingRounds:10,appliedRound:revealed.round,conditions:[]}];
+    expect(projectCampaignCombatForViewer({combat:revealed,vision:null,viewerHeroIds:[f.tId],viewerUserId:"target-human",stripSecrets:true}).combat.fleshrakerOverlapView).toEqual([expected]);
+    // No synthetic DTO ever comes from current local-only P1B.
+    host.fleshrakerStoryTrip=undefined;
+    expect(projectCampaignCombatForViewer({combat:host,vision:null,viewerHeroIds:[f.tId],stripSecrets:true}).combat.fleshrakerOverlapView).toBeUndefined();
+  });
   test("morte real extingue lease e DTO nunca expõe recibo/flag; ação inválida permanece atômica",()=>{
     const f=fixture({defenderBab:100,sourceHp:1}),failed=roll(settleTrip(f.s),gripTag);
     expect(failed.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
@@ -1786,6 +1827,62 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     const killed=applyAction(s,attack);
     expect(killed.combatants.find(c=>c.id===f.aId)!.hp).toBeLessThanOrEqual(-10);
     expect(killed.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);expect(gripEvents(killed)).toHaveLength(1);
+  });
+  test("P1B release in a crowded anchor must retain distinct overlap when no legal exit exists",()=>{
+    const f=fixture(),pinned=roll(settleTrip(f.s),gripTag);
+    let s=advanceToActor(pinned,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    const h=s.holds![0]!,a=s.combatants.find(c=>c.id===f.aId)!;
+    // Synthetic closed geometry: solid neighbors and previously clear
+    // exit become unavailable after the original certified hold.
+    s.map={width:10,height:10,walls:Array.from({length:100},(_,i)=>({x:i%10,y:Math.floor(i/10)})).filter(p=>p.x!==h.anchor.x||p.y!==h.anchor.y).map(p=>keyOf(p))};
+    const release=getLegalActions(s).find(a=>a.type==="grapple-release")!;
+    expect(release).toBeDefined();
+    const outcome=applyAction(s,release);
+    expect(outcome.holds??[]).toHaveLength(0);
+    expect(outcome.combatants.find(c=>c.id===f.tId)!.position).toEqual(a.position);
+    expect(outcome.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
+    expect(outcome.combatants.find(c=>c.id===f.tId)!.conditions).not.toContain("grappled");
+    expect(outcome.fleshrakerPounceGrappleLedger!.receipts).toHaveLength(1);
+    const available=structuredClone(outcome);available.map=OPEN_MAP;
+    const depart=getLegalActions(available,f.aId).find(x=>x.type==="move"&&x.destination?.x===h.escapeSquare!.x&&x.destination?.y===h.escapeSquare!.y)!;
+    expect(depart).toBeDefined();
+    const separated=applyAction(available,depart,{aooMode:"auto"});
+    expect(separated.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
+    expect(separated.fleshrakerPounceGrappleLedger?.receipts).toHaveLength(1);
+  });
+  test("P1B release never jumps through occupied neighboring cells to a remote free square",()=>{
+    const f=fixture(),pinned=roll(settleTrip(f.s),gripTag);
+    let s=advanceToActor(pinned,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    const h=s.holds![0]!;
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+      if(!dx&&!dy)continue;
+      s.combatants.push(makeSyntheticTarget({id:"ring-"+dx+"-"+dy,team:"party",fort:0,position:{x:h.anchor.x+dx,y:h.anchor.y+dy}}));
+    }
+    const outcome=applyAction(s,getLegalActions(s).find(a=>a.type==="grapple-release")!);
+    expect(outcome.combatants.find(c=>c.id===f.tId)!.position).toEqual(h.anchor);
+    expect(outcome.holds??[]).toHaveLength(0);
+    expect(outcome.fleshrakerPounceGrappleLedger?.leases).toHaveLength(1);
+  });
+  test("P1B successful hold guards voluntary geometry even if third-party spell targets pinned participant",()=>{
+    const f=fixture(),pinned=roll(settleTrip(f.s),gripTag);
+    const before=structuredClone(pinned);
+    expect(()=>applyAction(pinned,{type:"transform",actorId:f.aId,formId:"fleshraker",transformationSource:"wild-shape"})).toThrow(/espaço compartilhado/);
+    expect(()=>applyAction(pinned,{type:"cast",actorId:"third-caster",spellId:"enlarge-person",targetId:f.tId})).toThrow(/espaço compartilhado/);
+    expect(pinned).toEqual(before);
+  });
+  test("P1B P3 plan identity is independent of PostgreSQL jsonb key ordering",()=>{
+    const f=fixture(),after=settleTrip(f.s);
+    const reorder=(value:unknown):unknown=>Array.isArray(value)?value.map(reorder):value&&typeof value==="object"?
+      Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.length-b.length||a.localeCompare(b)).map(([k,v])=>[k,reorder(v)])):value;
+    const roundTripped=reorder(after) as CombatState;
+    expect(JSON.stringify(roundTripped.fleshrakerPounceGrappleLedger!.pendingPlan)).not.toBe(JSON.stringify(after.fleshrakerPounceGrappleLedger!.pendingPlan));
+    const resolved=roll(roundTripped,gripTag);
+    expect(resolved.holds?.[0]?.pinned).toBe(true);
+    expect(gripEvents(resolved)).toHaveLength(1);
+    const stale=structuredClone(roundTripped);stale.fleshrakerPounceGrappleLedger!.pendingPlan!.anchor.x++;
+    const denied=roll(stale,gripTag);
+    expect(denied.holds??[]).toHaveLength(0);
+    expect(gripEvents(denied)).toHaveLength(0);
   });
   test("IA/IA liquida uma vez; revalidação de bônus após P3 não concede pin indevido",()=>{
     const both=fixture({sourceAi:true});expect(both.s.holds?.[0]?.pinned).toBe(true);expect(gripEvents(both.s)).toHaveLength(1);

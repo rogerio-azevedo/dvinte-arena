@@ -388,6 +388,7 @@ function projectPvpCombatForViewer(
     visibleIds.has(combat.pendingAoo.moverId)
       ? {
           ...structuredClone(combat.pendingAoo),
+          initiatorDamageBaseline:undefined,
           reason: referencesHidden(combat.pendingAoo.reason) ? "Reação" : combat.pendingAoo.reason,
           remainingReactorIds: combat.pendingAoo.remainingReactorIds.filter((id) => visibleIds.has(id)),
           remainingPath: [],
