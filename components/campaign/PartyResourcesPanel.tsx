@@ -19,6 +19,8 @@ import {
   describePartyReadinessSummary,
   listHeroOutOfCombatOptions,
   type OutOfCombatActionInput,
+  type OutOfCombatMassSelection,
+  type OutOfCombatTargetSummary,
 } from "@/lib/campaign/out-of-combat";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import {
@@ -36,6 +38,36 @@ import {
   type TempleServiceSubmitPayload,
 } from "./CompanionReturnModal";
 import { DeadCompanionCard } from "./DeadCompanionCard";
+
+function validMassCureIds(selection: OutOfCombatMassSelection, ids: string[], eligible: string[]) {
+  const valid: string[]=[];
+  for (const id of ids) {
+    if (valid.length>=selection.maxTargets || !eligible.includes(id) || valid.includes(id)) continue;
+    if (valid.every(old=>selection.compatibleTargetIdsById[id]?.includes(old))) valid.push(id);
+  }
+  return valid;
+}
+
+function MassCureTargetPicker({selection,eligible,targets,selected,onChange,disabled,label}:{
+  selection:OutOfCombatMassSelection; eligible:string[];targets:OutOfCombatTargetSummary[];
+  selected:string[];onChange:(ids:string[])=>void;disabled:boolean;label:string;
+}) {
+  return <div role="group" aria-label={`Alvos de ${label}`} className="w-full min-w-0 space-y-1 rounded border border-[#57402a] p-2">
+    <p className="text-xs text-[#cbb699]">Selecione os aliados · {selected.length}/{selection.maxTargets}</p>
+    <div className="flex flex-wrap gap-1.5">
+      {targets.filter(t=>eligible.includes(t.id)).map(t=>{
+        const chosen=selected.includes(t.id);
+        const incompatible=!chosen&&(selected.length>=selection.maxTargets||selected.some(id=>!selection.compatibleTargetIdsById[t.id]?.includes(id)));
+        return <button key={t.id} type="button" aria-pressed={chosen} disabled={disabled||incompatible}
+          onClick={()=>onChange(chosen?selected.filter(id=>id!==t.id):[...selected,t.id])}
+          className={`min-w-0 max-w-full whitespace-normal rounded-lg border px-2 py-1 text-left text-xs disabled:opacity-50 ${chosen?"border-emerald-500 bg-emerald-950 text-emerald-100":"border-[#57402a] bg-[#140f0c] text-[#f3e6d0]"}`}>
+          {t.name} ({t.hp}/{t.maxHp} PV)
+        </button>;
+      })}
+    </div>
+    <p className="text-[11px] text-[#9e8a73]">Uma conjuração para os selecionados. Respeita alcance e distância entre alvos.</p>
+  </div>;
+}
 
 const CONDITION_PT: Record<string, string> = {
   dead: "Morto",
@@ -134,6 +166,8 @@ export function PartyResourcesPanel({
     () => controlledHeroId ?? save.party[0]?.id ?? "",
   );
   const [selectedTargets, setSelectedTargets] = useState<Record<string, string>>({});
+  const [massTargets,setMassTargets]=useState<Record<string,string[]>>({});
+  const [showAllConversions,setShowAllConversions]=useState(false);
   const [vestmentTarget, setVestmentTarget] = useState<"armor" | "shield">("armor");
   const [energyType, setEnergyType] = useState<EnergyProtectionType>("fire");
   const [restorationAbility, setRestorationAbility] = useState<Ability>("str");
@@ -141,6 +175,7 @@ export function PartyResourcesPanel({
     label: string;
     costLabel: string;
     action: OutOfCombatActionInput;
+    revision?: number;
   } | null>(null);
 
   const clock = save.journeyClock ?? createInitialJourneyClock();
@@ -159,6 +194,7 @@ export function PartyResourcesPanel({
     return save.party[0]?.id ?? "";
   }, [controlledHeroId, save.party, selectedHeroId]);
 
+  const massKey=(key:string)=>`${effectiveActorId}:${save.revision}:${key}`;
   const options = useMemo(
     () => (prepOpen && canPrep && effectiveActorId ? listHeroOutOfCombatOptions(save, effectiveActorId) : null),
     [prepOpen, canPrep, effectiveActorId, save],
@@ -193,6 +229,7 @@ export function PartyResourcesPanel({
 
   function confirmAndRun() {
     if (!pendingConfirm || !onPrepareAction || busy) return;
+    if(pendingConfirm.revision!==undefined && pendingConfirm.revision!==save.revision){setPendingConfirm(null);return;}
     const action = pendingConfirm.action;
     setPendingConfirm(null);
     onPrepareAction(action);
@@ -557,6 +594,7 @@ export function PartyResourcesPanel({
                 >
                   <div className="space-y-0.5">
                     <p className="font-semibold text-[#f0c36a]">Confirmar: {pendingConfirm.label}</p>
+                    {pendingConfirm.revision!==undefined&&pendingConfirm.revision!==save.revision&&<p role="alert" className="text-xs text-amber-200">O grupo mudou. Cancele e selecione os alvos novamente.</p>}
                     <p className="text-[11px] text-[#cbb699]">
                       Custo: {pendingConfirm.costLabel} · avança{" "}
                       {pendingConfirm.action.kind === "prepare-anyspell" ? "15 min" : "6 s"} de jogo
@@ -565,7 +603,7 @@ export function PartyResourcesPanel({
                   <div className="flex gap-1.5">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy||(pendingConfirm.revision!==undefined&&pendingConfirm.revision!==save.revision)}
                       onClick={confirmAndRun}
                       className="rounded-full bg-[#c45c26] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#d46b2c] disabled:opacity-50"
                     >
@@ -618,9 +656,11 @@ export function PartyResourcesPanel({
                     {options.spells.map((sp) => {
                       const key = `spell:${sp.preparedEntryId ?? sp.spellId}:${sp.metamagic?.featId ?? "normal"}`;
                       const metaLabel = sp.metamagic?.featId === "persistent-spell" ? "Persistir (24h)" : sp.metamagic?.featId === "extend-spell" ? "Estender (×2)" : null;
-                      const targetId = pickTarget(key, sp.eligibleTargetIds);
+                      const chosen=sp.massSelection?validMassCureIds(sp.massSelection,massTargets[massKey(key)]??[],sp.eligibleTargetIds):[];
+                      const targetId = chosen[0]??pickTarget(key, sp.eligibleTargetIds);
                       const targetName =
                         options.targets.find((t) => t.id === targetId)?.name ?? options.actorName;
+                      const chosenNames=chosen.map(id=>options.targets.find(t=>t.id===id)?.name??id).join(", ");
                       return (
                         <div
                           key={key}
@@ -679,8 +719,10 @@ export function PartyResourcesPanel({
                               </select>
                             )}
                           </div>
+                          {sp.massSelection&&<MassCureTargetPicker selection={sp.massSelection} eligible={sp.eligibleTargetIds}
+                            targets={options.targets} selected={chosen} onChange={ids=>{setPendingConfirm(null);setMassTargets(prev=>({...prev,[massKey(key)]:ids}));}} disabled={busy} label={sp.namePt}/>}
                           <div className="flex items-center gap-1.5">
-                            {sp.eligibleTargetIds.length > 1 && (
+                            {!sp.massSelection && sp.eligibleTargetIds.length > 1 && (
                               <select
                                 aria-label={`Alvo de ${sp.namePt}`}
                                 value={targetId}
@@ -701,16 +743,18 @@ export function PartyResourcesPanel({
                             )}
                             <button
                               type="button"
-                              disabled={busy}
+                              disabled={busy||Boolean(sp.massSelection&&!chosen.length)}
                               onClick={() =>
                                 setPendingConfirm({
-                                  label: `${sp.namePt}${metaLabel ? ` · ${metaLabel}` : ""} em ${targetName}`,
+                                  label: `${sp.namePt}${metaLabel ? ` · ${metaLabel}` : ""} em ${sp.massSelection?chosenNames:targetName}`,
                                   costLabel: sp.costLabel,
+                                  ...(sp.massSelection?{revision:save.revision}:{}),
                                   action: {
                                     kind: "cast",
                                     actorId: options.actorId,
                                     spellId: sp.spellId,
                                     targetId,
+                                    ...(sp.massSelection?{targetIds:chosen}:{}),
                                     ...(sp.preparedEntryId
                                       ? { preparedEntryId: sp.preparedEntryId }
                                       : {}),
@@ -750,11 +794,13 @@ export function PartyResourcesPanel({
                     Cura espontânea (sacrificar preparo)
                   </p>
                   <div className="space-y-1.5">
-                    {options.cureConversions.slice(0, 8).map((conv) => {
+                    {(showAllConversions?options.cureConversions:options.cureConversions.slice(0,8)).map((conv) => {
                       const key = `conv:${conv.cureSpellId}:${conv.sacrificedEntryId}`;
-                      const targetId = pickTarget(key, conv.eligibleTargetIds);
+                      const chosen=conv.massSelection?validMassCureIds(conv.massSelection,massTargets[massKey(key)]??[],conv.eligibleTargetIds):[];
+                      const targetId = chosen[0]??pickTarget(key, conv.eligibleTargetIds);
                       const targetName =
                         options.targets.find((t) => t.id === targetId)?.name ?? options.actorName;
+                      const chosenNames=chosen.map(id=>options.targets.find(t=>t.id===id)?.name??id).join(", ");
                       return (
                         <div
                           key={key}
@@ -766,8 +812,10 @@ export function PartyResourcesPanel({
                               (troca {conv.sacrificedSpellNamePt} · {conv.sacrificedCircle}º)
                             </span>
                           </p>
+                          {conv.massSelection&&<MassCureTargetPicker selection={conv.massSelection} eligible={conv.eligibleTargetIds}
+                            targets={options.targets} selected={chosen} onChange={ids=>{setPendingConfirm(null);setMassTargets(prev=>({...prev,[massKey(key)]:ids}));}} disabled={busy} label={conv.cureNamePt}/>}
                           <div className="flex items-center gap-1.5">
-                            <select
+                            {!conv.massSelection&&<select
                               aria-label={`Alvo de ${conv.cureNamePt}`}
                               value={targetId}
                               onChange={(e) =>
@@ -783,20 +831,22 @@ export function PartyResourcesPanel({
                                   </option>
                                 );
                               })}
-                            </select>
+                            </select>}
                             <button
                               type="button"
-                              disabled={busy}
+                              disabled={busy||Boolean(conv.massSelection&&!chosen.length)}
                               onClick={() =>
                                 setPendingConfirm({
-                                  label: `${conv.cureNamePt} em ${targetName}`,
+                                  label: `${conv.cureNamePt} em ${conv.massSelection?chosenNames:targetName}`,
                                   costLabel: `Sacrifica ${conv.sacrificedSpellNamePt} (${conv.sacrificedCircle}º)`,
+                                  ...(conv.massSelection?{revision:save.revision}:{}),
                                   action: {
                                     kind: "convert-cleric-cure",
                                     actorId: options.actorId,
                                     spellId: conv.cureSpellId,
                                     preparedEntryId: conv.sacrificedEntryId,
                                     targetId,
+                                    ...(conv.massSelection?{targetIds:chosen}:{}),
                                   },
                                 })
                               }
@@ -808,6 +858,9 @@ export function PartyResourcesPanel({
                         </div>
                       );
                     })}
+                    {options.cureConversions.length>8&&<button type="button" onClick={()=>setShowAllConversions(v=>!v)} className="rounded border border-[#57402a] px-3 py-1.5 text-xs text-[#f0c36a]">
+                      {showAllConversions?"Mostrar menos conversões":`Mostrar todas as ${options.cureConversions.length} conversões`}
+                    </button>}
                   </div>
                 </div>
               )}

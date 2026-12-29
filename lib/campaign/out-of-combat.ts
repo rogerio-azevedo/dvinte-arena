@@ -23,6 +23,9 @@ import { EFFECT_ROUND_SECONDS } from "@/lib/rules/effect-duration";
 import { chebyshevSquares } from "@/lib/rules/grid";
 import { canonicalizeSpellId, spellMandatoryResourceBlockReason } from "@/lib/rules/spells/runtime-contract";
 import { getSpell } from "@/lib/rules/spells/catalog";
+import { getP1bMaxTargets, getP1bMaxSpreadFeet, isP1bMultiTargetSpell } from "@/lib/rules/spells/p1b-rules";
+import { effectiveSpellCasterLevel } from "@/lib/rules/combat/spell-cast-metrics";
+import { combatDistanceFeet } from "@/lib/rules/terrain";
 import {
   CLERIC_SPONTANEOUS_CURES,
   isLivingCureTarget,
@@ -214,6 +217,26 @@ export interface OutOfCombatTargetSummary {
   dead: boolean;
 }
 
+export interface OutOfCombatMassSelection {
+  maxTargets: number;
+  /** Only the already eligible party IDs, never hidden or hostile units. */
+  compatibleTargetIdsById: Record<string, string[]>;
+}
+
+function massCureSelection(state: CombatState, actor: Combatant, spellId: string,
+  ids: string[], preparedEntryId?: string): OutOfCombatMassSelection | undefined {
+  if (!isP1bMultiTargetSpell(spellId) || getSpellEffect(spellId)?.kind !== "cure") return undefined;
+  const entry=actor.preparedEntries?.find(e=>e.entryId===preparedEntryId);
+  const progression=actor.casterProgressions?.find(p=>p.listId===entry?.progressionId);
+  const cl=effectiveSpellCasterLevel(actor,entry?.viaAnyspell?.casterLevel??progression?.casterLevel??actor.casterLevel);
+  const maxTargets=Math.min(24,ids.length,getP1bMaxTargets(spellId,cl)??ids.length);
+  const units=state.combatants.filter(c=>c.team==="party"&&ids.includes(c.id));
+  const maxSpread=getP1bMaxSpreadFeet(spellId);
+  return {maxTargets,compatibleTargetIdsById:Object.fromEntries(units.map(unit=>[
+    unit.id,units.filter(other=>other.id===unit.id||combatDistanceFeet(state,unit,other)<=maxSpread).map(other=>other.id),
+  ]))};
+}
+
 export interface OutOfCombatSpellOption {
   spellId: string;
   namePt: string;
@@ -222,6 +245,7 @@ export interface OutOfCombatSpellOption {
   preparedMetamagic?: "extend-spell" | "persistent-spell";
   metamagic?: DurationMetamagic;
   category: "cure" | "buff" | "cleanse";
+  massSelection?: OutOfCombatMassSelection;
   eligibleTargetIds: string[];
   costLabel: string;
 }
@@ -233,6 +257,7 @@ export interface OutOfCombatCureConversionOption {
   sacrificedEntryId: string;
   sacrificedSpellNamePt: string;
   sacrificedCircle: number;
+  massSelection?: OutOfCombatMassSelection;
   eligibleTargetIds: string[];
 }
 
@@ -565,6 +590,7 @@ export function listHeroOutOfCombatOptions(
         preparedEntryId: entry.entryId,
         ...(entry.preparedMetamagic ? { preparedMetamagic: entry.preparedMetamagic.featId } : {}),
         category: check.category,
+        massSelection: massCureSelection(state,actor,spell.id,eligibleTargetIds,entry.entryId),
         eligibleTargetIds: [...eligibleTargetIds],
         costLabel: `1 preparo de ${entry.circle}º círculo`,
       });
@@ -598,6 +624,7 @@ export function listHeroOutOfCombatOptions(
         namePt: spell.name,
         circle: spell.level,
         category: check.category,
+        massSelection: massCureSelection(state,actor,spell.id,eligibleTargetIds),
         eligibleTargetIds: [...eligibleTargetIds],
         costLabel: `1 espaço de ${spell.level}º círculo`,
       });
@@ -634,6 +661,8 @@ export function listHeroOutOfCombatOptions(
       });
     }
   }
+
+  for (const conv of convMap.values()) conv.massSelection=massCureSelection(state,actor,conv.cureSpellId,conv.eligibleTargetIds,conv.sacrificedEntryId);
 
   // 3) Consumíveis legais (poções, pergaminhos, varinhas de cura/buff/limpeza)
   const consMap = new Map<string, OutOfCombatConsumableOption>();
