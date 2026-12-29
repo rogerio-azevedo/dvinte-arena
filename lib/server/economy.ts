@@ -1,3 +1,4 @@
+import {BRILLIANT_ENERGY_PROPERTY_ID} from "@/lib/data/compendium/weapon-v10-eligibility";
 import { BANE_PROPERTY_ID, BaneDesignationSchema, validateBaneConfiguration } from "@/lib/data/compendium/bane-designation";
 import { parseLegacyComposedId } from "@/lib/data/compendium/aliases";
 import crypto from "node:crypto";
@@ -536,6 +537,8 @@ export function applyEconomyCommand(
   if (command.action === "buy") {
     if(parseLegacyComposedId(command.itemId)?.specialAbilityIds.some(id=>id==="ability-weap-vicious"||id==="ability-weap-disruption"))
       return {ok:false,error:"Encomende armas Vicious/Disruption pela forja.",status:400};
+    if(parseLegacyComposedId(command.itemId)?.specialAbilityIds.includes(BRILLIANT_ENERGY_PROPERTY_ID))
+      return {ok:false,error:"Encomende armas de Energia Brilhante pela forja.",status:400};
     const resolved = resolveCommercialItem(command.itemId);
     if (!resolved.ok) return { ok: false, error: resolved.error, status: 400 };
     if(parseLegacyComposedId(command.itemId)?.specialAbilityIds.includes(BANE_PROPERTY_ID))

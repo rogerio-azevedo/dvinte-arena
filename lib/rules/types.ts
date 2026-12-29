@@ -1157,6 +1157,7 @@ export interface AttackProfile {
   equipmentWeaponV7?: import("./equipment-property-runtime/weapon-v7-riders").EquipmentWeaponV7Certificate;
   /** Certificado independente Vicious / Disruption. */
   equipmentWeaponV8?: import("./equipment-property-runtime/weapon-v8-riders").EquipmentWeaponV8Certificate;
+  equipmentWeaponV10?: import("./equipment-property-runtime/weapon-v10-riders").EquipmentWeaponV10Certificate;
   /** Arma natural/desarmada para fins de agarrar. */
   unarmed?: boolean;
   /** Ataque mágico (+1 ou superior) que supera RD/mágico. */

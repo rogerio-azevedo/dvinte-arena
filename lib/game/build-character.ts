@@ -1,3 +1,4 @@
+import { buildWeaponV10Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v10-riders";
 import { buildWeaponV8Certificate } from "@/lib/rules/equipment-property-runtime/weapon-v8-riders";
 import { isPersonal } from "@/lib/minis/personal";
 import { WEAPON_PROPERTY_RUNTIME_VERSION } from "@/lib/rules/equipment-property-runtime/weapon-property-state";
@@ -1099,6 +1100,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const equipmentWeaponV7 = buildWeaponV7Certificate(focused,itemId,weapon.kind);
   const equipmentWeaponV2 = buildWeaponV2Certificate(focused, itemId, weapon.kind);
   const equipmentWeaponV8 = buildWeaponV8Certificate(focused, itemId, weapon.kind, weapon.damageType);
+  const equipmentWeaponV10 = buildWeaponV10Certificate(focused,itemId,weapon.kind);
   const physicalInstance = exactPrimaryWeaponInstance(focused, itemId);
   const improvedCrit =
     focused.feats.includes("improved-critical") && weaponMatchesFocus(focused, weapon.id);
@@ -1135,6 +1137,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       ...(equipmentWeaponV7 ? {equipmentWeaponV7} : {}),
       ...(equipmentWeaponV2 ? {equipmentWeaponV2} : {}),
       ...(equipmentWeaponV8 ? {equipmentWeaponV8} : {}),
+      ...(equipmentWeaponV10 ? {equipmentWeaponV10} : {}),
       ...(physicalInstance?.composition && weapon.kind === "melee" ? {equipmentPhysicalInstanceId:physicalInstance.instanceId} : {}),
       ...(special.elementalCommandWord ? { elementalCommandWord: true } : {}),
       magical: Boolean(getCatalogItem(itemId)?.magical || special.magicalFromInstance) || undefined,

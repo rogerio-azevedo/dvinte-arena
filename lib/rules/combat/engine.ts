@@ -1,3 +1,4 @@
+import { BRILLIANT_ENERGY_ID, MIGHTY_CLEAVING_ID, brilliantEnergyTarget, validWeaponV10Certificate } from "../equipment-property-runtime/weapon-v10-riders";
 import { DISRUPTION_DC, DISRUPTION_ID, VICIOUS_ID, disruptionTarget, disruptionSaveContext, resolveDisruption, validWeaponV8Certificate, type DisruptionContinuation } from "../equipment-property-runtime/weapon-v8-riders";
 import {combatantVisionObserver} from "../combat-vision";
 import {isTargetPreciselyDetected} from "../vision";
@@ -747,7 +748,7 @@ function combatantAc(
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover: number,
-  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean } = {},
+  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean; ignoreArmorShield?: boolean } = {},
 ): number {
   return combatantAcFast(target, attacker, kind, cover, opts);
 }
@@ -3992,6 +3993,9 @@ function resolveAttack(
   const higherGround = combatantHigherGroundBonus(state.map, attacker, target, attack.kind);
   const charge = opts.charge ? 2 : 0;
   const suppressWeaponRiders = Boolean(attack.equipmentWeaponV2)&&(hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
+  const v10=!spellHitOnly&&!hasAntimagicSuppressionAt(state,attacker)&&!hasAntimagicSuppressionAt(state,target)?validWeaponV10Certificate(attacker,attack):undefined;
+  const brilliant=v10?.propertyIds.includes(BRILLIANT_ENERGY_ID)?brilliantEnergyTarget(target):undefined;
+  const mightyTargetWasDown=v10?.propertyIds.includes(MIGHTY_CLEAVING_ID)&&foeDown(target);
   const weaponV7 = !spellHitOnly ? activeWeaponV7(attacker,attack,target,state) : undefined;
   const distancePenalty = distanceAttackPenalty(attacker,attack,state,dist);
   const baneDelta = !spellHitOnly&&!suppressWeaponRiders&&attack.equipmentWeaponV2?.baneDesignation ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
@@ -4080,6 +4084,7 @@ function resolveAttack(
     invisibleAttacker,
     state,
     attackRange: ranged ? "ranged" : "melee",
+    ...(brilliant==="living"?{ignoreArmorShield:true}:{}),
   });
   const effectiveCritRange = activeEffectCritRange(attacker, attack);
   const threat = d20 >= effectiveCritRange;
@@ -4238,6 +4243,11 @@ function resolveAttack(
         : `${label}: d% ${pctRoll} > ${concealment}% — ${attacker.name} supera a camuflagem.`,
     });
     if (missedByConcealment) return;
+  }
+
+  if(brilliant==="immune"||brilliant==="unknown"){
+    log(state,{type:"info",tag:"equipment-v10-brilliant-no-harm",actorId:attacker.id,targetId:target.id,message:"Energia Brilhante: nenhum dano aplicado (alvo não vivo ou tipo não comprovado)."});
+    return;
   }
 
   // No damage, damage-dependent riders, critical confirmations or extra attacks.
@@ -4918,8 +4928,8 @@ function resolveAttack(
     tryPostHitPoison(state, attacker, target, attack, rng);
   }
 
-  if (!opts.aoo && !opts.forbidExtraAttacks && !ranged && foeDown(target) && (!v8 || (canAct(attacker)&&!hasCondition(attacker,"disabled")))) {
-    tryCleave(state, attacker, target, attack, rng, opts.damageMode);
+  if (!opts.aoo && !opts.forbidExtraAttacks && !ranged && !mightyTargetWasDown && foeDown(target) && (!v8 || (canAct(attacker)&&!hasCondition(attacker,"disabled")))) {
+    tryCleave(state, attacker, target, attack, rng, opts.damageMode,{iterativePenalty,attackPenalty:stylePenalty+charge});
   }
   if (!opts.aoo && !opts.forbidExtraAttacks && canSpringAttack(attacker, ranged)) {
     attacker.springTargetId = target.id;
@@ -5002,10 +5012,13 @@ function tryCleave(
   attack: AttackProfile,
   rng: Rng,
   damageMode?: "lethal" | "nonlethal",
+  inherited?: {iterativePenalty:number;attackPenalty:number},
 ): void {
   if (!hasFeat(attacker, "cleave") && !hasFeat(attacker, "great-cleave")) return;
   const used = attacker.cleavesUsed ?? 0;
-  if (!hasFeat(attacker, "great-cleave") && used >= 1) return;
+  const mighty=!hasAntimagicSuppressionAt(state,attacker)&&validWeaponV10Certificate(attacker,attack)?.propertyIds.includes(MIGHTY_CLEAVING_ID);
+  if (!hasFeat(attacker, "great-cleave") && used >= (mighty?2:1)) return;
+  if(mighty&&(!canAct(attacker)||hasCondition(attacker,"disabled")||state.pendingAoo||state.pendingHellfireShield||state.interactiveRolls?.pending.some(r=>r.status==="pending")))return;
   const next = state.combatants
     .filter(
       (enemy) =>
@@ -5014,13 +5027,16 @@ function tryCleave(
         !hasCondition(enemy, "dead") &&
         enemy.hp > 0 &&
         !foeDown(enemy) &&
-        canCombatantMeleeReach(state, attacker, enemy, attack.reachFeet),
+        canCombatantMeleeReach(state, attacker, enemy, attack.reachFeet) &&
+        (!mighty||(canTargetSingleConditionSpell(state,attacker,enemy)&&!hideWardBlocksObserver(state,attacker.id,enemy.id)&&hasCombatantLineOfSight(state,attacker,enemy)&&hasCombatantLineOfEffect(state,attacker,enemy)&&
+          (used===0||!hasAntimagicSuppressionAt(state,enemy)))),
     )
-    .sort((a, b) => a.hp - b.hp)[0];
+    .sort((a, b) => mighty?a.id.localeCompare(b.id):a.hp - b.hp)[0];
   if (!next) return;
   attacker.cleavesUsed = used + 1;
   log(state, {
     type: "cleave",
+    ...(mighty&&used===1&&!hasFeat(attacker,"great-cleave")?{tag:"equipment-v10-mighty-cleaving"}:{}),
     actorId: attacker.id,
     targetId: next.id,
     message: `${attacker.name} trespassa e ataca ${next.name}.`,
@@ -5029,6 +5045,7 @@ function tryCleave(
     skipProvoke: true,
     cleave: true,
     damageMode,
+    ...(mighty?inherited:{}),
   });
 }
 
