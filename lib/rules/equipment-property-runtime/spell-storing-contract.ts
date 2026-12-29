@@ -15,7 +15,7 @@ export const SPELL_STORING_ID = "ability-weap-spell-storing";
 const SPELL = "shocking-grasp" as const; // Deliberate first pilot: exact prepared Wizard C1.
 const id = z.string().min(1).max(256).refine(x=>x.trim()===x);
 const chargeSchema=z.object({castId:id,entryId:id,sourceActorId:id,spellId:z.literal(SPELL),circle:z.literal(1),loadCasterLevel:z.number().int().positive()}).strict();
-const hitSchema=z.object({hitId:id,runId:id,targetId:id,castId:id,weaponInstanceId:id,attackProfileId:id}).strict();
+const hitSchema=z.object({hitId:id,runId:id,targetId:id,castId:id,weaponInstanceId:id,attackProfileId:id,deadlineAtMs:z.number().int().nonnegative().optional()}).strict();
 const receiptSchema=z.object({opId:id,kind:z.enum(["load","offer","decline","discharge"]),castId:id,hitId:id.optional()}).strict();
 export const SpellStoragePreviewSchema=z.object({
   version:z.literal("spell-storing-preview-v1"),scopeId:id,ownerId:id,actorId:id,instanceId:id,canonicalItemId:id,
@@ -136,14 +136,14 @@ export function settleSpellStorageLoad(state:SpellStoragePreview,auth:SpellStora
  * damage before RD/mitigation. Temporary HP consumption counts if host confirms
  * damage reached the creature. No offer on a miss, no-damage hit or object. */
 export type SettledWeaponHit={hitId:string;runId:string;targetId:string;weaponInstanceId:string;attackProfileId:string;actorId:string;landed:boolean;damageAfterMitigation:number;
-  actualCreature:boolean;targetEligibleAfterHit:boolean;antimagicSuppressed:boolean;continuationHeld:boolean};
+  actualCreature:boolean;targetEligibleAfterHit:boolean;antimagicSuppressed:boolean;continuationHeld:boolean;deadlineAtMs?:number};
 export function offerSpellStorageDischarge(state:SpellStoragePreview,auth:SpellStorageAuthority,e:InstanceEvidence,op:Operation,hit:SettledWeaponHit):Transition{
   const err=ready(state,auth,e,op);if(err)return err;
   const charge=state.charge;
   if(!charge||state.pending||hit.weaponInstanceId!==state.instanceId||hit.attackProfileId!==e.actor.weaponItemId||hit.actorId!==state.actorId||hit.targetId===state.actorId||
     hit.landed!==true||!Number.isInteger(hit.damageAfterMitigation)||hit.damageAfterMitigation<=0||hit.actualCreature!==true||hit.targetEligibleAfterHit!==true||hit.antimagicSuppressed!==false||hit.continuationHeld!==true||
     state.receipts.some(r=>r.hitId===hit.hitId))return reject("ineligible-or-replayed-hit");
-  const pending={hitId:hit.hitId,runId:hit.runId,targetId:hit.targetId,castId:charge.castId,weaponInstanceId:hit.weaponInstanceId,attackProfileId:hit.attackProfileId};
+  const pending={hitId:hit.hitId,runId:hit.runId,targetId:hit.targetId,castId:charge.castId,weaponInstanceId:hit.weaponInstanceId,attackProfileId:hit.attackProfileId,...(hit.deadlineAtMs!==undefined?{deadlineAtMs:hit.deadlineAtMs}:{})};
   return advance(state,{opId:op.opId,kind:"offer",castId:charge.castId,hitId:hit.hitId},{pending});
 }
 export function declineSpellStorageDischarge(state:SpellStoragePreview,auth:SpellStorageAuthority,e:InstanceEvidence,op:Operation,hitId:string):Transition{

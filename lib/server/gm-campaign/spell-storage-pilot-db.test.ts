@@ -1,4 +1,5 @@
 import {randomUUID} from "node:crypto";
+import {setTimeout as delay} from "node:timers/promises";
 import {and,eq,sql} from "drizzle-orm";
 import {describe,expect,it} from "vitest";
 import {DEFAULT_GM_CAMPAIGN_SETTINGS} from "@/lib/game/gm-campaign/types";
@@ -8,7 +9,7 @@ import {equipItemByInstance} from "@/lib/game/inventory";
 import {applyEconomyCommand} from "@/lib/server/economy";
 import type {CharacterBuild} from "@/lib/rules/types";
 import {SPELL_STORING_ID,SpellStoragePreviewSchema} from "@/lib/rules/equipment-property-runtime/spell-storing-contract";
-import {isSpellStorageSyntheticPilotEnabled,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
+import {isSpellStorageSyntheticPilotEnabled,isSpellStorageCampaignOptInEnvironment,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
 
 const qaDb=process.env.SPELL_STORAGE_QA_DATABASE_URL?.trim();
 describe("Spell Storing private synthetic restriction",()=>{
@@ -22,11 +23,15 @@ describe("Spell Storing private synthetic restriction",()=>{
   expect(isSpellStorageSyntheticPilotEnabled("camp",browser)).toBe(true);
   expect(isSpellStorageSyntheticPilotEnabled("camp",{...browser,GM_SPELL_STORAGE_BROWSER_QA_ENABLED:"false"})).toBe(false);
   expect(isSpellStorageSyntheticPilotEnabled("camp",{...browser,BETTER_AUTH_URL:"https://example.invalid"})).toBe(false);
+  const real={NODE_ENV:"production",GM_CAMPAIGN_ENABLED:"true",GM_SPELL_STORAGE_PILOT_ENABLED:"true",GM_SPELL_STORAGE_PILOT_CAMPAIGNS:"camp"};
+  expect(isSpellStorageCampaignOptInEnvironment("camp",real)).toBe(true);
+  expect(isSpellStorageCampaignOptInEnvironment("other",real)).toBe(false);
+  expect(isSpellStorageCampaignOptInEnvironment("camp",{...real,GM_SPELL_STORAGE_PILOT_ENABLED:"false"})).toBe(false);
   for(const patch of [{NODE_ENV:"production"},{GM_SPELL_STORAGE_TEST_PILOT_ENABLED:"false"},{DATABASE_URL:"postgresql://example.invalid/dvinte_spell_storage_qa"},{DATABASE_URL:"postgresql://127.0.0.1/other"}])expect(isSpellStorageSyntheticPilotEnabled("camp",{...env,...patch})).toBe(false);
  });
 });
 describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
- it.each([{cl:5,timeout:false},{cl:12,timeout:false},{cl:12,timeout:true}])("owner request / GM decision $cl timeout=$timeout, exact debit+charge+revision atomic, denial, retry, reload, global isolated",async({cl,timeout})=>{
+ it.each([{cl:5,timeout:false,optIn:false},{cl:12,timeout:false,optIn:false},{cl:12,timeout:true,optIn:false},{cl:12,timeout:false,optIn:true}])("owner request / GM decision $cl timeout=$timeout, exact debit+charge+revision atomic, denial, retry, reload, global isolated",async({cl,timeout,optIn})=>{
   const url=new URL(qaDb!);if(url.hostname!=="127.0.0.1"||url.pathname!=="/dvinte_spell_storage_qa")throw Error("Use exclusivamente PG local descartável dvinte_spell_storage_qa.");
   process.env.DATABASE_URL=qaDb!;process.env.BETTER_AUTH_SECRET="spell-storage-synthetic-disposable-secret";
   process.env.GM_CAMPAIGN_ENABLED="true";process.env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED="true";
@@ -42,6 +47,8 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,global.id));
   const camp=await store.createGmCampaign(gm.id,{title:"Spell Storage QA",description:"Synthetic isolated",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,fogOfWarDefaultMode:"off",enforceIlluminationConcealment:false}});
   process.env.GM_SPELL_STORAGE_TEST_CAMPAIGN_ID=camp.id;
+  if(optIn){process.env.GM_SPELL_STORAGE_PILOT_ENABLED="true";process.env.GM_SPELL_STORAGE_PILOT_CAMPAIGNS=camp.id;}
+  else {delete process.env.GM_SPELL_STORAGE_PILOT_ENABLED;delete process.env.GM_SPELL_STORAGE_PILOT_CAMPAIGNS;}
   await store.updateGmCampaign(gm.id,camp.id,{status:"active"});
   const invite=await store.createGmInvite(gm.id,camp.id,{expiresInHours:24,maxUses:2});
   const heroId=(await store.acceptGmInvite(owner.id,"Wizard",invite.token,{alias:"Wizard",characterId:global.id})).heroId!;
@@ -68,8 +75,17 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
   const entries=(await actor()).preparedEntries?.filter(e=>e.spellId==="shocking-grasp"&&!e.spent)??[];expect(entries).toHaveLength(2);
   const entryId=entries[0]!.entryId;
-  if(cl===12)expect((await snap(owner.id)).spellStoragePilot).toMatchObject({kind:"owner",preparedEntryIds:expect.arrayContaining([entryId])});
   const req:PrivateSpellStorageCommand={type:"private_spell_storage_request",actorId:heroId,preparedEntryId:entryId,instanceId};
+  if(optIn){
+    expect((await snap(owner.id)).spellStoragePilot).toBeUndefined();
+    expect((await snap(gm.id)).spellStoragePilot).toMatchObject({kind:"gm",policy:{enabled:false,canEnable:true}});
+    await expect(priv(owner.id,req)).rejects.toThrow();
+    const enable:PrivateSpellStorageCommand={type:"private_spell_storage_policy_set",enabled:true,acknowledgeRestrictions:true};
+    await expect(priv(owner.id,enable)).rejects.toThrow();await expect(priv(other.id,enable)).rejects.toThrow();
+    await priv(gm.id,enable);
+    expect((await snap(gm.id)).spellStoragePilot).toMatchObject({kind:"gm",policy:{enabled:true}});
+  }
+  if(cl===12)expect((await snap(owner.id)).spellStoragePilot).toMatchObject({kind:"owner",preparedEntryIds:expect.arrayContaining([entryId])});
   await expect(priv(gm.id,req)).rejects.toThrow();await expect(priv(other.id,req)).rejects.toThrow();
   await expect(store.executeGmSessionCommand(owner.id,camp.id,session.sessionId,await envelope(req as never))).rejects.toThrow();
   await expect(priv(owner.id,{...req,instanceId:"fake"})).rejects.toThrow();expect(await storage()).toBeUndefined();
@@ -118,9 +134,13 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   const rejectCustody=async(write:()=>PromiseLike<unknown>)=>expect(write()).rejects.toMatchObject({cause:{code:"23514",message:expect.stringContaining("Spell storage custody")}});
   const beforeCustody=await storage();
   await rejectCustody(()=>db.update(schema.gmHero).set({build:{...finalHero.build,inventoryInstances:finalHero.build.inventoryInstances!.filter(i=>i.instanceId!==instanceId)}}).where(eq(schema.gmHero.id,heroId)));
-  await rejectCustody(()=>db.update(schema.gmHero).set({build:{...finalHero.build,weaponId:"club",inventoryInstances:finalHero.build.inventoryInstances!.map(i=>i.instanceId===instanceId?{...i,boundSlot:undefined}:i)}}).where(eq(schema.gmHero.id,heroId)));
+  const shelved={...finalHero.build,weaponId:"club",inventoryInstances:finalHero.build.inventoryInstances!.map(i=>i.instanceId===instanceId?{...i,boundSlot:undefined}:i)};
+  await db.update(schema.gmHero).set({build:shelved}).where(eq(schema.gmHero.id,heroId));expect(await storage()).toEqual(beforeCustody);
+  await db.update(schema.gmHero).set({build:finalHero.build}).where(eq(schema.gmHero.id,heroId));
   await rejectCustody(()=>db.update(schema.gmHero).set({build:{...finalHero.build,inventoryInstances:[...finalHero.build.inventoryInstances!,chargedItem]}}).where(eq(schema.gmHero.id,heroId)));
-  await rejectCustody(()=>db.update(schema.gmHero).set({archivedAt:new Date()}).where(eq(schema.gmHero.id,heroId)));
+  // A retired or dead hero may park the physical charged item without being frozen.
+  await db.update(schema.gmHero).set({status:"archived",archivedAt:new Date()}).where(eq(schema.gmHero.id,heroId));expect(await storage()).toEqual(beforeCustody);
+  await db.update(schema.gmHero).set({status:"active",archivedAt:null}).where(eq(schema.gmHero.id,heroId));
   await rejectCustody(()=>db.delete(schema.gmHero).where(eq(schema.gmHero.id,heroId)));
   await rejectCustody(()=>db.delete(schema.gmWeaponSpellStorage).where(eq(schema.gmWeaponSpellStorage.id,beforeCustody!.id)));
   await expect(db.delete(schema.gmCampaign).where(eq(schema.gmCampaign.id,camp.id))).rejects.toThrow();
@@ -154,6 +174,7 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   if(concurrent[0]?.status==="fulfilled")expect(await privSend(gm.id,approve)).toEqual(concurrent[0].value);
   else await expect(privSend(gm.id,approve)).rejects.toThrow();
   expect((await storage())?.state).toEqual(saved?.state);
+  if(optIn){await priv(gm.id,{type:"private_spell_storage_policy_set",enabled:false,acknowledgeRestrictions:true});expect((await snap(gm.id)).spellStoragePilot).toMatchObject({kind:"gm",policy:{enabled:false,draining:true}});}
   await expect(priv(owner.id,{...req,preparedEntryId:entries[1]!.entryId})).rejects.toThrow();
   expect((await actor()).preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);
   // Physical instance ledger is not a disposable run field. Finish and rest
@@ -190,7 +211,39 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   await prepareNextStrike();
   await expect(priv(gm.id,strikeCmd)).rejects.toThrow();await expect(priv(other.id,strikeCmd)).rejects.toThrow();
   await expect(store.executeGmSessionCommand(owner.id,camp.id,session.sessionId,await envelope(strikeCmd as never))).rejects.toThrow();
-  const offer=await getOffer(),decision:PrivateSpellStorageCommand={type:"private_spell_storage_strike_decide",instanceId,hitId:offer.hitId,approve:false};
+  let offer=await getOffer();
+  const holdRun=await run();
+  expect(holdRun.data.combat.privateSpellStorageDrainMarker).toBe(true);
+  expect((await snap(other.id)).encounter?.combat.privateSpellStorageDrainMarker).toBeUndefined();
+  await rejectCustody(()=>db.update(schema.gmEncounterRun).set({status:"finished"}).where(eq(schema.gmEncounterRun.id,holdRun.id)));
+  await rejectCustody(()=>db.update(schema.gmSession).set({phase:"closed"}).where(eq(schema.gmSession.id,session.sessionId)));
+  await rejectCustody(()=>db.update(schema.gmHero).set({status:"archived",archivedAt:new Date()}).where(eq(schema.gmHero.id,heroId)));
+  await rejectCustody(()=>db.update(schema.gmMember).set({status:"revoked"}).where(and(eq(schema.gmMember.campaignId,camp.id),eq(schema.gmMember.userId,owner.id))));
+  if(optIn){
+    // These writes use the same tables as external participation/control
+    // endpoints, which do not all enter the session command reducer.
+    await rejectCustody(()=>db.update(schema.gmCampaign).set({settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,rollTimerMode:"narrative-no-deadline"}}).where(eq(schema.gmCampaign.id,camp.id)));
+    await rejectCustody(()=>db.insert(schema.gmSessionParticipation).values({sessionId:session.sessionId,campaignId:camp.id,gmHeroId:heroId,ownerUserId:owner.id,mode:"absent_excluded",decidedByUserId:gm.id})
+      .onConflictDoUpdate({target:[schema.gmSessionParticipation.sessionId,schema.gmSessionParticipation.gmHeroId],set:{mode:"absent_excluded"}}));
+    await rejectCustody(()=>db.insert(schema.gmPcControlLease).values({id:randomUUID(),campaignId:camp.id,sessionId:session.sessionId,encounterRunId:holdRun.id,gmHeroId:heroId,combatantId:heroId,ownerUserId:owner.id,grantedByGmUserId:gm.id,
+      controller:"gm_manual",reason:"synthetic blocked control",policyVersion:1,scopeKind:"single_turn",allowedActionKinds:["basic_attack"],allowedResourceKinds:["none"],
+      startRound:holdRun.data.combat.round,startTurnIndex:holdRun.data.combat.turnIndex,expiresAt:new Date(Date.now()+60000)}));
+    await rejectCustody(()=>db.insert(schema.gmCopilotCombatDelegation).values({id:randomUUID(),campaignId:camp.id,sessionId:session.sessionId,encounterRunId:holdRun.id,grantedByUserId:gm.id,
+      allowedClientId:"synthetic-client",delegatedCombatantIds:[heroId],directiveJson:{},expiresAt:new Date(Date.now()+60000)}));
+
+    expect(offer.deadlineAtMs).toBeTypeOf("number");
+    await delay(Math.max(0,offer.deadlineAtMs!-Date.now()+30));
+    // Emergency OFF may not strand authentic in-progress offers. Direct
+    // commands are denied; snapshot timeout drains the already held offer.
+    process.env.GM_SPELL_STORAGE_PILOT_ENABLED="false";process.env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED="false";
+    await expect(priv(owner.id,{type:"private_spell_storage_strike_decide",instanceId,hitId:offer.hitId,approve:true})).rejects.toThrow();
+    expect(await store.expireGmSessionPendingRollsIfDue(other.id,camp.id,session.sessionId)).toBe(true);
+    process.env.GM_SPELL_STORAGE_PILOT_ENABLED="true";process.env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED="true";
+    expect((await storage())?.state.charge).toEqual(saved?.state.charge);expect((await storage())?.state.pending).toBeNull();
+    expect(await store.expireGmSessionPendingRollsIfDue(other.id,camp.id,session.sessionId)).toBe(false);
+    offer=await getOffer();
+  }
+  const decision:PrivateSpellStorageCommand={type:"private_spell_storage_strike_decide",instanceId,hitId:offer.hitId,approve:false};
   const beforeDecline=(await run()).data.combat;
   await expect(send(gm.id,{type:"finish_encounter",outcome:"retreat",returnToScene:true})).rejects.toThrow();
   await expect(send(owner.id,{type:"combat_action",action:{type:"end-turn",actorId:heroId}})).rejects.toThrow();
@@ -199,7 +252,7 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   const declined=await envelope(decision),declineReceipt=await privSend(owner.id,declined);
   expect(await privSend(owner.id,declined)).toEqual(declineReceipt);
   expect((await storage())?.state.charge).toEqual(saved?.state.charge);expect((await storage())?.state.pending).toBeNull();
-  expect((await run()).data.combat).toEqual(beforeDecline);
+  expect((await run()).data.combat).toEqual({...beforeDecline,privateSpellStorageDrainMarker:undefined});
   const acceptedOffer=await getOffer(),accepted=await envelope<PrivateSpellStorageCommand>({type:"private_spell_storage_strike_decide",instanceId,hitId:acceptedOffer.hitId,approve:true});
   let accept=accepted;
   if(cl===12){
@@ -217,10 +270,8 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
     await expect(priv(owner.id,{...decision,hitId:acceptedOffer.hitId})).rejects.toThrow();
     accept=await envelope(rollCmd);
     if(timeout){
-      const row=await run(),data=structuredClone(row.data);
-      const req=data.combat.interactiveRolls!.pending.find(r=>r.id===pending.id)!;
-      req.deadlineAtMs=Date.now()-1; // disposable clock fixture only
-      await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
+      expect(pending.deadlineAtMs).not.toBeNull();
+      await delay(Math.max(0,pending.deadlineAtMs!-Date.now()+30));
     }else expect(await store.expireGmSessionPendingRollsIfDue(other.id,camp.id,session.sessionId)).toBe(false);
   }
   const discharge=()=>timeout?store.expireGmSessionPendingRollsIfDue(other.id,camp.id,session.sessionId):privSend(owner.id,accept);

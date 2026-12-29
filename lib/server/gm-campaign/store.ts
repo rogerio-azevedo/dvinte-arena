@@ -1,6 +1,6 @@
 import {beginVerifiedSpellStorageLoad,beginVerifiedSpellStorageStrike,decideVerifiedSpellStorageStrike,resolveVerifiedSpellStorageSr,projectVerifiedSpellStorageOwnerOptions} from "@/lib/rules/combat/engine";
 import {openEmptySpellStoragePreview,projectSpellStoragePreviewForOwner,settleSpellStorageLoad,SpellStoragePreviewSchema,type SpellStorageAuthority} from "@/lib/rules/equipment-property-runtime/spell-storing-contract";
-import {privateSpellStorageCommandSchema,isSpellStorageSyntheticPilotEnabled,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
+import {privateSpellStorageCommandSchema,isSpellStoragePilotEnvironmentEnabled,isSpellStorageCampaignOptInEnvironment,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
 import {captureSnaMesaOrigins,projectSnaMesaPilotOffers,authorSnaMesaFacts,canEnableSnaMesaPublicPolicy,prepareSnaMesaStart,prepareSnaMesaCompletion,prepareSnaMesaSystemStep,prepareSnaMesaGmAbandonCast,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,prepareSnaMesaEncounterClose,prepareSnaMesaAuthorizedCombatAction,permitsSnaMesaPilotCombatAction,isSnaMesaPublicBrightFlatScene,type SnaMesaLockedSnapshot} from "./sna-host-pilot";
 import {isConfirmedP3bEngineProposal} from "@/lib/rules/spells/p3b-summoning/p3b-engine-adapter";
 import {isSnaMesaTestPilotEnabled,isSnaMesaPilotCommand} from "@/lib/game/gm-campaign/sna-pilot-contract";
@@ -45,6 +45,7 @@ import {
   gmEvent,
   gmHero,
   gmWeaponSpellStorage,
+  gmWeaponSpellStoragePolicy,
   gmImportBatch,
   gmInvite,
   gmMap,
@@ -2199,7 +2200,7 @@ export async function expireGmSessionPendingRollsIfDue(
   sessionId: string,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const storagePilot=isSpellStorageSyntheticPilotEnabled(campaignId);
+    const storagePilot=isSpellStoragePilotEnvironmentEnabled(campaignId);
     if(storagePilot)await lockGmCampaignEconomyTx(tx,campaignId);
     const member = await requireActiveMember(tx, campaignId, userId);
     void member;
@@ -2236,7 +2237,39 @@ export async function expireGmSessionPendingRollsIfDue(
         if(isSnaMesaWritePolicyLocked(runRow.data))return false;
         const dueIds = findExpiredPendingRollIds(runRow.data.combat.interactiveRolls, nowMs);
         const itemRoll=runRow.data.combat.interactiveRolls?.pending.find(r=>r.continuation.kind==="private-spell-storage-sr");
-        if(itemRoll&&(!storagePilot||!dueIds.includes(itemRoll.id)))return false;
+        // Emergency flag OFF prevents new commands, not settlement of an
+        // already authenticated hold. Only existing authoritative private
+        // run markers can enter this drain path; ordinary runs never query
+        // the experimental tables before DDL is applied. We already hold
+        // run/session rows in this case: try-lock instead of inverting tiers.
+        const drainExisting=!!itemRoll||runRow.data.combat.privateSpellStorageDrainMarker===true;
+        if(!storagePilot&&drainExisting){
+          const locked=await tx.execute<{locked:boolean}>(sql`select pg_try_advisory_xact_lock(hashtext('dvinte:econ:target:v1'),hashtext(${"gm_campaign:"+campaignId})) as locked`);
+          if(locked.rows[0]?.locked!==true)return false;
+        }
+        const canSettleStorage=storagePilot||drainExisting;
+        if(itemRoll&&(!canSettleStorage||!dueIds.includes(itemRoll.id)))return false;
+        if(canSettleStorage&&!itemRoll){
+          const heldRows=await tx.select().from(gmWeaponSpellStorage).where(and(eq(gmWeaponSpellStorage.campaignId,campaignId),
+            sql`${gmWeaponSpellStorage.state}->'pending'->>'runId'=${runRow.id}`));
+          if(heldRows.length){
+            const stored=heldRows[0]!,pending=stored.state.pending;
+            if(heldRows.length!==1||!pending||pending.deadlineAtMs===undefined||nowMs<pending.deadlineAtMs)return false;
+            const [hero]=await tx.select().from(gmHero).where(and(eq(gmHero.id,stored.heroId),eq(gmHero.campaignId,campaignId),eq(gmHero.ownerId,stored.ownerId),eq(gmHero.status,"active"),isNull(gmHero.archivedAt))).for("update");
+            const [locked]=await tx.select().from(gmWeaponSpellStorage).where(eq(gmWeaponSpellStorage.id,stored.id)).for("update");
+            if(!hero?.build.inventoryInstances||!locked||locked.revision!==stored.revision||!SpellStoragePreviewSchema.safeParse(locked.state).success||
+              locked.revision!==locked.state.revision||!isR4PublicScene(runRow.data))return false;
+            const result=decideVerifiedSpellStorageStrike(runRow.data.combat,{scopeId:campaignId,actorId:hero.id,authenticatedUserId:hero.ownerId,gmPilotEnabled:true,isolatedMesaPreview:true},locked.state,hero.build.inventoryInstances,
+              {runId:runRow.id,hitId:pending.hitId,opId:"offer-timeout:"+pending.hitId,approve:false,nowMs});
+            const rows=await tx.update(gmWeaponSpellStorage).set({revision:result.ledger.revision,state:result.ledger,updatedAt:now})
+              .where(and(eq(gmWeaponSpellStorage.id,stored.id),eq(gmWeaponSpellStorage.revision,stored.revision))).returning({id:gmWeaponSpellStorage.id});
+            if(rows.length!==1)throw new GmCampaignError("Oferta da arma armazenadora desatualizada.",409,sess.revision);
+            const drainedRun={...runRow.data,combat:result.combat};
+            await tx.update(gmEncounterRun).set({data:drainedRun,updatedAt:now}).where(eq(gmEncounterRun.id,runRow.id));
+            await appendEvent(tx,{campaignId,sessionId,visibility:"actor-private",kind:"combat",actorUserId:stored.ownerId,summary:"Oferta de arma armazenadora expirou; a carga foi preservada."});
+            changed=true;
+          }
+        }
         if (dueIds.length > 0) {
           const run = structuredClone(runRow.data);
           const prevLogLen = run.combat.log.length;
@@ -2250,6 +2283,7 @@ export async function expireGmSessionPendingRollsIfDue(
             const result=resolveVerifiedSpellStorageSr(run.combat,{scopeId:campaignId,actorId,authenticatedUserId:hero.ownerId,gmPilotEnabled:true,isolatedMesaPreview:true},
               stored.state,hero.build.inventoryInstances,{runId:runRow.id,hitId:hit.hitId,rollId:itemRoll.id,opId:"timeout:"+itemRoll.id,nowMs,timeout:true});
             storageSettlement={id:stored.id,revision:stored.revision,ledger:result.ledger,combat:result.combat};
+            await tx.execute(sql`select set_config('dvinte.spell_storage_hold_key',${hit.hitId},true)`);
           }
           const exp = storageSettlement?{changed:true,combat:storageSettlement.combat,resolvedIds:[itemRoll!.id]}:expirePendingRolls(run.combat, nowMs, {
             ...(run.combat.interactiveRolls?.pendingR4Cast&&isR4PublicScene(run)?{r4HostContext:{sessionId,runId:runRow.id,currentRevision:sess.revision,nextRevision:sess.revision+1}}:{}),
@@ -3007,7 +3041,17 @@ export async function readGmSessionSnapshot(
       }
 
       let spellStoragePilot:import("@/lib/game/gm-campaign/types").SpellStoragePilotView|undefined;
-      if(isSpellStorageSyntheticPilotEnabled(campaignId)&&runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"&&isR4PublicScene(runData)&&
+      const storageRequiresOptIn=isSpellStorageCampaignOptInEnvironment(campaignId);
+      let storagePolicyEnabled=!storageRequiresOptIn;
+      if(storageRequiresOptIn){
+        const [policy]=await tx.select().from(gmWeaponSpellStoragePolicy).where(eq(gmWeaponSpellStoragePolicy.campaignId,campaignId));
+        storagePolicyEnabled=policy?.enabled===true;
+        if(member.role==="gm"&&!effectivePlayerView){
+          const charges=await tx.select({id:gmWeaponSpellStorage.id}).from(gmWeaponSpellStorage).where(and(eq(gmWeaponSpellStorage.campaignId,campaignId),sql`${gmWeaponSpellStorage.state}->'charge'<>'null'::jsonb`));
+          spellStoragePilot={kind:"gm",requests:[],policy:{enabled:storagePolicyEnabled,canEnable:(camp.settings.rollTimerMode??"timed-10s")==="timed-10s"&&sess.phase!=="closed",draining:!storagePolicyEnabled&&charges.length>0}};
+        }
+      }
+      if(isSpellStoragePilotEnvironmentEnabled(campaignId)&&runData&&sess.activeRunId&&sess.phase==="combat"&&runData.combat.status==="active"&&isR4PublicScene(runData)&&
         !sess.scene.pendingCheckRequests?.length&&!activePcLeases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs)&&!activePeerDelegationLeases.some(l=>l.status==="active"&&l.expiresAtMs>nowMs)){
         let storageDelegationActive=false;
         try{
@@ -3018,7 +3062,7 @@ export async function readGmSessionSnapshot(
           const rows=await tx.select().from(gmWeaponSpellStorage).where(eq(gmWeaponSpellStorage.campaignId,campaignId));
           const requests=rows.flatMap(row=>row.request&&row.requestId&&row.request.sessionId===sess.id&&row.request.runId===sess.activeRunId&&row.request.expectedSessionRevision===sess.revision&&(participationMap.get(row.heroId)?.mode??"available")==="available"?
             [{requestId:row.requestId,heroName:heroes.find(h=>h.id===row.heroId)?.name??"Jogador"}]:[]);
-          if(requests.length)spellStoragePilot={kind:"gm",requests};
+          if(requests.length&&(storagePolicyEnabled||!storageRequiresOptIn))spellStoragePilot={kind:"gm",requests,...(spellStoragePilot?.kind==="gm"&&spellStoragePilot.policy?{policy:spellStoragePilot.policy}:{})};
         }else if(!storageDelegationActive&&member.role==="player"){
           const hero=heroByUser.get(userId),actor=hero&&runData.combat.combatants.find(c=>c.id===hero.id&&c.ownerId===userId);
           const items=hero?.build.inventoryInstances??[],bound=items.filter(i=>i.boundSlot==="weapon");
@@ -3030,8 +3074,11 @@ export async function readGmSessionSnapshot(
             if(ledger&&SpellStoragePreviewSchema.safeParse(ledger).success&&(!row||row.revision===ledger.revision)&&(!ledger.pending||ledger.pending.runId===sess.activeRunId)){
               const offered=projectVerifiedSpellStorageOwnerOptions(runData.combat,authority,ledger,items);
               const requestPending=Boolean(row?.request&&row.request.sessionId===sess.id&&row.request.runId===sess.activeRunId&&row.request.expectedSessionRevision===sess.revision);
-              if(offered&&(offered.storedSpellNamePt||offered.preparedEntryIds.length||requestPending))
-                spellStoragePilot={kind:"owner",...offered,requestPending};
+              if(offered){
+                const preparedEntryIds=storagePolicyEnabled?offered.preparedEntryIds:[];
+                if(offered.storedSpellNamePt||preparedEntryIds.length||(storagePolicyEnabled&&requestPending))
+                  spellStoragePilot={kind:"owner",...offered,preparedEntryIds,requestPending:storagePolicyEnabled&&requestPending};
+              }
             }
           }
         }
@@ -3347,12 +3394,12 @@ export async function executePrivateInvisibilityPurgeCast(userId:string,campaign
 const privateSpellStorageAuthority=Symbol("private synthetic Mesa spell storage");
 /** Direct-store synthetic QA only. No public route or schema accepts these commands. */
 export async function executePrivateSpellStorageCommand(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<PrivateSpellStorageCommand>){
-  if(!isSpellStorageSyntheticPilotEnabled(campaignId)||!privateSpellStorageCommandSchema.safeParse(envelope.command).success)throw new GmCampaignError("Piloto privado indisponível.",403);
+  if(!isSpellStoragePilotEnvironmentEnabled(campaignId)||!privateSpellStorageCommandSchema.safeParse(envelope.command).success)throw new GmCampaignError("Piloto privado indisponível.",403);
   return executeGmSessionCommandInternal(userId,campaignId,sessionId,envelope,privateSpellStorageAuthority);
 }
 async function executeGmSessionCommandInternal(userId:string,campaignId:string,sessionId:string,envelope:SessionCommandEnvelope<GmSessionCommand|PrivatePurgeCommand|PrivateSpellStorageCommand>,authority?:symbol){
   if(envelope.command.type.startsWith("private_spell_storage_")&&
-    (authority!==privateSpellStorageAuthority||!isSpellStorageSyntheticPilotEnabled(campaignId)||!privateSpellStorageCommandSchema.safeParse(envelope.command).success))throw new GmCampaignError("Piloto privado indisponível.",403);
+    (authority!==privateSpellStorageAuthority||!isSpellStoragePilotEnvironmentEnabled(campaignId)||!privateSpellStorageCommandSchema.safeParse(envelope.command).success))throw new GmCampaignError("Piloto privado indisponível.",403);
   if(envelope.command.type==="private_invisibility_purge_cast_self"&&authority!==privatePurgeAuthority)throw new GmCampaignError("Conjuração indisponível.",403);
   if((envelope.command.type==="gm_enlarge_self_opt_in"||envelope.command.type==="enlarge_self_cast_prepared"||envelope.command.type==="enlarge_self_cancel"||envelope.command.type==="enlarge_self_dismiss")&&authority!==stagedEnlargeAuthority)
     throw new GmCampaignError("Comando privado indisponível.",400);
@@ -3416,7 +3463,15 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
     // A private item offer suspends all other session commands until the
     // authenticated owner decides. Only the disposable synthetic campaign
     // ever queries this private migration/table.
-    if(isSpellStorageSyntheticPilotEnabled(campaignId)){
+    const requiresStorageOptIn=isSpellStorageCampaignOptInEnvironment(campaignId);
+    let storagePolicyEnabled=false;
+    if(requiresStorageOptIn&&cmd.type.startsWith("private_spell_storage_")){
+      const [policy]=await tx.select().from(gmWeaponSpellStoragePolicy).where(eq(gmWeaponSpellStoragePolicy.campaignId,campaignId)).for("update");
+      storagePolicyEnabled=policy?.enabled===true;
+      if(!storagePolicyEnabled&&(cmd.type==="private_spell_storage_request"||(cmd.type==="private_spell_storage_decide"&&cmd.approve)))
+        throw new GmCampaignError("O Mestre precisa habilitar a arma armazenadora nesta campanha.",403);
+    }
+    if(isSpellStoragePilotEnvironmentEnabled(campaignId)){
       const held=await tx.select({instanceId:gmWeaponSpellStorage.instanceId}).from(gmWeaponSpellStorage).where(and(
         eq(gmWeaponSpellStorage.campaignId,campaignId),
         sql`${gmWeaponSpellStorage.state}->'pending' <> 'null'::jsonb`));
@@ -5825,10 +5880,20 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
       // Synthetic-only Spell Storing loading, with two distinct authenticated
       // callers. Campaign/session/run locks and gmCommand receipt are provided
       // by this common transaction, not by the browser or MCP.
+      case "private_spell_storage_policy_set": {
+        if(authority!==privateSpellStorageAuthority||!requiresStorageOptIn||!isGm||!cmd.acknowledgeRestrictions||
+           (cmd.enabled&&(camp.settings.rollTimerMode??"timed-10s")!=="timed-10s"))
+          throw new GmCampaignError("Piloto exige Mestre autorizado e rolagens temporizadas.",403);
+        const [existing]=await tx.select().from(gmWeaponSpellStoragePolicy).where(eq(gmWeaponSpellStoragePolicy.campaignId,campaignId)).for("update");
+        if(existing)await tx.update(gmWeaponSpellStoragePolicy).set({enabled:cmd.enabled,revision:existing.revision+1,updatedBy:userId,updatedAt:now}).where(eq(gmWeaponSpellStoragePolicy.campaignId,campaignId));
+        else await tx.insert(gmWeaponSpellStoragePolicy).values({campaignId,enabled:cmd.enabled,revision:1,updatedBy:userId,updatedAt:now});
+        await appendEvent(tx,{campaignId,sessionId,visibility:"gm-secret",kind:"system",actorUserId:userId,summary:cmd.enabled?"Piloto de arma armazenadora habilitado (NC12, ação padrão, temporizado).":"Piloto de arma armazenadora desativado para novas cargas; cargas existentes preservadas."});
+        break;
+      }
       case "private_spell_storage_request":
       case "private_spell_storage_decide": {
         const unavailable=()=>new GmCampaignError("Arma armazenadora: pedido ou conjuração indisponível.",409,sess.revision);
-        if(authority!==privateSpellStorageAuthority||!isSpellStorageSyntheticPilotEnabled(campaignId)||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||activeDelegation||!isR4PublicScene(activeRunRow.data))throw unavailable();
+        if(authority!==privateSpellStorageAuthority||!isSpellStoragePilotEnvironmentEnabled(campaignId)||sess.phase!=="combat"||!activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||activeDelegation||!isR4PublicScene(activeRunRow.data))throw unavailable();
         const run=structuredClone(activeRunRow.data);
         const scope=campaignId;
         const request=cmd.type==="private_spell_storage_request";
@@ -5860,6 +5925,8 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         }else{
           const opened=openEmptySpellStoragePreview(authorization,source,instanceId,true);if(!opened.ok)throw unavailable();ledger=opened.state;
         }
+        if(requiresStorageOptIn&&(request||(!request&&cmd.approve))&&
+          (run.combat.interactiveRolls?.timerMode!=="timed-10s"||!projectVerifiedSpellStorageOwnerOptions(run.combat,authorization,ledger,source.items)?.preparedEntryIds.includes(entryId)))throw unavailable();
         if(request){
           // Refuse duplicate active requests. An expired request can be
           // replaced by the owner; no slot is debited at request time.
@@ -5894,7 +5961,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
       case "private_spell_storage_strike_decide":
       case "private_spell_storage_sr_roll": {
         const unavailable=()=>new GmCampaignError("Arma armazenadora: ataque ou decisão indisponível.",409,sess.revision);
-        if(authority!==privateSpellStorageAuthority||!isSpellStorageSyntheticPilotEnabled(campaignId)||isGm||sess.phase!=="combat"||
+        if(authority!==privateSpellStorageAuthority||!isSpellStoragePilotEnvironmentEnabled(campaignId)||isGm||sess.phase!=="combat"||
           !activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||activeDelegation||!isR4PublicScene(activeRunRow.data))throw unavailable();
         const run=structuredClone(activeRunRow.data);
         const [stored]=await tx.select().from(gmWeaponSpellStorage).where(and(eq(gmWeaponSpellStorage.campaignId,campaignId),
@@ -5902,6 +5969,8 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         if(!stored||stored.requestId||!SpellStoragePreviewSchema.safeParse(stored.state).success||stored.revision!==stored.state.revision||
           (cmd.type==="private_spell_storage_strike"&&stored.heroId!==cmd.actorId)||
           excludedHeroIdSet.has(stored.heroId)||(participationMap.get(stored.heroId)?.mode??"available")!=="available"||!effectiveHeroes.some(h=>h.heroId===stored.heroId&&h.userId===userId))throw unavailable();
+        if(requiresStorageOptIn&&(stored.state.charge?.loadCasterLevel!==12||
+          (cmd.type==="private_spell_storage_strike"&&run.combat.interactiveRolls?.timerMode!=="timed-10s")))throw unavailable();
         const actorId=stored.heroId;
         const [hero]=await tx.select().from(gmHero).where(and(eq(gmHero.id,actorId),eq(gmHero.campaignId,campaignId),eq(gmHero.ownerId,userId),
           eq(gmHero.status,"active"),isNull(gmHero.archivedAt))).for("update");
@@ -5922,6 +5991,8 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
             resolveVerifiedSpellStorageSr(run.combat,authorization,locked.state,hero.build.inventoryInstances,{runId:activeRunRow.id,hitId:cmd.hitId,opId,rollId:cmd.rollId,nowMs}):
             decideVerifiedSpellStorageStrike(run.combat,authorization,locked.state,hero.build.inventoryInstances,{runId:activeRunRow.id,hitId:cmd.hitId,opId,approve:cmd.approve,nowMs});
         }catch{throw unavailable();}
+        const storageHitMarker=result.ledger.pending?.hitId??locked.state.pending?.hitId;
+        if(storageHitMarker)await tx.execute(sql`select set_config('dvinte.spell_storage_hold_key',${storageHitMarker},true)`);
         run.combat=result.combat;
         const synced=syncRunVisionMemory(run);
         await tx.update(gmEncounterRun).set({data:synced,updatedAt:now}).where(eq(gmEncounterRun.id,activeRunRow.id));

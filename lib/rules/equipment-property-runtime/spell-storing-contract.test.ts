@@ -195,7 +195,7 @@ describe("Spell Storing private detached real strike and discharge bridge",()=>{
  });
  it("refusal preserves the exact charge and does not generate a damage roll",()=>{
   const {f,strike}=witness();const declined=decideVerifiedSpellStorageStrike(strike.combat,auth,strike.ledger,f.e.items,{runId:"bridge-run",hitId:"strike-1",opId:"decline",approve:false});
-  expect(declined.combat).toEqual(strike.combat);expect(declined.ledger.charge).toEqual(f.ledger.charge);expect(declined.ledger.pending).toBeNull();
+  expect(declined.combat).toEqual({...strike.combat,privateSpellStorageDrainMarker:undefined});expect(declined.ledger.charge).toEqual(f.ledger.charge);expect(declined.ledger.pending).toBeNull();
  });
  it("real missed strikes never offer and do not consume charge",()=>{
   for(let seed=1;seed<80;seed++){

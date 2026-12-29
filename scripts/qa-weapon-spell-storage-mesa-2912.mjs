@@ -10,7 +10,7 @@ assert.equal(dbUrl.hostname,"127.0.0.1");assert.equal(dbUrl.pathname,"/dvinte_sp
 const authUrl=new URL(process.env.BETTER_AUTH_URL??"");assert.equal(authUrl.hostname,"127.0.0.1");assert.equal(authUrl.protocol,"http:");
 assert.ok(process.env.BETTER_AUTH_SECRET?.includes("synthetic"));assert.equal(process.env.GM_SPELL_STORAGE_BROWSER_QA_ENABLED,"true");
 const file=process.env.STORAGE_QA_FIXTURE;assert(file?.startsWith("/tmp/")&&file.endsWith(".json")&&!file.includes(".."));
-const origin=authUrl.origin,mode=process.argv[2],width=Number(process.env.STORAGE_QA_WIDTH);
+const origin=authUrl.origin,mode=process.argv[2],width=Number(process.env.STORAGE_QA_WIDTH),optIn=process.env.STORAGE_QA_REAL_OPTIN==="true";
 assert([1280,390].includes(width));assert(["seed","browser"].includes(mode));
 const {db}=require("../lib/db/client.ts"),schema=require("../lib/db/schema/index.ts"),{eq,and}=require("drizzle-orm");
 const store=require("../lib/server/gm-campaign/store.ts");
@@ -28,7 +28,7 @@ if(mode==="seed"){
  const equipped=equipItemByInstance(bought.build,{slot:"weapon",instanceId});assert(equipped.ok);
  const build=equipped.build,ally={...generateCharacter({classId:"fighter",level:5,seed:802,raceId:"human"}),id:randomUUID(),ownerId:other.id,name:"Outro Storage QA"};
  await db.insert(schema.character).values([build,ally].map(b=>({id:b.id,ownerId:b.ownerId,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b})));
- const campaign=await store.createGmCampaign(gm.id,{title:"Arma Armazenadora QA "+width,description:"Synthetic disposable",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,fogOfWarDefaultMode:"off",enforceIlluminationConcealment:false,rollTimerMode:"narrative-no-deadline"}});
+ const campaign=await store.createGmCampaign(gm.id,{title:"Arma Armazenadora QA "+width,description:"Synthetic disposable",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,fogOfWarDefaultMode:"off",enforceIlluminationConcealment:false,rollTimerMode:optIn?"timed-10s":"narrative-no-deadline"}});
  await store.updateGmCampaign(gm.id,campaign.id,{status:"active"});
  const invite=await store.createGmInvite(gm.id,campaign.id,{expiresInHours:24,maxUses:2});
  owner.heroId=(await store.acceptGmInvite(owner.id,"Mago",invite.token,{alias:"Mago",characterId:build.id})).heroId;
@@ -99,6 +99,13 @@ try{
  const globalBefore=await json(owner,"/api/characters");
  assert.equal(globalBefore.characters.length,1);
  assert.equal((await snap(other)).spellStoragePilot,undefined);
+ if(optIn){
+   assert.equal((await snap(owner)).spellStoragePilot,undefined);
+   assert.equal((await snap(gm)).spellStoragePilot.policy.enabled,false);
+   await click(gm,/Habilitar piloto nesta campanha/,"private_spell_storage_policy_set","gm");
+   await owner.reload({waitUntil:"domcontentloaded"});
+   assert.equal((await snap(gm)).spellStoragePilot.policy.enabled,true);
+ }
  const initial=await snap(owner);
  assert.equal(initial.spellStoragePilot.kind,"owner");assert.equal(initial.spellStoragePilot.preparedEntryIds.length,2);
  await click(owner,/Pedir carga de Toque Chocante · C1 #1/,"private_spell_storage_request");
@@ -107,11 +114,21 @@ try{
  const charged=await ledger();assert.equal(charged.charge.loadCasterLevel,12);assert.equal(charged.revision,1);
  assert.equal(actor((await run()).data.combat).preparedEntries.filter(e=>e.spent).length,1);
  console.log("PASS",width,"owner request + GM authorization");
+ if(optIn){
+   await gm.reload({waitUntil:"domcontentloaded"});
+   await click(gm,/Desativar novas cargas/,"private_spell_storage_policy_set","gm");
+   assert.equal((await snap(gm)).spellStoragePilot.policy.draining,true);
+ }
  await owner.reload({waitUntil:"domcontentloaded"});assert.equal((await snap(owner)).spellStoragePilot.storedSpellNamePt,"Toque Chocante");
  await prepareStrike();await owner.reload({waitUntil:"domcontentloaded"});
  await click(owner,/Atacar com arma armazenadora: Orc Storage QA/,"private_spell_storage_strike");
- assert((await ledger()).pending);
- await click(owner,/Manter carga/,"private_spell_storage_strike_decide");assert.equal((await ledger()).pending,null);assert.equal((await ledger()).charge.castId,charged.charge.castId);
+ const firstOffer=(await ledger()).pending;assert(firstOffer);
+ if(optIn&&width===1280){
+   await sleep(Math.max(0,firstOffer.deadlineAtMs-Date.now()+100));
+   await snap(other);
+   await wait(async()=>!(await ledger()).pending,"offer timeout preserves charge");
+ }else await click(owner,/Manter carga/,"private_spell_storage_strike_decide");
+ assert.equal((await ledger()).pending,null);assert.equal((await ledger()).charge.castId,charged.charge.castId);
  console.log("PASS",width,"physical hit + decline exact charge");
  await prepareStrike();await owner.reload({waitUntil:"domcontentloaded"});
  await click(owner,/Atacar com arma armazenadora: Orc Storage QA/,"private_spell_storage_strike");

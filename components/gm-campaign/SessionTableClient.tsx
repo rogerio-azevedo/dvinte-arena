@@ -982,6 +982,12 @@ function SessionTableLive({
   const playedCueRef = useRef<Set<string>>(new Set());
   const aooAutoDeclinedKeyRef = useRef<string | null>(null);
 
+  const offerDeadline=snapshot.spellStoragePilot?.kind==="owner"&&!snapshot.spellStoragePilot.rollId?snapshot.spellStoragePilot.offerDeadlineMs:undefined;
+  useEffect(()=>{
+    if(offerDeadline===undefined||snapshot.phase==="paused")return;
+    const timer=window.setTimeout(onReload,Math.max(0,offerDeadline-(snapshot.serverNowMs??Date.now()))+50);
+    return ()=>window.clearTimeout(timer);
+  },[offerDeadline,snapshot.serverNowMs,snapshot.phase,onReload]);
   const sendCommand = onSendCommand;
   const performCampaignHeroEquipment = onPerformHeroEquipment;
   const handleGrantPcLease = useCallback(

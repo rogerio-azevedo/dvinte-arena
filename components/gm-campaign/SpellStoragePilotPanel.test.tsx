@@ -14,6 +14,13 @@ describe("private Spell Storage Mesa panel",()=>{
   expect(screen.queryByRole("button",{name:/Pedir carga/})).toBeNull();
   expect(screen.getByText("Aguardando autorização do Mestre.")).toBeDefined();
  });
+ it("requires an explicit GM opt-in, exposes safe disable with stored charge draining",()=>{
+  const onSend=vi.fn(async()=>undefined);
+  const {rerender}=render(<SpellStoragePilotPanel view={{kind:"gm",requests:[],policy:{enabled:false,canEnable:true,draining:false}}} busy={false} onSend={onSend}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Habilitar piloto nesta campanha"}));expect(onSend).toHaveBeenCalledWith({type:"private_spell_storage_policy_set",enabled:true,acknowledgeRestrictions:true});
+  rerender(<SpellStoragePilotPanel view={{kind:"gm",requests:[],policy:{enabled:true,canEnable:true,draining:false}}} busy={false} onSend={onSend}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Desativar novas cargas"}));expect(onSend).toHaveBeenCalledWith({type:"private_spell_storage_policy_set",enabled:false,acknowledgeRestrictions:true});
+ });
  it("GM sees only request and approves, owner attacks then chooses discharge or RM",()=>{
   const onSend=vi.fn(async()=>undefined);
   const {rerender}=render(<SpellStoragePilotPanel view={{kind:"gm",requests:[{requestId:"r",heroName:"QA"}]}} busy={false} onSend={onSend}/>);

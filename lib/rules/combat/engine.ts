@@ -15695,8 +15695,10 @@ export function beginVerifiedSpellStorageStrike(state:CombatState,auth:SpellStor
       afterTarget.hp<=0||!canAct(afterActor)||hasPendingCombatResolution(next)||hasBlockingPendingRolls(next)||afterActor.attackSequence)return {combat:next,ledger};
     const offered=offerSpellStorageDischarge(ledger,auth,{actor:afterActor,items},{opId:input.hitId,expectedRevision:ledger.revision},{
       hitId:input.hitId,runId:input.runId,targetId:target.id,weaponInstanceId:ledger.instanceId,attackProfileId:attack.id,actorId:actor.id,landed:true,
-      damageAfterMitigation:witness,actualCreature:true,targetEligibleAfterHit:true,antimagicSuppressed:false,continuationHeld:true});
+      damageAfterMitigation:witness,actualCreature:true,targetEligibleAfterHit:true,antimagicSuppressed:false,continuationHeld:true,
+      ...(state.interactiveRolls?.timerMode==="timed-10s"&&!state.interactiveRolls.timerPaused?{deadlineAtMs:input.nowMs+10000}:{})});
     if(!offered.ok)throw Error("Arma armazenadora indisponível.");
+    next.privateSpellStorageDrainMarker=true;
     return {combat:next,ledger:offered.state};
   }finally{storageStrikeWitness=undefined;}
 }
@@ -15708,10 +15710,12 @@ export function decideVerifiedSpellStorageStrike(state:CombatState,auth:SpellSto
     latest.actionId!==input.hitId||latest.actorId!==actor.id||latest.targetId!==pending.targetId||latest.attackId!==pending.attackProfileId||
     !actor.usedStandard)throw Error("Decisão de arma armazenadora indisponível.");
   const op={opId:input.opId,expectedRevision:ledger.revision};
+  if(input.approve&&pending.deadlineAtMs!==undefined&&input.nowMs!==undefined&&input.nowMs>=pending.deadlineAtMs)throw Error("Oferta da arma armazenadora expirada.");
   if(!input.approve){
     const declined=declineSpellStorageDischarge(ledger,auth,source,op,input.hitId);
     if(!declined.ok)throw Error("Decisão de arma armazenadora indisponível.");
-    return {combat:state,ledger:declined.state};
+    const next=cloneState(state);delete next.privateSpellStorageDrainMarker;
+    return {combat:next,ledger:declined.state};
   }
   const target=storageTarget(state,actor,pending.targetId,ledger.charge!.loadCasterLevel);
   const plan=planSpellStorageDischarge(ledger,auth,source,op,input.hitId,true,false);
@@ -15749,7 +15753,7 @@ function finishVerifiedSpellStorageDischarge(state:CombatState,auth:SpellStorage
     spellResistanceAndMitigationSettled:true,outcome:resisted?"resisted":immune||victim.damageImmunities?.includes("electricity")?"immune":"applied"};
   const settled=settleSpellStorageDischarge(ledger,auth,source,op,receipt,true,false);
   if(!settled.ok)throw Error("Decisão de arma armazenadora indisponível.");
-  next.rngState=rng.state();checkEnd(next);
+  next.rngState=rng.state();delete next.privateSpellStorageDrainMarker;checkEnd(next);
   return {combat:next,ledger:settled.state};
 }
 
@@ -15764,7 +15768,7 @@ export function projectVerifiedSpellStorageOwnerOptions(state:CombatState,auth:S
     preparedEntryIds:[] as string[],targets:[] as {id:string;name:string}[]};
   if(ledger.pending){
     const roll=state.interactiveRolls?.pending.find(r=>r.continuation.kind==="private-spell-storage-sr"&&r.continuation.hitId===ledger.pending!.hitId&&r.authorizedOwnerUserId===auth.authenticatedUserId);
-    return {...base,hitId:ledger.pending.hitId,...(roll?{rollId:roll.id}:{})};
+    return {...base,hitId:ledger.pending.hitId,...(roll?{rollId:roll.id}:{}),...(ledger.pending.deadlineAtMs!==undefined?{offerDeadlineMs:ledger.pending.deadlineAtMs}:{})};
   }
   if(!ledger.charge){
     const prog=actor.casterProgressions?.find(p=>p.listId==="wizard");

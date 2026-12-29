@@ -509,8 +509,8 @@ export interface ProjectedSceneView {
 /** Synthetic-only Mesa UI projection, never a production capability. */
 export type SpellStoragePilotView=
  | {kind:"owner";actorId:string;instanceId:string;storedSpellNamePt:string|null;preparedEntryIds:string[];targets:{id:string;name:string}[];
-    requestPending:boolean;hitId?:string;rollId?:string}
- | {kind:"gm";requests:{requestId:string;heroName:string}[]};
+    requestPending:boolean;hitId?:string;rollId?:string;offerDeadlineMs?:number}
+ | {kind:"gm";requests:{requestId:string;heroName:string}[];policy?:{enabled:boolean;canEnable:boolean;draining:boolean}};
 export interface GmSessionSnapshotBase {
   spellStoragePilot?:SpellStoragePilotView;
   campaignId: string;

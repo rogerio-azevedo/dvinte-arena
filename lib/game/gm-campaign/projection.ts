@@ -265,6 +265,7 @@ export function projectCombatForPlayer(
   currentActorHidden: boolean;
 } {
   combat = stripPrivateSummonFields(combat);
+  if(combat.privateSpellStorageDrainMarker){ combat={...combat};delete combat.privateSpellStorageDrainMarker; }
   const enemyVitality: Record<string, PublicEnemyVitality> = {};
   const visibleCombatants: Combatant[] = [];
   const viewerHeroSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
@@ -1089,6 +1090,7 @@ export function projectEncounterRunForGm(input: {
     });
   }
   const gmCombat = structuredClone(stripPrivateSummonFields(input.run.combat));
+  delete gmCombat.privateSpellStorageDrainMarker;
   delete gmCombat.enlargeSelfStartedIds;delete gmCombat.enlargePersonSettlementReceipts;
   delete gmCombat.alignWeaponMesaVerifiedEffects;delete gmCombat.alignWeaponMesaRunId;delete gmCombat.alignWeaponLocalEligibleEntries;delete gmCombat.alignWeaponLocalRunId;delete gmCombat.alignWeaponPilot;
   for(const actor of gmCombat.combatants){

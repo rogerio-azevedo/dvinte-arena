@@ -3,6 +3,7 @@
 import {z} from "zod";
 const id=z.string().trim().min(1).max(180);
 export const privateSpellStorageCommandSchema=z.discriminatedUnion("type",[
+ z.object({type:z.literal("private_spell_storage_policy_set"),enabled:z.boolean(),acknowledgeRestrictions:z.literal(true)}).strict(),
  z.object({type:z.literal("private_spell_storage_request"),actorId:id,preparedEntryId:id,instanceId:id}).strict(),
  z.object({type:z.literal("private_spell_storage_decide"),requestId:id,approve:z.boolean()}).strict(),
  z.object({type:z.literal("private_spell_storage_strike"),actorId:id,instanceId:id,targetId:id}).strict(),
@@ -17,3 +18,13 @@ export function isSpellStorageSyntheticPilotEnabled(campaignId:string,env:Record
 }
 
 export const privateSpellStorageEnvelopeSchema=z.object({expectedRevision:z.number().int().min(1),idempotencyKey:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),command:privateSpellStorageCommandSchema}).strict();
+
+/** Real campaign gate: environment default OFF AND exact separately authorized allowlist.
+ * This authorizes only offering the GM opt-in, not executing any item command. */
+export function isSpellStorageCampaignOptInEnvironment(campaignId:string,env:Record<string,string|undefined>=process.env):boolean{
+ return env.GM_CAMPAIGN_ENABLED==="true"&&env.GM_SPELL_STORAGE_PILOT_ENABLED==="true"&&
+  (env.GM_SPELL_STORAGE_PILOT_CAMPAIGNS??"").split(",").map(s=>s.trim()).filter(Boolean).includes(campaignId);
+}
+export function isSpellStoragePilotEnvironmentEnabled(campaignId:string,env:Record<string,string|undefined>=process.env):boolean{
+ return isSpellStorageSyntheticPilotEnabled(campaignId,env)||isSpellStorageCampaignOptInEnvironment(campaignId,env);
+}
