@@ -202,6 +202,7 @@ export function startTacticalScenarioCombat(input: {
   fleshrakerPoisonPractice?: true;
   fleshrakerPounceTripPractice?: true;
   fleshrakerPounceGrapplePractice?: true;
+  fleshrakerPinnedRakePractice?: true;
   previousWeaponCommandCombat?: CombatState;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
@@ -343,6 +344,7 @@ export function startTacticalScenarioCombat(input: {
     ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
     ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
     ...(input.fleshrakerPounceGrapplePractice === true ? { fleshrakerPounceGrapplePractice: true as const } : {}),
+    ...(input.fleshrakerPinnedRakePractice === true ? {fleshrakerPinnedRakePractice:true as const}:{}),
     seed: input.seed,
     party: fullParty,
     monsters,
@@ -386,6 +388,7 @@ export function startArenaCombat(input: {
   fleshrakerPoisonPractice?: true;
   fleshrakerPounceTripPractice?: true;
   fleshrakerPounceGrapplePractice?: true;
+  fleshrakerPinnedRakePractice?: true;
   previousWeaponCommandCombat?: CombatState;
 }): { combat: CombatState; title: string; warnings: string[] } {
   const difficulty = input.difficulty ?? "adventurer";
@@ -442,6 +445,7 @@ export function startArenaCombat(input: {
     ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
     ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
     ...(input.fleshrakerPounceGrapplePractice === true ? { fleshrakerPounceGrapplePractice: true as const } : {}),
+    ...(input.fleshrakerPinnedRakePractice === true ? {fleshrakerPinnedRakePractice:true as const}:{}),
     seed: input.seed,
     party: fullParty,
     monsters: encounter.monsters,

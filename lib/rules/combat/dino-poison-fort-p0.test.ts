@@ -1634,7 +1634,7 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     return applyAction(JSON.parse(JSON.stringify(s)),{type:"resolve-roll",actorId:req.actorId,rollRequestId:req.id},
       {nowMs:mode==="timeout"?req.deadlineAtMs!+1:Math.max(3500,req.availableAtMs),rollResolutionSource:mode});
   }
-  function fixture(opts:{defenderBab?:number;sourceAi?:boolean;targetHuman?:boolean;pilot?:boolean;targetSize?:"small"|"medium";sourceHp?:number;pendingGeometry?:boolean;sourceReflexes?:boolean}={}){
+  function fixture(opts:{defenderBab?:number;sourceAi?:boolean;targetHuman?:boolean;pilot?:boolean;targetSize?:"small"|"medium";sourceHp?:number;pendingGeometry?:boolean;sourceReflexes?:boolean;rake?:boolean}={}){
     const a=makeDinoCombatant(makeSummitBuild(),{x:1,y:2});
     a.bab=25;a.abilities.str=50;if(opts.sourceHp)a.hp=opts.sourceHp;
     if(opts.sourceReflexes)a.feats=[...a.feats,"combat-reflexes"];
@@ -1644,7 +1644,7 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     t.abilities.str=2;t.bab=opts.defenderBab??0;t.size=opts.targetSize??"medium";if(opts.sourceAi)t.team="party";
     if(opts.sourceHp)t.attacks[0]!.damageBonus=30;
     let s=startCombat({seed:95,party:opts.sourceAi?[t]:[a],monsters:opts.sourceAi?[a]:[t],map:OPEN_MAP,rulesVersion:"checks-v3",transformationAbilityVersion:"srd-ex-trigger-v1",
-      fleshrakerPounceTripPractice:true,...(opts.pilot!==false?{fleshrakerPounceGrapplePractice:true as const}:{}),interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
+      fleshrakerPounceTripPractice:true,...(opts.rake?{fleshrakerPoisonPractice:true as const,fleshrakerPinnedRakePractice:true as const}:{}),...(opts.pilot!==false?{fleshrakerPounceGrapplePractice:true as const}:{}),interactiveRolls:{enabled:true,defaultTimeoutMs:10000,nowMs:1000}});
     s=resolveAllPendingInit(s);s=advanceToActor(s,a.id);
     if(opts.pendingGeometry){const caster=makeSyntheticTarget({id:"geometry-caster",fort:0,position:{x:8,y:8}});
       caster.pendingSpellCast={spellId:"enlarge-person",targetId:t.id,casterLevel:5,spellAbility:"int",spellLevel:1,startedRound:s.round,lastChanneledRound:s.round,roundsTotal:1,roundsCompleted:0};
@@ -1773,6 +1773,100 @@ describe("Fleshraker P1B local — authoritative P3 chain and overlap lifecycle"
     expect(pendingLabel(after,gripTag)).toBeUndefined();expect(after.holds??[]).toHaveLength(0);
     expect(after.fleshrakerPounceGrappleLedger?.leases).toHaveLength(0);
     expect(after.log.some(e=>e.tag==="fleshraker-grapple-chain-manual"&&e.manualAdjudication)).toBe(true);
+  });
+  test("P1C: same pinned Hold in later round, P3 succeeds with exactly claw + rake, no attack die or another action",()=>{
+    const f=fixture({rake:true}),pinned=roll(settleTrip(f.s),gripTag);
+    expect(pinned.fleshrakerPinnedRakePractice).toBe(true);
+    let s=advanceToActor(pinned,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    expect(s.round).toBeGreaterThan(pinned.round);const hold=s.holds![0]!;
+    const action=getLegalActions(s).find(a=>a.type==="grapple-damage")!;
+    expect(action.holdId).toBe(hold.id);
+    const before=s.log.length, hp=s.combatants.find(c=>c.id===f.tId)!.hp;
+    s=applyAction(s,action,{nowMs:10000});
+    const tag="fleshraker-leaping-pounce:pinned-rake";
+    expect(pendingLabel(s,tag)?.actorId).toBe(f.aId);
+    expect(s.combatants.find(c=>c.id===f.tId)!.hp).toBe(hp);
+    const result=roll(s,tag,"timeout"),damage=result.log.slice(before).filter(e=>e.type==="damage");
+    expect(damage.map(e=>e.tag)).toEqual(["fleshraker-pinned-claw","fleshraker-pinned-rake"]);
+    expect(damage.every(e=>e.dice?.every(d=>d.sides===6))).toBe(true);
+    expect(result.log.slice(before).some(e=>e.type==="attack"||e.type==="crit")).toBe(false);
+    expect(result.combatants.find(c=>c.id===f.tId)!.hp).toBe(hp-damage.reduce((n,e)=>n+(e.dealt??0),0));
+    expect(result.combatants.find(c=>c.id===f.aId)!.usedStandard).toBe(true);
+    expect(result.holds?.[0]?.id).toBe(hold.id);
+    expect(getLegalActions(result).some(a=>a.type==="grapple-damage")).toBe(false);
+    expect(stripPrivateSummonFields(result).fleshrakerPinnedRakePractice).toBeUndefined();
+  });
+  test("P1C applies RD independently and only the claw's actual wound creates one poison dose",()=>{
+    const f=fixture({rake:true}),pinned=roll(settleTrip(f.s),gripTag);
+    let s=advanceToActor(pinned,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    const target=s.combatants.find(c=>c.id===f.tId)!;target.poisonImmune=false;target.saves.fort=100;
+    for(const rd of [0,1000]){
+      const clone=structuredClone(s), t=clone.combatants.find(c=>c.id===f.tId)!;t.damageReduction=rd;t.damageReductionBypass="—";
+      let result=applyAction(clone,getLegalActions(clone).find(a=>a.type==="grapple-damage")!,{nowMs:10000});
+      result=roll(result,"fleshraker-leaping-pounce:pinned-rake");
+      const damage=result.log.slice(clone.log.length).filter(e=>e.type==="damage");
+      expect(damage).toHaveLength(2);
+      expect(secondaryPoisonDoses(result.combatants.find(c=>c.id===f.tId)!)).toHaveLength(rd?0:1);
+      expect(result.log.slice(clone.log.length).filter(e=>e.type==="save"&&e.sourceAbilityId==="fleshraker-poison")).toHaveLength(rd?0:1);
+      expect(damage.every(e=>rd?e.dealt===0:(e.dealt??0)>0)).toBe(true);
+    }
+  });
+  test("P1C NPC→humano: defesa P3 e falha oposta não causam danos; duas pessoas rolam separadamente",()=>{
+    for(const srcAi of [false,true]){
+      const f=fixture({rake:true,targetHuman:true,sourceAi:srcAi});let s=settleTrip(f.s);
+      while(pendingLabel(s,gripTag))s=roll(s,gripTag);
+      s=advanceToActor(s,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+      const target=s.combatants.find(c=>c.id===f.tId)!;target.bab=1000;const hp=target.hp;
+      const action=getLegalActions(s).find(a=>a.type==="grapple-damage")!;
+      const tag="fleshraker-leaping-pounce:pinned-rake";
+      s=applyAction(s,action,{nowMs:10000,...(srcAi?{aiAuto:true}:{})});
+      expect(pendingLabel(s,tag)?.actorId).toBe(srcAi?f.tId:f.aId);
+      if(!srcAi){s=roll(s,tag);expect(pendingLabel(s,tag)?.actorId).toBe(f.tId);}
+      s=roll(s,tag,"timeout");expect(s.combatants.find(c=>c.id===f.tId)!.hp).toBe(hp);
+      expect(s.log.some(e=>e.tag==="fleshraker-pinned-claw")).toBe(false);
+    }
+  });
+  test("P1C successful opposed pair queues only a single separate human Fortitude after both packets",()=>{
+    const f=fixture({rake:true,targetHuman:true,sourceAi:true});let s=settleTrip(f.s);
+    while(pendingLabel(s,gripTag))s=roll(s,gripTag);
+    s=advanceToActor(s,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    const target=s.combatants.find(c=>c.id===f.tId)!;target.poisonImmune=false;target.saves.fort=100;
+    const hp=target.hp,tag="fleshraker-leaping-pounce:pinned-rake";
+    s=applyAction(s,getLegalActions(s).find(a=>a.type==="grapple-damage")!,{nowMs:10000,aiAuto:true});
+    s=roll(s,tag,"timeout");
+    const packets=s.log.filter(e=>e.tag==="fleshraker-pinned-claw"||e.tag==="fleshraker-pinned-rake");
+    expect(packets).toHaveLength(2);expect(s.combatants.find(c=>c.id===f.tId)!.hp).toBe(hp-packets.reduce((n,e)=>n+(e.dealt??0),0));
+    const saves=s.interactiveRolls!.pending.filter(r=>r.continuation.kind==="monster-poison-save");
+    expect(saves).toHaveLength(1);expect(saves[0]!.actorId).toBe(f.tId);
+    s=applyAction(JSON.parse(JSON.stringify(s)),{type:"resolve-roll",actorId:f.tId,rollRequestId:saves[0]!.id},{nowMs:saves[0]!.deadlineAtMs!+1,rollResolutionSource:"timeout"});
+    expect(secondaryPoisonDoses(s.combatants.find(c=>c.id===f.tId)!)).toHaveLength(1);
+    expect(s.log.filter(e=>e.tag==="fleshraker-pinned-rake")).toHaveLength(1);
+    expect(s.interactiveRolls!.pending).toHaveLength(0);
+  });
+  test("P1C authentic escape then ordinary re-pin cannot resurrect the Bote's later damage right",()=>{
+    const f=fixture({rake:true}),pinned=roll(settleTrip(f.s),gripTag);
+    let s=advanceToActor(pinned,f.tId);s.combatants.find(c=>c.id===f.tId)!.bab=1000;
+    const escape=getLegalActions(s).find(a=>a.type==="grapple-escape"&&a.escapeMethod==="grapple")!;
+    s=applyAction(s,escape);
+    expect(s.holds![0]!.pinned).toBe(false);
+    s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    s.combatants.find(c=>c.id===f.tId)!.bab=0;
+    s=applyAction(s,getLegalActions(s).find(a=>a.type==="grapple-pin")!,{nowMs:10000});
+    const pin=s.interactiveRolls!.pending[0]!;
+    s=applyAction(s,{type:"resolve-roll",actorId:pin.actorId,rollRequestId:pin.id},{nowMs:pin.deadlineAtMs!+1,rollResolutionSource:"timeout"});
+    expect(s.holds![0]!.pinned).toBe(true);
+    s=advanceToActor(s,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+    s=applyAction(s,getLegalActions(s).find(a=>a.type==="grapple-damage")!,{nowMs:10000});
+    expect(pendingLabel(s,"fleshraker-leaping-pounce:pinned-rake")).toBeUndefined();
+  });
+  test("P1C requires original pin and later round; legacy host stays on old damage",()=>{
+    for(const rake of [false,true]){
+      const f=fixture({rake}),pinned=roll(settleTrip(f.s),gripTag);
+      let s=advanceToActor(pinned,f.tId);s=applyAction(s,{type:"end-turn",actorId:f.tId});s=advanceToActor(s,f.aId);
+      if(rake)s.holds![0]!.pinned=false;
+      s=applyAction(s,getLegalActions(s).find(a=>a.type==="grapple-damage")!,{nowMs:10000});
+      expect(pendingLabel(s,"fleshraker-leaping-pounce:pinned-rake")).toBeUndefined();
+    }
   });
   test("old pilot unchanged; no client field or global constructor marker",()=>{
     const f=fixture({pilot:false});const s=settleTrip(f.s);expect(pendingLabel(s,gripTag)).toBeUndefined();expect(s.fleshrakerPounceGrappleLedger).toBeUndefined();

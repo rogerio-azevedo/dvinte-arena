@@ -1336,6 +1336,7 @@ export function startCombat(input: {
   fleshrakerPoisonPractice?: true;
   fleshrakerPounceTripPractice?: true;
   fleshrakerPounceGrapplePractice?: true;
+  fleshrakerPinnedRakePractice?: true;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
   fallImpactEnabled?: boolean;
@@ -1383,6 +1384,7 @@ export function startCombat(input: {
     ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
     ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
     ...(input.fleshrakerPounceTripPractice === true&&input.fleshrakerPounceGrapplePractice===true ? { fleshrakerPounceGrapplePractice:true as const } : {}),
+    ...(input.fleshrakerPounceTripPractice && input.fleshrakerPounceGrapplePractice && input.fleshrakerPoisonPractice && input.fleshrakerPinnedRakePractice ? {fleshrakerPinnedRakePractice:true as const}:{}),
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
     ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
@@ -6213,12 +6215,52 @@ function resolveGrappleEscape(
   }
 }
 
+// P1C — only the exact successful Bote Hold in a NEW isolated practice.
+function pinnedFleshrakerProfiles(state:CombatState,actor:Combatant,action:CombatAction):{claw:AttackProfile;rake:AttackProfile;target:Combatant}|null {
+  if(!state.interactiveRolls?.enabled || !state.fleshrakerPinnedRakePractice || !state.fleshrakerPounceGrapplePractice || !state.fleshrakerPoisonPractice || !hasFleshrakerLeapingPounce(state,actor))return null;
+  const hold=state.holds?.find(h=>h.id===action.holdId&&h.grapplerId===actor.id&&h.targetId===action.targetId&&h.mode==="normal"&&h.pinned&&h.sourceAbilityId===FLESHRAKER_POUNCE_ID&&h.roundStarted<state.round);
+  if(!hold||!state.fleshrakerPounceGrappleLedger?.receipts.some(r=>r.outcome==="pinned"&&r.holdId===hold.id))return null;
+  const idx=state.log.findIndex(e=>e.tag==="fleshraker-pounce-private-grapple"&&e.type==="grapple-pin"&&e.holdId===hold.id&&e.actorId===actor.id&&e.targetId===hold.targetId);
+  if(idx<0||state.log.slice(idx+1).some(e=>e.holdId===hold.id&&e.type==="grapple-escape"&&e.opposed?.winner==="actor"))return null;
+  const target=state.combatants.find(c=>c.id===hold.targetId);
+  if(!target||target.hp<=0||actor.hp<=0||!canAct(actor)||actor.activeTransformation||target.activeTransformation||actor.incorporeal||target.incorporeal||hasFreedomOfMovement(target)||!hasCondition(target,"pinned")||
+    footprintCells(actor.position,actor.size).length!==1||footprintCells(target.position,target.size).length!==1||actor.position.x!==target.position.x||actor.position.y!==target.position.y||
+    isCombatantAirborne(state.map,actor)||isCombatantAirborne(state.map,target)||actor.activeEffects?.some(e=>e.sizeGrowthSnapshot)||target.activeEffects?.some(e=>e.sizeGrowthSnapshot)||
+    resolveRollControllerForCombatant(actor,state.interactiveRolls)==="gm"||resolveRollControllerForCombatant(target,state.interactiveRolls)==="gm")return null;
+  const claw=actor.attacks.find(a=>a.id==="claw-left"&&a.kind==="natural"),rake=fleshrakerChargeRake(state,actor);
+  return claw&&rake?{claw,rake,target}:null;
+}
+
+const FLESHRAKER_PINNED_RAKE_SOURCE="fleshraker-leaping-pounce:pinned-rake";
+function enqueuePinnedFleshrakerCheck(state:CombatState,actor:Combatant,action:CombatAction,rng:Rng,nowMs?:number):boolean{
+  const profiles=pinnedFleshrakerProfiles(state,actor,action),ir=state.interactiveRolls;
+  if(!profiles||!ir?.enabled)return false;
+  const target=profiles.target,ac=resolveRollControllerForCombatant(actor,ir),tc=resolveRollControllerForCombatant(target,ir);
+  const ab=grappleModifier(actor),tb=grappleModifier(target);
+  const common={maneuverKind:"grapple-damage" as const,opposedCheckKind:"grapple" as const,attackerId:actor.id,defenderId:target.id,attackerBonus:ab,defenderBonus:tb,attackerSkillLabel:"Agarrar",defenderSkillLabel:"Agarrar",sourceLabel:FLESHRAKER_PINNED_RAKE_SOURCE,action};
+  if(ac==="player"){
+    enqueuePendingRoll(ir,{kind:"opposed",subkind:"grapple",actor,dieSides:20,bonus:ab,modifiers:[{label:"Agarrar",value:ab}],dcVisibility:"hidden",sourceActorId:target.id,sourceActorName:target.name,
+      title:"Bote Saltador — Garra e Rasgar!",narrative:"Vença o teste oposto de Agarrar para aplicar os dois danos naturais.",nowMs,
+      continuation:{kind:"opposed-dual-human-initiator",...common,defenderModifiers:[{label:"Agarrar",value:tb}],...(tc==="ai"?{autoResolveDefender:true as const}:{})}});
+    return true;
+  }
+  if(ac==="ai"&&tc==="player"){
+    const attackerRoll=rollD20(rng);
+    enqueuePendingRoll(ir,{kind:"opposed",subkind:"grapple",actor:target,dieSides:20,bonus:tb,modifiers:[{label:"Agarrar",value:tb}],dcVisibility:"hidden",sourceActorId:actor.id,sourceActorName:actor.name,
+      title:"Bote Saltador — Resistir à Garra e Rasgar!",narrative:"Role Agarrar contra os danos naturais do Bote.",nowMs,
+      continuation:{kind:"opposed-dual-human-responder",...common,attackerRoll,attackerTotal:attackerRoll+ab}});
+    return true;
+  }
+  return false;
+}
+
 function resolveGrappleDamage(
   state: CombatState,
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
   preResolvedOpposed?: OpposedCheckSummary,
+  pinnedRakeRequested = false,
 ): void {
   const hold = (state.holds ?? []).find(
     (h) =>
@@ -6234,6 +6276,11 @@ function resolveGrappleDamage(
   const oppPenalty = hold.grapplerId === opponent.id && hold.mode === "member" ? -20 : 0;
   const actorBonus = grappleModifier(actor, { memberPenalty: actorPenalty });
   const oppBonus = grappleModifier(opponent, { memberPenalty: oppPenalty });
+  const profiles=pinnedFleshrakerProfiles(state,actor,action);
+  if(pinnedRakeRequested&&(!profiles||preResolvedOpposed?.actorBonus!==actorBonus||preResolvedOpposed?.targetBonus!==oppBonus)){
+    log(state,{type:"monster-ability",actorId:actor.id,targetId:opponent.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:"fleshraker-pinned-rake-manual",manualAdjudication:true,message:"Garra e Rasgar: vínculo ou atributos alterados durante o teste; adjudicação necessária."});
+    return;
+  }
   const check = preResolvedOpposed ?? resolveOpposedCheck(rng, "grapple", actorBonus, oppBonus);
   const summary = formatOpposedCheck({
     actorName: actor.name,
@@ -6273,6 +6320,24 @@ function resolveGrappleDamage(
     opposed: check,
     message: `${actor.name} vence o teste de agarrar contra ${opponent.name} (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
   });
+
+  if(profiles){
+    // One opposed win, two separate physical natural damage packets. No
+    // attack roll, confirmation, Power Attack, fabricated hit or extra action.
+    for(const attack of [profiles.claw,profiles.rake]){
+      if(opponent.hp<=0||isOutOfFight(opponent)||isOutOfFight(actor))break;
+      const expr=effectiveAttackDamageDice(actor,attack),rolled=rollDice(rng,expr),dice=diceFromRolls(parseDice(expr).sides,rolled.rolls);
+      const str=abilityModifier(abilityScore(actor,"str")),effectiveStr=attack.strMultiplier!==undefined&&str>=0?Math.floor(str*attack.strMultiplier):str;
+      const amount=Math.max(1,rolled.total+attack.damageBonus+effectiveStr+activeEffectMeleeDamageBonus(actor,attack));
+      const opts:DamageOptions={damageType:attack.damageType,attackKind:attack.kind,magical:Boolean(attack.magical)||isAttackMagicalFromEffects(actor,attack)||hasMagicNaturalAttacks(actor),...(attack.material?{material:attack.material}:{})};
+      const dealt=hurt(state,opponent,amount,opts),drLabel=appliedDrLabel(opponent,amount,dealt,opts);
+      log(state,{type:"damage",actorId:actor.id,targetId:opponent.id,holdId:hold.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,tag:attack.id==="claw-left"?"fleshraker-pinned-claw":"fleshraker-pinned-rake",dice,bonus:amount-sumDice(dice),total:amount,dealt,...(drLabel?{drLabel}:{}),
+        message:damageText({name:opponent.name,amount,dealt,drLabel,source:attack.name,hp:listedHp(opponent)})});
+      if(attack.id==="claw-left"&&dealt>0)tryPostHitPoison(state,actor,opponent,attack,rng,dealt);
+    }
+    checkEnd(state);
+    return;
+  }
 
   const constrict = findConstrictAbility(actor);
   if (constrict) {
@@ -17081,7 +17146,7 @@ function applyActionImpl(
     }
   } else if (action.type === "grapple-damage") {
     endOrdinaryInvisibility(next, actor);
-    if (tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
+    if (enqueuePinnedFleshrakerCheck(next,actor,chosen,rng,options.nowMs)||tryEnqueueActivePlayerCheck(next, actor, chosen, options)) {
       paused = true;
     } else {
       resolveGrappleDamage(next, actor, chosen, rng);
@@ -18330,7 +18395,7 @@ function interactiveHooks(): InteractiveCombatHooks {
           spendStandardAction(attacker);
           syncMoveFlag(attacker);
         } else if (cont.maneuverKind === "grapple-damage" && cont.action) {
-          resolveGrappleDamage(state, attacker, cont.action, rng, check);
+          resolveGrappleDamage(state, attacker, cont.action, rng, check,cont.sourceLabel===FLESHRAKER_PINNED_RAKE_SOURCE);
           spendStandardAction(attacker);
           syncMoveFlag(attacker);
         } else if (cont.maneuverKind === "grapple-pin" && cont.action) {
@@ -18726,6 +18791,7 @@ export function replayCombat(input: {
   fleshrakerPoisonPractice?: true;
   fleshrakerPounceTripPractice?: true;
   fleshrakerPounceGrapplePractice?: true;
+  fleshrakerPinnedRakePractice?: true;
   aiDifficulty?: AiDifficulty;
   fallImpactEnabled?: boolean;
 }): CombatState {
