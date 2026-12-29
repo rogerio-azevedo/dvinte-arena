@@ -1,3 +1,6 @@
+import {hasAntimagicSuppressionAt} from "../flight";
+import {enqueuePendingRoll,shouldPromptInteractiveRollForCombatant} from "../interactive-rolls/core";
+import {makeRemoveParalysisRetry,removeParalysisRetryBonus,settleRemoveParalysisRetry} from "./remove-paralysis-retry";
 import { removableNegativeLevels } from "../negative-levels";
 import { healCombatantAbilityDamage, healCombatantAbilityDrain } from "../ability-damage";
 import { effectiveSaveBreakdownDetailed, SAVE_LABEL } from "../checks";
@@ -54,6 +57,7 @@ import {
 } from "./p1b-rules";
 
 export interface P1bResolutionHooks {
+  nowMs?: number;
   logFn: (event: Omit<CombatEvent, "seq">) => void;
   spellResistedFn: (
     state: CombatState,
@@ -627,6 +631,7 @@ export function resolveP1bRemoveParalysisEffect(input: {
   const grantedResistanceBonus = count === 1 ? null : count === 2 ? 4 : 2;
 
   for (const target of targets) {
+    if (state.interactiveRolls?.enabled&&hasAntimagicSuppressionAt(state,target)) continue;
     if (hooks.spellResistedFn(state, {...actor, casterLevel:cl}, target, rng, true, spell.id)) continue;
     const matchingEffects = (target.activeEffects ?? []).filter(isRemoveParalysisTargetEffect);
     const zeroScoreParalyzed = isParalyzedByZeroAbilityScore(target);
@@ -677,6 +682,33 @@ export function resolveP1bRemoveParalysisEffect(input: {
         targetId: target.id,
         message: `${actor.name} liberta ${target.name} de paralisia/Lentidão automaticamente (${spell.name}, 1 alvo).`,
       });
+      continue;
+    }
+
+    // Modern hosts: the same P3 permission/timer used by other saves.
+    // Only original effect identifiers and known DCs become server-side requests.
+    if (state.interactiveRolls?.enabled) {
+      let eligible = 0;
+      for (const effect of matchingEffects) {
+        const continuation = makeRemoveParalysisRetry(actor,target,effect,count,rulesVersion);
+        if (!continuation) continue;
+        eligible++;
+        if (shouldPromptInteractiveRollForCombatant(state,target)) {
+          const detail=removeParalysisRetryBonus(state,target,effect,continuation);
+          enqueuePendingRoll(state.interactiveRolls,{
+            kind:"save",subkind:continuation.saveType,actor:target,dieSides:20,
+            bonus:detail.bonus,modifiers:detail.modifiers,dc:continuation.dc,saveType:continuation.saveType,
+            visibility:"owner-and-gm",sourceActorId:actor.id,sourceActorName:actor.name,sourceRef:spell.id,
+            title:`${SAVE_LABEL[continuation.saveType]} — Remover Paralisia`,
+            narrative:`${target.name}: novo teste para se libertar da condição.`,
+            tooltip:`Bônus de resistência +${continuation.resistance}, não acumulativo.`,
+            nowMs:hooks.nowMs,continuation,
+          });
+        } else {
+          settleRemoveParalysisRetry(state,continuation,rng,hooks.logFn,(t,e)=>hooks.onEffectsRemovedFn(state,t,[e],rng));
+        }
+      }
+      if (eligible!==matchingEffects.length||hasBareParalysis)hooks.logFn({type:"info",actorId:actor.id,targetId:target.id,message:`${spell.name}: condição sem CD/tipo original; Mestre deve arbitrar o novo TR.`});
       continue;
     }
 

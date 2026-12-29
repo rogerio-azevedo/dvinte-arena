@@ -1,3 +1,4 @@
+import {liveRemoveParalysisRetry,settleRemoveParalysisRetry} from "../spells/remove-paralysis-retry";
 import { FLESHRAKER_POUNCE_TRIP_SOURCE,isFleshrakerTripEnabled, logPounceGrappleAdjudication } from "../combat/fleshraker-pounce-trip";
 import { FLESHRAKER_POUNCE_ID } from "../combat/fleshraker";
 import { resolveEssenceSave } from "../combat/warlock-essence-save";
@@ -463,6 +464,7 @@ export function reconcilePendingRollsOnState(
       continue;
     }
 
+    if(req.continuation.kind==="remove-paralysis-retry"&&!liveRemoveParalysisRetry(state,req.continuation)){toCancel.push({req,reason:"remove-paralysis-effect-no-longer-valid"});continue;}
     if(req.continuation.kind==="weapon-disruption-save"&&!canResolveDisruption(state,req.continuation)){toCancel.push({req,reason:"weapon-target-no-longer-valid"});continue;}
     if(req.continuation.kind==="spell-instant-death-save"&&!canResolveInstantDeathSave(state,req.continuation)){toCancel.push({req,reason:"spell-target-no-longer-valid"});continue;}
     if(req.continuation.kind==="combat-action-check"&&req.continuation.checkType==="defensive-cast"){
@@ -717,6 +719,11 @@ function resolveSinglePendingRoll(
   let result: CanonicalRollResult;
 
   switch (cont.kind) {
+    case "remove-paralysis-retry": {
+      result=settleRemoveParalysisRetry(state,cont,rng,ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}), (target,e)=>hooks.onP2EffectsRemoved(state,target,[e],rng));
+      if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;
+      break;
+    }
     case "p7-enervation": {
       result=resolveEnervationHostRoll(state,cont,{bonus:req.bonus,dc:req.dc!,modifiers:req.modifiers},rng,ev=>hooks.log(state,{...ev,rollRequestId:req.id,resolutionSource:source}));
       if(fallbackNoticePt)result.fallbackLabelPt=fallbackNoticePt;

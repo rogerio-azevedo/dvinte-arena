@@ -256,7 +256,7 @@ const P0_SPECIFIC_LIMITATIONS: Readonly<Record<string, string>> = {
   "restoration-greater":
     "P1B runtime: handler SRD 3.5 (10 min, todo dano/dreno de todos os atributos, todos os níveis negativos e drenados até 1 semana/NC, fadiga/exaustão/confusão/insanidade, sem restaurar perdas por morte) implementado e testado isoladamente; conjuração bloqueada fail-closed até suporte ao custo obrigatório de 500 XP.",
   "remove-paralysis":
-    "P1B runtime: alcance Curto por NC, até 4 aliados com distância <= 9 m entre quaisquer dois; 1 alvo anula paralisia/lentidão automaticamente, 2 alvos concedem novo TR (+4 resistência), 3–4 alvos novo TR (+2 resistência); preserva paralisia causada por FOR/DES = 0; badge permanece Consulta até homologação integral.",
+    "P1B runtime: alcance Curto por NC, até 4 aliados com distância <= 9 m entre quaisquer dois; 1 alvo anula paralisia/lentidão automaticamente, 2 alvos concedem novo TR (+4 resistência), 3–4 alvos novo TR (+2 resistência); em hosts P3 cada efeito original com CD/tipo conhecido exige rolagem do próprio dono, sem acumular resistência, e efeito sem origem exige arbitragem. Preserva paralisia por FOR/DES = 0; badge Parcial até homologação integral.",
   "remove-blindness-deafness":
     "P1B runtime: toque, escolha exclusiva entre cegueira OU surdez (nunca ambos em uma conjuração), remove causas normais e mágicas inclusive permanentes; não regenera olhos/ouvidos fisicamente perdidos (arbitragem GM) e badge permanece Consulta até homologação integral.",
   "remove-disease":

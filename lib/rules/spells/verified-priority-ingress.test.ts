@@ -28,7 +28,7 @@ test("fifty scoped real QA paths earn only partial, exact modes and no further c
     "dispel-magic-greater": ["arenaOnline"],
     "spell-immunity": ["arenaOnline"],
     "restoration-lesser": ["arenaOnline"],
-    "remove-paralysis": ["arenaOnline"],
+    "remove-paralysis": ["arenaOnline", "gmMesaCombat"],
     "remove-disease": ["arenaOnline"],
     "magic-weapon": ["arenaOnline"],
     "protection-from-evil": ["arenaOnline"],

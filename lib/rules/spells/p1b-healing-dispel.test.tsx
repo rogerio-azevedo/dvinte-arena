@@ -1,3 +1,5 @@
+import {createInteractiveRollsState} from "../interactive-rolls/core";
+import {authorizeRollResolution,projectInteractiveRollsForViewer} from "../interactive-rolls/projection";
 // @vitest-environment jsdom
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
@@ -28,6 +30,7 @@ import {
 import { effectiveSaveBreakdownDetailed } from "../checks";
 import {
   applyAction,
+  expirePendingRolls,
   getLegalActions,
   resolvePreparedSceneBuff,
   startCombat,
@@ -917,6 +920,71 @@ describe("P1B — Limpeza de Condições (Remover Paralisia, Remover Cegueira/Su
     const a2SaveEv = saveEvents.find((e) => e.targetId === a2.id)!;
     // a2 já tinha +2 de resistência; o bônus +4 de Remover Paralisia substitui (+2 líquido), não soma (+6)!
     expect(a2SaveEv.bonus).toBe(a2FortBefore + 2);
+  });
+
+  test.each([2,4])("Remover Paralisia P3: %i alvos, dados próprios, bonus de resistência não acumula, reload/timeout", count=>{
+    const caster=combatantFromBuild({...makeCasterBuild({id:"p3-cleanse",classId:"cleric",level:10,preparedSpells:{"cleric:2":["remove-paralysis","remove-paralysis"]}}),ownerId:"caster-owner"},{x:3,y:3});
+    const allies=Array.from({length:count},(_,i)=>makeAlly("p3-ally-"+i,"Aliado QA "+i,{x:4+i%2,y:3+Math.floor(i/2)},{ownerId:"owner-"+i,conditions:["paralyzed","helpless"],activeEffects:[
+      {id:"qa-hold-"+i,effectSpecId:"spell:hold-person",appliedRound:1,conditions:["paralyzed","helpless"],saveType:"will",dc:18,label:"Imobilizar Pessoa"},
+      {id:"qa-resistance-"+i,effectSpecId:"item:resistance",appliedRound:1,conditions:[],bonusType:"resistance",saveBonus:2,label:"Resistência +2"},
+    ]}));
+    // A target with an additional bare cause cannot lose that cause when Slow ends.
+    const zero=allies[0]!;applyCombatantAbilityDamage(zero,"str",16);
+    let state=forceTurn(startCombat({seed:982,party:[caster,...allies],monsters:[makeEnemy("qa-enemy","QA",{x:20,y:20})],map:OPEN_MAP,rulesVersion:"checks-v3"}),caster.id);
+    state.interactiveRolls=createInteractiveRollsState({enabled:true,defaultTimeoutMs:10000,nowMs:1000,hideSaveDcFromPlayers:true},"combat");
+    const entry=state.combatants.find(h=>h.id===caster.id)!.preparedEntries![0]!;
+    const beforeRng=state.rngState;
+    state=applyAction(state,{type:"cast",actorId:caster.id,spellId:"remove-paralysis",preparedEntryId:entry.entryId,targetId:allies[0]!.id,targetIds:allies.map(x=>x.id)},{nowMs:2000});
+    expect(state.rngState).toBe(beforeRng);
+    const requests=state.interactiveRolls!.pending.filter(x=>x.continuation.kind==="remove-paralysis-retry");
+    expect(requests).toHaveLength(count);
+    for(const req of requests){
+      expect(req.dc).toBe(18);
+      expect(req.dcVisibility).toBe("gm-only");
+      expect(req.modifiers.find(m=>m.label.includes("resistência líquida"))?.value??0).toBe(count===2?2:0);
+      expect(authorizeRollResolution({request:req,requesterRole:"player",requesterUserId:"caster-owner"}).ok).toBe(false);
+      expect(authorizeRollResolution({request:req,requesterRole:"player",requesterUserId:req.authorizedOwnerUserId}).ok).toBe(true);
+    }
+    expect(state.combatants.find(x=>x.id===caster.id)!.preparedEntries!.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entry.entryId]);
+    const projected=projectInteractiveRollsForViewer(state.interactiveRolls!,{viewerRole:"player",viewerUserId:"owner-0"});
+    expect(projected?.pending).toHaveLength(1);expect(projected?.pending[0]?.dc).toBeUndefined();
+    expect(JSON.stringify(projected)).not.toContain("qa-hold-");
+    const first=requests[0]!;
+    state=JSON.parse(JSON.stringify(state));
+    state=applyAction(state,{type:"resolve-roll",actorId:first.actorId,rollRequestId:first.id},{nowMs:3000});
+    expect(state.interactiveRolls!.recentResolved.some(r=>r.id===first.id&&r.resolutionSource==="manual")).toBe(true);
+    expect(state.combatants.find(x=>x.id===zero.id)!.conditions).toContain("paralyzed");
+    const timeout=expirePendingRolls(JSON.parse(JSON.stringify(state)),12001).combat;
+    expect(timeout.interactiveRolls!.pending.filter(r=>r.continuation.kind==="remove-paralysis-retry")).toHaveLength(0);
+    expect(timeout.interactiveRolls!.recentResolved.filter(r=>requests.some(x=>x.id===r.id)&&r.resolutionSource==="timeout")).toHaveLength(count-1);
+    expect(expirePendingRolls(timeout,13000).changed).toBe(false);
+    expect(timeout.combatants.find(x=>x.id===caster.id)!.preparedEntries!.filter(e=>e.spent)).toHaveLength(1);
+    for(const req of requests){
+      const receipt=timeout.interactiveRolls!.recentResolved.find(r=>r.id===req.id)!;
+      const unit=timeout.combatants.find(x=>x.id===req.actorId)!;
+      const effectId=req.continuation.kind==="remove-paralysis-retry"?req.continuation.effectId:"";
+      expect(unit.activeEffects?.some(e=>e.id===effectId)??false).toBe(!receipt.result?.passed);
+      if(req.actorId!==zero.id)expect(unit.conditions.includes("paralyzed")).toBe(!receipt.result?.passed);
+    }
+  });
+
+  test("Remover Paralisia P3 recusa CD ausente, cancela efeito já removido sem RNG ou dano adicional",()=>{
+    const caster=combatantFromBuild({...makeCasterBuild({id:"p3-cleanse-cancel",classId:"cleric",level:10,preparedSpells:{"cleric:2":["remove-paralysis"]}}),ownerId:"caster-owner"},{x:3,y:3});
+    const a=makeAlly("a-unknown","Sem CD",{x:4,y:3},{ownerId:"owner-a",conditions:["paralyzed"],activeEffects:[]});
+    const b=makeAlly("b-known","Com CD",{x:4,y:4},{ownerId:"owner-b",conditions:["paralyzed"],activeEffects:[{id:"hold-b",effectSpecId:"spell:hold-person",appliedRound:1,conditions:["paralyzed"],dc:18,saveType:"will"}]});
+    let state=forceTurn(startCombat({seed:981,party:[caster,a,b],monsters:[makeEnemy("qa-foe","QA",{x:20,y:20})],map:OPEN_MAP,rulesVersion:"checks-v3"}),caster.id);
+    state.interactiveRolls=createInteractiveRollsState({enabled:true,defaultTimeoutMs:10000,nowMs:1000},"combat");
+    const entry=state.combatants.find(x=>x.id===caster.id)!.preparedEntries![0]!;
+    const rng=state.rngState;
+    state=applyAction(state,{type:"cast",actorId:caster.id,spellId:"remove-paralysis",preparedEntryId:entry.entryId,targetId:a.id,targetIds:[a.id,b.id]},{nowMs:2000});
+    expect(state.rngState).toBe(rng);expect(state.interactiveRolls!.pending).toHaveLength(1);
+    const req=state.interactiveRolls!.pending[0]!;
+    expect(req.actorId).toBe(b.id);expect(state.log.some(e=>/Mestre deve arbitrar/.test(e.message))).toBe(true);
+    expect(state.combatants.find(x=>x.id===a.id)!.conditions).toContain("paralyzed");
+    const liveB=state.combatants.find(x=>x.id===b.id)!;liveB.activeEffects=[];liveB.conditions=[];
+    const done=expirePendingRolls(JSON.parse(JSON.stringify(state)),13000).combat;
+    expect(done.interactiveRolls!.recentResolved.find(r=>r.id===req.id)?.status).toBe("cancelled");
+    expect(done.rngState).toBe(rng);expect(done.combatants.find(x=>x.id===caster.id)!.preparedEntries![0]!.spent).toBe(true);
   });
 
   test("remove-blindness-deafness cura apenas a escolha selecionada (cegueira OU surdez), e remove-disease cura doenças normais e testa NC em especiais", () => {
