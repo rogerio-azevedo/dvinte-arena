@@ -1,8 +1,8 @@
-/** P1B domain checkpoint, NOT connected to any host.
+/** P1B domain contract; runtime adapter is limited to isolated local training.
  * Monster Manual III pp.40–41: after a successful free trip during Leaping
  * Pounce, one opposed grapple either pins the foe or leaves it prone in the
  * Fleshraker's square. Failed grapple is physical occupancy, never a Hold.
- * The envelope is private until P3/exit lifecycle/projection are wired. */
+ * The envelope remains private; current local adapter owns its lifecycle. */
 import {sizeDifference} from "../character";
 import {canAct,hasCondition,isOutOfFight} from "../conditions";
 import {restoreRng} from "../dice";
@@ -10,7 +10,7 @@ import {canOccupySpace3D} from "../flight";
 import {canCombatantMeleeReach,combatantElevationFeet,isCombatantAirborne} from "../terrain";
 import {hasBlockingPendingRolls,resolveRollControllerForCombatant} from "../interactive-rolls/core";
 import {hasFreedomOfMovement} from "../spells/p1a-rules";
-import type {Combatant,CombatEvent,CombatState,Hold,Position,Size} from "../types";
+import type {Combatant,CombatEvent,CombatState,Hold,OpposedCheckSummary,Position,Size} from "../types";
 import {FLESHRAKER_POUNCE_ID,hasFleshrakerLeapingPounce} from "./fleshraker";
 import {FLESHRAKER_POUNCE_TRIP_SOURCE} from "./fleshraker-pounce-trip";
 import {formatOpposedCheck} from "./log-text";
@@ -36,19 +36,17 @@ export interface PounceGrappleReceipt {
   outcome:"pinned"|"prone-overlap";
   holdId?:string;
 }
-interface ChargeWitness {
+export interface ChargeWitness {
   seed:number;round:number;turnIndex:number;actionIndex:number;logStart:number;sourceId:string;targetId:string;
 }
-export interface PrivatePounceGrappleEnvelope {
-  combat:CombatState;
-  /** Outside CombatState until the host owns lifecycle/projection/serialization. */
-  ledger:{
+export interface PounceGrappleLedger {
     version:"fleshraker-pounce-grapple-v1";
     witness:ChargeWitness|null;
     receipts:PounceGrappleReceipt[];
     leases:PounceOverlapLease[];
-  };
+    pendingPlan?:PounceGrapplePlan;
 }
+export interface PrivatePounceGrappleEnvelope {combat:CombatState;ledger:PounceGrappleLedger;}
 export interface PounceGrapplePlan {
   version:"fleshraker-pounce-grapple-plan-v1";
   id:string;
@@ -82,7 +80,7 @@ const occupiesPair=(s:CombatState,a:Combatant,t:Combatant,anchor:Position,elevat
 };
 const occupiesOwn=(s:CombatState,a:Combatant)=>{const v=canOccupySpace3D(s,a,a.position,combatantElevationFeet(s.map,a));return v.ok&&v.grounded;};
 
-export function emptyPrivatePounceGrapple(beforeCharge:CombatState,combat:CombatState):PrivatePounceGrappleEnvelope{
+export function capturePrivatePounceCharge(beforeCharge:CombatState,combat:CombatState):ChargeWitness|null{
   // A host must capture the immutable authoritative pre-charge state. A
   // prone foe and an old trip in the log can NEVER authorize a new grapple.
   const actionIndex=beforeCharge.actionLog.length,logStart=beforeCharge.log.length,action=combat.actionLog[actionIndex];
@@ -90,8 +88,10 @@ export function emptyPrivatePounceGrapple(beforeCharge:CombatState,combat:Combat
     beforeCharge.initiative[beforeCharge.turnIndex]?.id===action?.actorId&&action?.type==="charge"&&Boolean(action.targetId)&&
     JSON.stringify(beforeCharge.actionLog)===JSON.stringify(combat.actionLog.slice(0,actionIndex))&&
     JSON.stringify(beforeCharge.log)===JSON.stringify(combat.log.slice(0,logStart));
-  const witness:ChargeWitness|null=valid?{seed:combat.seed,round:combat.round,turnIndex:combat.turnIndex,actionIndex,logStart,sourceId:action!.actorId,targetId:action!.targetId!}:null;
-  return {combat:structuredClone(combat),ledger:{version:"fleshraker-pounce-grapple-v1",witness,receipts:[],leases:[]}};
+  return valid?{seed:combat.seed,round:combat.round,turnIndex:combat.turnIndex,actionIndex,logStart,sourceId:action!.actorId,targetId:action!.targetId!}:null;
+}
+export function emptyPrivatePounceGrapple(beforeCharge:CombatState,combat:CombatState):PrivatePounceGrappleEnvelope{
+  return {combat:structuredClone(combat),ledger:{version:"fleshraker-pounce-grapple-v1",witness:capturePrivatePounceCharge(beforeCharge,combat),receipts:[],leases:[]}};
 }
 
 /** Consume only an actual successful P1A trip with charge/damage evidence.
@@ -147,8 +147,8 @@ export function preparePrivatePounceGrapple(envelope:PrivatePounceGrappleEnvelop
     sourceBonus:grappleModifier(source),targetBonus:grappleModifier(target)}};
 }
 
-/** First private execution gate is AI vs AI only. Human P3 requires a
- * separate canonical continuation and may not call this automatic resolver.
+/** Direct private execution is AI vs AI only. Human P3 uses a
+ * separate canonical continuation in the local adapter, not this resolver.
  * No public ingress or CombatState mutation. */
 export function settlePrivateAiPounceGrapple(envelope:PrivatePounceGrappleEnvelope,plan:PounceGrapplePlan):{ok:true;next:PrivatePounceGrappleEnvelope;receipt:PounceGrappleReceipt}|Failure{
   const prepared=preparePrivatePounceGrapple(envelope);
@@ -158,9 +158,18 @@ export function settlePrivateAiPounceGrapple(envelope:PrivatePounceGrappleEnvelo
   const src=s.combatants.find(a=>a.id===plan.sourceId)!,dst=s.combatants.find(a=>a.id===plan.targetId)!;
   if(resolveRollControllerForCombatant(src,s.interactiveRolls!)!=="ai"||resolveRollControllerForCombatant(dst,s.interactiveRolls!)!=="ai")return fail("p3-required");
   const next=structuredClone(envelope),combat=next.combat;
-  const source=combat.combatants.find(a=>a.id===plan.sourceId)!,target=combat.combatants.find(a=>a.id===plan.targetId)!;
   const rng=restoreRng(combat.rngState),check=resolveOpposedCheck(rng,"grapple",plan.sourceBonus,plan.targetBonus);
   combat.rngState=rng.state();
+  const receipt=commitCanonicalPounceGrapple(combat,next.ledger,plan,check);
+  return {ok:true,next,receipt};
+}
+
+/** Internal canonical settlement. Receives the already resolved opposed
+ * summary only from the approved AI/P3 runtime. Never expose as an action. */
+export function commitCanonicalPounceGrapple(combat:CombatState,ledger:PounceGrappleLedger,plan:PounceGrapplePlan,check:OpposedCheckSummary):PounceGrappleReceipt{
+  if(check.kind!=="grapple"||check.actorBonus!==plan.sourceBonus||check.targetBonus!==plan.targetBonus||
+    ledger.receipts.some(r=>r.id===plan.id))throw Error("Recibo de Agarrar do Bote inválido.");
+  const source=combat.combatants.find(a=>a.id===plan.sourceId)!,target=combat.combatants.find(a=>a.id===plan.targetId)!;
   target.position={...plan.anchor};
   let receipt:PounceGrappleReceipt;
   if(check.winner==="actor"){
@@ -173,26 +182,25 @@ export function settlePrivateAiPounceGrapple(envelope:PrivatePounceGrappleEnvelo
     syncGrappledConditions(combat);
     receipt={id:plan.id,outcome:"pinned",holdId:hold.id};
   }else{
-    next.ledger.leases.push({version:"fleshraker-pounce-overlap-v1",id:plan.id,sourceId:source.id,targetId:target.id,anchor:{...plan.anchor},
+    ledger.leases.push({version:"fleshraker-pounce-overlap-v1",id:plan.id,sourceId:source.id,targetId:target.id,anchor:{...plan.anchor},
       targetPreviousPosition:{...plan.targetPreviousPosition},elevationFeet:plan.elevationFeet,sourceSize:plan.sourceSize,targetSize:plan.targetSize,
       ...(plan.sourceFormIdentity?{sourceFormIdentity:plan.sourceFormIdentity}:{}),...(plan.targetFormIdentity?{targetFormIdentity:plan.targetFormIdentity}:{}),round:plan.round,turnIndex:plan.turnIndex});
     receipt={id:plan.id,outcome:"prone-overlap"};
   }
-  next.ledger.receipts.push(receipt);
+  ledger.receipts.push(receipt);
   const summary=formatOpposedCheck({actorName:source.name,targetName:target.name,actorRoll:check.actorRoll,actorBonus:check.actorBonus,actorTotal:check.actorTotal,
     targetRoll:check.targetRoll!,targetBonus:check.targetBonus!,targetTotal:check.targetTotal!,rerolls:check.rerolls});
   combat.log.push({seq:(combat.log.at(-1)?.seq??combat.log.length)+1,type:receipt.outcome==="pinned"?"grapple-pin":"grapple-fail",tag:"fleshraker-pounce-private-grapple",
     actorId:source.id,targetId:target.id,sourceAbilityId:FLESHRAKER_POUNCE_ID,...(receipt.holdId?{holdId:receipt.holdId}:{}),
     dice:[{sides:20,value:check.actorRoll}],bonus:check.actorBonus,total:check.actorTotal,opposed:check,
     message:receipt.outcome==="pinned"?`Bote Saltador imobilizou ${target.name}. ${summary}.`:`Bote Saltador não agarrou ${target.name}; permanece caído no espaço do Fleshraker. ${summary}.`});
-  return {ok:true,next,receipt};
+  return receipt;
 }
 
 /** Observe an already completed, legal departure, never move a body here.
  * A still-overlapping shape/terrain change blocks further authoring until
  * the host can adjudicate it. No general movement exception is enabled. */
-export function reconcilePrivatePounceOverlap(envelope:PrivatePounceGrappleEnvelope):{ok:true;next:PrivatePounceGrappleEnvelope}|Failure{
-  const {combat:s,ledger}=envelope;
+export function inspectPounceOverlap(s:CombatState,ledger:PounceGrappleLedger):{ok:true;leases:PounceOverlapLease[]}|Failure{
   const retain:PounceOverlapLease[]=[];
   for(const lease of ledger.leases){
     const source=s.combatants.find(a=>a.id===lease.sourceId),target=s.combatants.find(a=>a.id===lease.targetId);
@@ -209,5 +217,10 @@ export function reconcilePrivatePounceOverlap(envelope:PrivatePounceGrappleEnvel
       !occupiesPair(s,source,target,lease.anchor,lease.elevationFeet))return fail("overlap-adjudication-required");
     retain.push(lease);
   }
-  return {ok:true,next:{combat:structuredClone(s),ledger:{...structuredClone(ledger),leases:structuredClone(retain)}}};
+  return {ok:true,leases:retain};
+}
+export function reconcilePrivatePounceOverlap(envelope:PrivatePounceGrappleEnvelope):{ok:true;next:PrivatePounceGrappleEnvelope}|Failure{
+  const inspected=inspectPounceOverlap(envelope.combat,envelope.ledger);
+  if(!inspected.ok)return inspected;
+  return {ok:true,next:{combat:structuredClone(envelope.combat),ledger:{...structuredClone(envelope.ledger),leases:structuredClone(inspected.leases)}}};
 }

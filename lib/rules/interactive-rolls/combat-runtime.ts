@@ -2523,7 +2523,7 @@ function resolveSinglePendingRoll(
         ...(fallbackNoticePt ? { fallbackNoticePt } : {}),
         message: `${msg}${fallbackSuffix}`,
       });
-      if(pounceTrip&&!targetDefended)logPounceGrappleAdjudication(attacker,target,ev=>hooks.log(state,ev));
+      if(pounceTrip&&!targetDefended)logPounceGrappleAdjudication(attacker,target,ev=>hooks.log(state,ev),state.fleshrakerPounceGrapplePractice===true);
       result = {
         naturalRolls: [check.targetRoll!],
         natural: check.targetRoll!,

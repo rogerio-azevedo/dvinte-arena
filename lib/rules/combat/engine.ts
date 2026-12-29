@@ -28,6 +28,7 @@ import { ENLARGE_SELF_D1,validCarryStructure,enlargeCarryInitiativeStats,require
 import { archiveResolvedRoll } from "../interactive-rolls/core";
 import { ALIGN_WEAPON_LABELS, ALIGN_WEAPON_POLES, alignWeaponInstance, alignWeaponError, alignedWeaponDrTags, alignedWeaponEffect } from "../spells/align-weapon-runtime";
 import {clearFleshrakerTrainingDosesAtFreshEncounter,recordFleshrakerSecondaryPoisonDose,takeDueFleshrakerSecondaryPoisonDose,FLESHRAKER_SECONDARY_POISON_ID,FLESHRAKER_SECONDARY_POISON_LABEL} from "./fleshraker-secondary-poison";
+import {FLESHRAKER_POUNCE_GRAPPLE_SOURCE,advanceLocalPounceGrapple,localPounceOverlapActionBlocked,reconcileLocalPounceLeases,settleLocalPounceGrappleP3} from "./fleshraker-pounce-grapple-runtime";
 import {FLESHRAKER_POUNCE_TRIP_SOURCE,tryTrainingPounceTrip,logPounceGrappleAdjudication} from "./fleshraker-pounce-trip";
 import {isFleshrakerMm3Actor,canUseFleshrakerSecondary,recordFleshrakerSecondaryAttempt,selectFleshrakerSteps,hasFleshrakerLeapingPounce,fleshrakerChargeRake,hasFleshrakerPostChargeTripWitness,FLESHRAKER_POUNCE_ID} from "./fleshraker";
 import {startR4RuntimeAfterDebit,type R4RuntimeHostContext} from "../spells/r4-host-runtime";
@@ -1333,6 +1334,7 @@ export function startCombat(input: {
   catalogRevision?: string;
   fleshrakerPoisonPractice?: true;
   fleshrakerPounceTripPractice?: true;
+  fleshrakerPounceGrapplePractice?: true;
   aiDifficulty?: AiDifficulty;
   endPolicy?: "auto" | "manual-gm";
   fallImpactEnabled?: boolean;
@@ -1379,6 +1381,7 @@ export function startCombat(input: {
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
     ...(input.fleshrakerPoisonPractice === true ? { fleshrakerPoisonPractice: true as const } : {}),
     ...(input.fleshrakerPounceTripPractice === true ? { fleshrakerPounceTripPractice: true as const } : {}),
+    ...(input.fleshrakerPounceTripPractice === true&&input.fleshrakerPounceGrapplePractice===true ? { fleshrakerPounceGrapplePractice:true as const } : {}),
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
     ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
     ...(input.fallImpactEnabled === true ? { fallImpactEnabled: true as const } : {}),
@@ -12894,6 +12897,10 @@ function resolveMonsterAbility(
 }
 
 export function getLegalActions(state: CombatState, actorId?: string): CombatAction[] {
+  const actions=getLegalActionsImpl(state,actorId);
+  return state.fleshrakerPounceGrapplePractice&&state.fleshrakerPounceGrappleLedger?.leases.length?actions.filter(a=>!localPounceOverlapActionBlocked(state,a)):actions;
+}
+function getLegalActionsImpl(state: CombatState, actorId?: string): CombatAction[] {
   if (state.status !== "active") return [];
   if (hasBlockingPendingRolls(state)) return [];
   if (state.pendingHellfireShield) {
@@ -15910,10 +15917,12 @@ export function applyAction(
   const previousOptions = activeActionOptions;
   activeActionOptions = options;
   try {
+    if(localPounceOverlapActionBlocked(state,action))throw Error("Saia do espaço compartilhado do Bote antes desta ação.");
     const result=applyActionImpl(state, action, options);
     markThrownMovement(state,result);
     reconcileEnlargePersonSuppression(result,ev=>log(result,ev));
     reconcileWeaponAlignmentInCombat(result);
+    advanceLocalPounceGrapple(state,result,action,options.nowMs);
     return result;
   } finally {
     activeActionOptions = previousOptions;
@@ -18296,6 +18305,7 @@ function interactiveHooks(): InteractiveCombatHooks {
       }
     },
     executeDualHumanOpposedOutcome: (state, attacker, defender, cont, check, rng) => {
+      if(cont.sourceLabel===FLESHRAKER_POUNCE_GRAPPLE_SOURCE)return {summaryPt:settleLocalPounceGrappleP3(state,attacker.id,defender.id,check)};
       const prevOpts = activeActionOptions;
       activeActionOptions = { ...(prevOpts ?? {}), bypassInteractivePrompt: true };
       const logStart = state.log.length;
@@ -18349,7 +18359,7 @@ function interactiveHooks(): InteractiveCombatHooks {
               opposed: check,
               message: `${defender.name} foi derrubado (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
             });
-            if(pounceTrip)logPounceGrappleAdjudication(attacker,defender,ev=>log(state,ev));
+            if(pounceTrip)logPounceGrappleAdjudication(attacker,defender,ev=>log(state,ev),state.fleshrakerPounceGrapplePractice===true);
           } else {
             log(state, {
               type: "trip-fail",
@@ -18521,6 +18531,7 @@ export function reconcileCombatPendingRolls(
     if (!changed) return { combat: state, changed: false };
     next.rngState = rng.state();
     checkEnd(next);
+    reconcileLocalPounceLeases(next);
     return { combat: next, changed: true };
   } finally {
     activeActionOptions = prevOpts;
@@ -18706,6 +18717,7 @@ export function replayCombat(input: {
   catalogRevision?: string;
   fleshrakerPoisonPractice?: true;
   fleshrakerPounceTripPractice?: true;
+  fleshrakerPounceGrapplePractice?: true;
   aiDifficulty?: AiDifficulty;
   fallImpactEnabled?: boolean;
 }): CombatState {
