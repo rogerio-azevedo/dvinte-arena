@@ -90,6 +90,8 @@ async function select(p,converted,label,before,readBefore){
 }
 try{
  for(const width of [1280,390]){
+  // Respect the production sign-in throttle between independent viewport scenarios.
+  if(width===390) await delay(65000);
   const converted=width===390,userSolo=await user("QA Story Solo"),party=builds([userSolo,userSolo,userSolo],converted),globalBefore=await persistBuilds(party);
   const p=await account(userSolo,width);p.width=width;p.kind="solo";
   const before={...createInitialCampaignSave(party,now()),phase:"chapter_intro",prologueCompleted:true,partyVitals:injured(party)};const selected=choice(before,converted);
