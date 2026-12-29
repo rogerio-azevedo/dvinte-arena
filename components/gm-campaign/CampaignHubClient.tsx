@@ -44,6 +44,7 @@ import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
 import { createCampaignHeroSheetCallbacks } from "@/lib/client/gm-hero-sheet";
 import { CampaignArtifactsPanel } from "./CampaignArtifactsPanel";
+import { CampaignCompanionEquipmentPanel } from "./CampaignCompanionEquipmentPanel";
 import { CampaignJournalPanel } from "./CampaignJournalPanel";
 import { CampaignOverviewPanel } from "./CampaignOverviewPanel";
 import { ChapterOrganizer } from "./ChapterOrganizer";
@@ -1945,47 +1946,57 @@ export function CampaignHubClient({
                 const hubVitals = detail.myHero.vitals;
                 const hubBaseHp = summarizeBuild(detail.myHero.build).hp;
                 return (
-                  <CharacterSheet
-                    build={detail.myHero.build}
-                    editable
-                    featsEditable
-                    alignmentEditable
-                    tokenEditable
-                    approvedPrestigeAlignmentExceptions={
-                      detail.myHero.approvedPrestigeAlignmentExceptions
-                    }
-                    combat={
-                      hubVitals
-                        ? {
-                            hp: hubVitals.currentHp,
-                            maxHp: hubVitals.maxHpSnapshot ?? hubBaseHp,
-                            spells: [],
-                            vitals: hubVitals,
-                            context: "campaign-hub",
-                            viewerRole: "owner",
-                            revision: hubVitals.updatedAt,
-                          }
-                        : null
-                    }
-                    campaignArtifacts={playerArtifacts?.ownedArtifacts}
-                    campaignRevelations={playerArtifacts?.revelations}
-                    {...heroCallbacks}
-                    onChanged={(nextBuild) => {
-                      setDetail((prev) =>
-                        prev && prev.myHero
+                  <>
+                    <CharacterSheet
+                      build={detail.myHero.build}
+                      editable
+                      featsEditable
+                      alignmentEditable
+                      tokenEditable
+                      approvedPrestigeAlignmentExceptions={
+                        detail.myHero.approvedPrestigeAlignmentExceptions
+                      }
+                      combat={
+                        hubVitals
                           ? {
-                              ...prev,
-                              myHero: {
-                                ...prev.myHero,
-                                name: nextBuild.name,
-                                level: nextBuild.level,
-                                build: nextBuild,
-                              },
+                              hp: hubVitals.currentHp,
+                              maxHp: hubVitals.maxHpSnapshot ?? hubBaseHp,
+                              spells: [],
+                              vitals: hubVitals,
+                              context: "campaign-hub",
+                              viewerRole: "owner",
+                              revision: hubVitals.updatedAt,
                             }
-                          : prev,
-                      );
-                    }}
-                  />
+                          : null
+                      }
+                      campaignArtifacts={playerArtifacts?.ownedArtifacts}
+                      campaignRevelations={playerArtifacts?.revelations}
+                      {...heroCallbacks}
+                      onChanged={(nextBuild) => {
+                        setDetail((prev) =>
+                          prev && prev.myHero
+                            ? {
+                                ...prev,
+                                myHero: {
+                                  ...prev.myHero,
+                                  name: nextBuild.name,
+                                  level: nextBuild.level,
+                                  build: nextBuild,
+                                },
+                              }
+                            : prev,
+                        );
+                      }}
+                    />
+                    {detail.id === campaignId && (
+                      <CampaignCompanionEquipmentPanel
+                        key={`${detail.id}:${detail.myHero.id}:${detail.you}`}
+                        heroId={detail.myHero.id}
+                        ownerUserId={detail.you}
+                        onOwnerEconomyChanged={() => { void load(); }}
+                      />
+                    )}
+                  </>
                 );
               })()}
             </section>
