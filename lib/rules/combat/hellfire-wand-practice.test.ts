@@ -52,3 +52,35 @@ test("rejects other owner, insufficient UMD, inaccessible scope, held weapon/no 
  expect(()=>executeCertifiedHellfireWandPractice({...build,skillRanks:{...build.skillRanks,"use-magic-device":0}},state,hostInput,0)).toThrow();
  expect(JSON.stringify(state)).toBe(before);
 });
+
+import {commitLocalHellfireWandPractice,dispatchLocalHellfireWandPractice,getLocalHellfireWandActions,LOCAL_HELLFIRE_WAND_JOURNAL,localHellfireAcceptsOrdinaryAction,restoreLocalHellfireWandPractice,startLocalHellfireWandPractice} from "@/lib/game/local-hellfire-wand-host";
+function memoryStorage(){const m=new Map<string,string>();return {getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v);},removeItem:(k:string)=>{m.delete(k);}};}
+test("opt-in local host selects exact wand, writes journal before restore, tracks depleted instance and requires real stow",()=>{
+ const {state,actorId,targetId,build}=fixture();const storage=memoryStorage();
+ expect(startLocalHellfireWandPractice(state,[build],storage,"run",false)).toBe(state);
+ // One remaining charge in wand-one, another physical wand stays unchanged.
+ owner(state,actorId).consumableInstances![0]!.charges=1;
+ const b={...build,inventoryInstances:build.inventoryInstances!.map(i=>i.instanceId==="wand-one"?{...i,charges:1}:i)};
+ const base=JSON.stringify(b),s=startLocalHellfireWandPractice(state,[b],storage,"run",true);
+ expect(s.localHellfireWandPractice).toBeTruthy();
+ const acts=getLocalHellfireWandActions(s,actorId);expect(acts.map(a=>a.consumableInstanceId)).toEqual(["wand-one","wand-two"]);
+ const action=acts[0]!;expect(()=>applyAction(s,action)).toThrow();
+ const launched=commitLocalHellfireWandPractice(s,dispatchLocalHellfireWandPractice(s,action),storage);
+ expect(owner(launched,targetId).hp).toBeLessThan(100);expect(owner(launched,actorId).consumableInstances!.map(i=>i.charges)).toEqual([0,3]);
+ expect(launched.localHellfireWandPractice?.heldInstanceId).toBe("wand-one");
+ expect(getLocalHellfireWandActions(launched,actorId)).toEqual([]);
+ expect(localHellfireAcceptsOrdinaryAction(launched,{type:"cast",actorId,spellId:"magic-missile"})).toBe(false);
+ expect(localHellfireAcceptsOrdinaryAction(launched,{type:"end-turn",actorId})).toBe(true);
+ expect(restoreLocalHellfireWandPractice(JSON.parse(JSON.stringify(launched)),storage,true)).toEqual(JSON.parse(JSON.stringify(launched)));
+ expect(()=>restoreLocalHellfireWandPractice(s,storage,true)).toThrow();
+ expect(()=>restoreLocalHellfireWandPractice(launched,storage,false)).toThrow();
+ expect(commitLocalHellfireWandPractice(s,dispatchLocalHellfireWandPractice(s,action),storage)).toEqual(launched);
+ expect(()=>dispatchLocalHellfireWandPractice(launched,action)).toThrow();
+ let next=commitLocalHellfireWandPractice(launched,applyAction(launched,{type:"end-turn",actorId}),storage);
+ if(next.initiative[next.turnIndex]?.id!==actorId)next=commitLocalHellfireWandPractice(next,applyAction(next,{type:"end-turn",actorId:next.initiative[next.turnIndex]!.id}),storage);
+ const stow=getLocalHellfireWandActions(next,actorId).find(a=>a.type==="hellfire-practice-stow");expect(stow).toBeTruthy();
+ const stowed=commitLocalHellfireWandPractice(next,dispatchLocalHellfireWandPractice(next,stow!),storage);
+ expect(stowed.localHellfireWandPractice?.heldInstanceId).toBeUndefined();expect(owner(stowed,actorId).usedMove).toBe(true);expect(owner(stowed,actorId).usedStandard).toBe(false);
+ expect(getLocalHellfireWandActions(stowed,actorId)).toEqual([]);expect(JSON.stringify(b)).toBe(base);
+ storage.removeItem(LOCAL_HELLFIRE_WAND_JOURNAL);expect(()=>restoreLocalHellfireWandPractice(stowed,storage,true)).toThrow();
+});

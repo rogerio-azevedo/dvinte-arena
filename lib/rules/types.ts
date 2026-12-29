@@ -1284,6 +1284,8 @@ export type CombatActionType =
   | "use-item"
   | "major-cloak-command"
   | "throw-weapon"
+  | "hellfire-practice-enlarge"
+  | "hellfire-practice-stow"
   | "dancing-practice-launch"
   | "dancing-practice-retrieve"
   | "weapon-defending-allocation"
@@ -2203,6 +2205,8 @@ export interface CombatState {
   fleshrakerPoisonPractice?: true;
   /** Local isolated journal only; never initialized or accepted by server modes. */
   localDancingPractice?: import("../game/local-dancing-practice").LocalDancingPracticeHost;
+  /** Local-only explicit Hellfire training resource/custody journal. */
+  localHellfireWandPractice?: import("../game/local-hellfire-wand-host").LocalHellfireWandPracticeHost;
   roundItemContext?: import("./equipment-property-runtime/major-cloak-runtime").RoundItemCombatContext;
   /** Host opt-in only; no general UI/API ingress until daily/transfer QA. */
   alignWeaponPilot?: true;
