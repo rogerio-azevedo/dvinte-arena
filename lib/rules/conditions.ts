@@ -409,6 +409,7 @@ export interface DamageOptions {
   damageType?: AttackProfile["damageType"];
   /** Material especial da arma (ferro frio, adamante, prata). */
   material?: WeaponMaterial;
+  adamantineDrBypass?: boolean;
   /** Modalidade de ataque (usado por Proteção contra Flechas: RD 10/mágico apenas para `ranged`). */
   attackKind?: AttackProfile["kind"];
   weaponAlignmentTags?: readonly ("good"|"evil"|"lawful"|"chaotic")[];

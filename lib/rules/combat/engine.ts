@@ -1,3 +1,4 @@
+import {kiStrikeDrQualifiers} from "../equipment-property-runtime/ki-strike-runtime";
 import {GHOST_TOUCH_ID,SEEKING_ID,incorporealTarget,incorporealWeaponGate,isVersionedManufacturedPhysical,validWeaponV11Certificate} from "../equipment-property-runtime/weapon-v11-riders";
 import { availableThrow,dropOrLaunch,markThrownMovement,settleReturningAtTurnStart } from "../equipment-property-runtime/weapon-v12-throwing";
 import { BRILLIANT_ENERGY_ID, MIGHTY_CLEAVING_ID, brilliantEnergyTarget, validWeaponV10Certificate } from "../equipment-property-runtime/weapon-v10-riders";
@@ -4589,15 +4590,17 @@ function resolveAttack(
   const vorpal = !suppressWeaponRiders&&!nonlethal ? vorpalOutcome(attacker,attack,target,d20,weaponConfirmation) : "none";
   const alignAuthorization=state.alignWeaponMesaRunId ? attacker.activeEffects?.some(e=>e.alignedWeapon?.instanceId===attack.equipmentPhysicalInstanceId&&e.mesaAlignWeaponCarry&&state.alignWeaponMesaVerifiedEffects?.[attacker.id]?.includes(e.id)) : state.alignWeaponPilot;
   const alignedTags = alignAuthorization ? alignedWeaponDrTags(attacker,attack,hasAntimagicSuppressionAt(state,attacker)) : [];
-  const weaponAlignmentTags = [...new Set([...(equipmentV2Hit?.alignmentBypass ?? []),...alignedTags])];
+  const ki=kiStrikeDrQualifiers(attacker,attack,hasAntimagicSuppressionAt(state,attacker)||hasAntimagicSuppressionAt(state,target));
+  const weaponAlignmentTags = [...new Set([...(equipmentV2Hit?.alignmentBypass ?? []),...alignedTags,...(ki.lawful?["lawful" as const]:[])])];
   const attackDamageOpts: DamageOptions = {
     ...(weaponAlignmentTags.length ? {weaponAlignmentTags} : {}),
     damageType: attack.damageType,
     attackKind: attack.kind,
     magical:
-      Boolean(attack.magical) ||
+      Boolean(attack.magical) || ki.magic ||
       isAttackMagicalFromEffects(attacker, attack) ||
       (attack.kind === "natural" && hasMagicNaturalAttacks(attacker)),
+    ...(ki.adamantine?{adamantineDrBypass:true}:{}),
     ...(attack.material ? { material: attack.material } : {}),
   };
   let dealt = 0;
