@@ -480,6 +480,8 @@ export function computeP2SpellConcealment(
     strikesEthereal?: boolean;
     enforceInvisibility?: boolean;
     isRangedAttackRoll?: boolean;
+    /** Seeking removes actual miss chances, not physical separation between planes. */
+    seekingWeapon?: boolean;
   } = {},
 ): P2ConcealmentResult {
   let best: P2ConcealmentResult = {
@@ -490,6 +492,7 @@ export function computeP2SpellConcealment(
     fromFog: false,
   };
   const take = (candidate: P2ConcealmentResult) => {
+    if (opts.seekingWeapon&&!candidate.fromBlink)return;
     if (candidate.percent > best.percent) best = candidate;
   };
 
