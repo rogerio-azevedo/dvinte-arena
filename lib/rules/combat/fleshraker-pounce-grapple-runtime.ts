@@ -14,9 +14,15 @@ const newLedger=():PounceGrappleLedger=>({version:"fleshraker-pounce-grapple-v1"
 const requestIsGrapple=(r:NonNullable<CombatState["interactiveRolls"]>["pending"][number])=>"sourceLabel" in r.continuation&&r.continuation.sourceLabel===FLESHRAKER_POUNCE_GRAPPLE_SOURCE;
 const bodyStable=(c:Combatant)=>footprintCells(c.position,c.size).length===1&&!c.activeTransformation&&!c.pendingSpellCast&&!c.sizeGrowthRepairRequired&&
   !c.activeEffects?.some(e=>e.sizeGrowthSnapshot||e.grantsFlight);
-const localGeometry=(s:CombatState,plan:PounceGrapplePlan)=>[plan.sourceId,plan.targetId].every(id=>{
-  const c=s.combatants.find(a=>a.id===id);return Boolean(c&&bodyStable(c));
-});
+const geometrySpellId=(id:string|undefined)=>Boolean(id&&/^(?:enlarge-person|reduce-person|animal-growth|righteous-might|polymorph|draconic-polymorph|alter-self|shapechange|baleful-polymorph|fly|overland-flight|levitate|air-walk|gaseous-form)$/.test(canonicalizeSpellId(id)));
+const localGeometry=(s:CombatState,plan:PounceGrapplePlan)=>{
+  const ids=new Set([plan.sourceId,plan.targetId]);
+  return [...ids].every(id=>{const c=s.combatants.find(a=>a.id===id);return Boolean(c&&bodyStable(c));})&&
+    !s.combatants.some(c=>{
+      const pending=c.pendingSpellCast;
+      return Boolean(pending&&geometrySpellId(pending.spellId)&&[pending.targetId??c.id,...(pending.targetIds??[])].some(id=>ids.has(id)));
+    });
+};
 const reasons:Record<string,string>={"host-or-pending":"rolagem ou reação pendente","charge-witness":"investida sem recibo de continuidade","trip-witness":"Derrubar sem prova completa","injury-witness":"sem ferimento confirmado","actors":"alvo ou fonte inelegível","geometry":"espaço/saída indisponível","freedom-of-movement":"Movimentação Livre","already-settled":"teste já concluído","charge":"ação não corresponde à investida"};
 const manual=(s:CombatState,l:PounceGrappleLedger,reason:string)=>{
   if(l.witness) s.log.push({type:"monster-ability",actorId:l.witness.sourceId,targetId:l.witness.targetId,sourceAbilityId:FLESHRAKER_POUNCE_ID,
@@ -37,14 +43,15 @@ export function localPounceOverlapActionBlocked(s:CombatState,action:CombatActio
   // leave a delayed save that cannot be safely settled from the overlap.
   const ids=[action.actorId,action.targetId,...(action.targetIds??[])];
   const affected=ids.some(id=>id&&participants.has(id));
+  const spellTargets=[...(action.targetId?[action.targetId]:[]),...(action.targetIds??[])];
+  const geometryAffected=(spellTargets.length?spellTargets:[action.actorId]).some(id=>participants.has(id));
   const actor=s.combatants.find(c=>c.id===action.actorId);
   let spellId=action.spellId;
   if(!spellId&&actor&&action.type==="use-item"){
     const item=actor.consumableInstances?.find(c=>action.consumableInstanceId?c.instanceId===action.consumableInstanceId:c.itemId===action.itemId);
     spellId=item?.spellId??(action.itemId?resolveCombatConsumableFromLegacyId(action.itemId)?.spellId:undefined);
   }
-  const geometrySpell=spellId&&/^(?:enlarge-person|reduce-person|animal-growth|righteous-might|polymorph|draconic-polymorph|alter-self|shapechange|baleful-polymorph|fly|overland-flight|levitate|air-walk|gaseous-form)$/.test(canonicalizeSpellId(spellId));
-  if(affected&&(geometrySpell||action.transformationSource||action.abilityId==="fell-flight"))return true;
+  if(geometryAffected&&(geometrySpellId(spellId)||action.transformationSource||action.abilityId==="fell-flight"))return true;
   const grasp=actor?.abilitiesSpec?.some(spec=>["improved-grab","adhesive","engulf"].includes(spec.effect.kind)&&(!spec.attackIds||!action.attackId||spec.attackIds.includes(action.attackId)));
   if(affected&&grasp&&action.grabIntent!=="off"&&["attack","full-attack","charge","monster-ability"].includes(action.type))return true;
   return false;
