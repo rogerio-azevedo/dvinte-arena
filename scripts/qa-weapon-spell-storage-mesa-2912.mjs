@@ -10,7 +10,7 @@ assert.equal(dbUrl.hostname,"127.0.0.1");assert.equal(dbUrl.pathname,"/dvinte_sp
 const authUrl=new URL(process.env.BETTER_AUTH_URL??"");assert.equal(authUrl.hostname,"127.0.0.1");assert.equal(authUrl.protocol,"http:");
 assert.ok(process.env.BETTER_AUTH_SECRET?.includes("synthetic"));assert.equal(process.env.GM_SPELL_STORAGE_BROWSER_QA_ENABLED,"true");
 const file=process.env.STORAGE_QA_FIXTURE;assert(file?.startsWith("/tmp/")&&file.endsWith(".json")&&!file.includes(".."));
-const origin=authUrl.origin,mode=process.argv[2],width=Number(process.env.STORAGE_QA_WIDTH),optIn=process.env.STORAGE_QA_REAL_OPTIN==="true";
+const origin=authUrl.origin,mode=process.argv[2],width=Number(process.env.STORAGE_QA_WIDTH),optIn=process.env.STORAGE_QA_REAL_OPTIN==="true",custodyMode=process.env.STORAGE_QA_CUSTODY_MODE==="true";
 assert([1280,390].includes(width));assert(["seed","browser"].includes(mode));
 const {db}=require("../lib/db/client.ts"),schema=require("../lib/db/schema/index.ts"),{eq,and}=require("drizzle-orm");
 const store=require("../lib/server/gm-campaign/store.ts");
@@ -120,6 +120,40 @@ try{
    assert.equal((await snap(gm)).spellStoragePilot.policy.draining,true);
  }
  await owner.reload({waitUntil:"domcontentloaded"});assert.equal((await snap(owner)).spellStoragePilot.storedSpellNamePt,"Toque Chocante");
+ if(custodyMode){
+   const globalOther=await json(other,"/api/characters");
+   const snapGm=await snap(gm);
+   await store.executeGmSessionCommand(f.gm.id,f.campaignId,f.sessionId,{expectedRevision:snapGm.revision,idempotencyKey:randomUUID(),command:{type:"finish_encounter",outcome:"retreat",returnToScene:true}});
+   const {runCampaignHeroShop}=require("../lib/server/gm-campaign/hero-sheet-store.ts"),{changeCampaignHeroEquipment}=require("../lib/server/gm-campaign/artifacts-store.ts");
+   await runCampaignHeroShop(f.owner.id,f.campaignId,{action:"buy",itemId:"dagger",quantity:1});
+   await changeCampaignHeroEquipment(f.owner.id,f.campaignId,{action:"equip",itemId:"dagger",slot:"weapon"});
+   await owner.reload({waitUntil:"domcontentloaded"});
+   const cpanel=page=>page.getByRole("region",{name:"Custódia de arma armazenadora"}).filter({visible:true}).first();
+   const cclick=async(page,name,type)=>{const control=cpanel(page).getByRole("button",{name}).first();
+     const [response]=await Promise.all([page.waitForResponse(r=>r.url()===origin+base+"/spell-storage-pilot"&&r.request().method()==="POST"&&r.request().postDataJSON()?.command?.type===type),control.click()]);assert.equal(response.status(),200,await response.text());};
+   const getHero=async(id)=>(await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,id)))[0];
+   const item=(await getHero(f.owner.heroId)).build.inventoryInstances.find(i=>i.instanceId===f.instanceId);assert(item&&!item.boundSlot);
+   await cpanel(owner).getByRole("combobox").selectOption(f.other.heroId);
+   await cclick(owner,/Pedir transferência com carga/,"private_spell_storage_custody_request");
+   await other.reload({waitUntil:"domcontentloaded"});await cclick(other,/Aceitar a arma carregada/,"private_spell_storage_custody_decide");
+   assert.equal((await ledger()).ownerId,f.other.id);assert.deepEqual((await ledger()).charge,charged.charge);
+   assert.deepEqual((await getHero(f.other.heroId)).build.inventoryInstances.find(i=>i.instanceId===f.instanceId),item);
+   assert(!(await getHero(f.owner.heroId)).build.inventoryInstances.some(i=>i.instanceId===f.instanceId));
+   const beforeGold=(await getHero(f.other.heroId)).build.goldCp;
+   const ownerRemoval=process.env.STORAGE_QA_CUSTODY_OWNER_REMOVAL==="true";
+   await other.reload({waitUntil:"domcontentloaded"});
+   await cclick(other,ownerRemoval?/Preparar retirada definitiva do item/:width===1280?/Pedir cotação de venda/:/Pedir destruição sem recompensa/,"private_spell_storage_custody_request");
+   await gm.reload({waitUntil:"domcontentloaded"});
+   if(ownerRemoval)assert.equal((await snap(gm)).spellStorageCustody?.requests?.length??0,0);
+   const approver=ownerRemoval?other:gm;
+   await approver.reload({waitUntil:"domcontentloaded"});const request=(await snap(approver)).spellStorageCustody.requests[0];
+   await cclick(approver,ownerRemoval?/Confirmo retirada definitiva sem recompensa/:width===1280?/Confirmar venda e saída da carga/:/Confirmar destruição/,"private_spell_storage_custody_decide");
+   const retired=await ledger();assert.equal(retired.charge,null);assert.equal(retired.receipts.at(-1).retireReason,ownerRemoval?"account-removal":width===1280?"sell":"destroy");
+   const afterHero=await getHero(f.other.heroId);assert(!afterHero.build.inventoryInstances.some(i=>i.instanceId===f.instanceId));assert.equal(afterHero.build.goldCp,beforeGold+(request.saleCp??0));
+   assert.deepEqual(await json(owner,"/api/characters"),globalBefore);assert.deepEqual(await json(other,"/api/characters"),globalOther);
+   for(const page of [owner,other,gm])assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   assert.deepEqual(errors,[]);console.log("PASS",width,"exact bilateral transfer plus "+(ownerRemoval?"owner-only terminal withdrawal":width===1280?"GM sale":"GM destruction")+", charge/price/custody/global isolation.");
+ }else{
  await prepareStrike();await owner.reload({waitUntil:"domcontentloaded"});
  await click(owner,/Atacar com arma armazenadora: Orc Storage QA/,"private_spell_storage_strike");
  const firstOffer=(await ledger()).pending;assert(firstOffer);
@@ -153,6 +187,7 @@ try{
  assert.equal(await gm.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
  assert.deepEqual(errors,[]);
  console.log("PASS",width,"reload, discharge, P3 "+(width===390?"manual resisted":"no SR")+", exact custody and global untouched");
+ }
 }catch(error){for(const page of [owner,gm,other].filter(Boolean)){console.log("QA UI:",(await page.locator("body").innerText()).slice(-2000));}throw error;}
 finally{await browser.close();}
 process.exit(0);

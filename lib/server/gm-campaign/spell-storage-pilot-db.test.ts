@@ -31,7 +31,7 @@ describe("Spell Storing private synthetic restriction",()=>{
  });
 });
 describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
- it.each([{cl:5,timeout:false,optIn:false},{cl:12,timeout:false,optIn:false},{cl:12,timeout:true,optIn:false},{cl:12,timeout:false,optIn:true}])("owner request / GM decision $cl timeout=$timeout, exact debit+charge+revision atomic, denial, retry, reload, global isolated",async({cl,timeout,optIn})=>{
+ it.each([{cl:5,timeout:false,optIn:false,custody:undefined},{cl:12,timeout:false,optIn:false,custody:undefined},{cl:12,timeout:true,optIn:false,custody:undefined},{cl:12,timeout:false,optIn:true,custody:undefined},{cl:12,timeout:false,optIn:true,custody:"transfer-sale" as const},{cl:12,timeout:false,optIn:true,custody:"destroy" as const},{cl:12,timeout:false,optIn:true,custody:"account-removal" as const}])("owner request / GM decision $cl timeout=$timeout custody=$custody, exact debit+charge+revision atomic, denial, retry, reload, global isolated",async({cl,timeout,optIn,custody})=>{
   const url=new URL(qaDb!);if(url.hostname!=="127.0.0.1"||url.pathname!=="/dvinte_spell_storage_qa")throw Error("Use exclusivamente PG local descartável dvinte_spell_storage_qa.");
   process.env.DATABASE_URL=qaDb!;process.env.BETTER_AUTH_SECRET="spell-storage-synthetic-disposable-secret";
   process.env.GM_CAMPAIGN_ENABLED="true";process.env.GM_SPELL_STORAGE_TEST_PILOT_ENABLED="true";
@@ -42,7 +42,7 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   const bought=applyEconomyCommand(base,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:[SPELL_STORING_ID]});
   if(!bought.ok||!bought.ledgerEntry?.instanceId)throw Error("Synthetic purchase failed");const instanceId=bought.ledgerEntry.instanceId;
   const equipped=equipItemByInstance(bought.build,{slot:"weapon",instanceId});if(!equipped.ok)throw Error(equipped.error);
-  const global=equipped.build,ally={...generateCharacter({classId:"fighter",level:5,seed:802,raceId:"human"}),id:randomUUID(),ownerId:other.id,name:"QA Other"};
+  const global=equipped.build,ally={...generateCharacter({classId:"fighter",level:5,seed:802,raceId:"human"}),id:randomUUID(),ownerId:other.id,name:"QA Other",feats:[]};
   await db.insert(schema.character).values([global,ally].map(b=>({id:b.id,ownerId:b.ownerId!,name:b.name,raceId:b.raceId,classId:b.classId,level:b.level,xp:b.xp,build:b})));
   const globalBefore=await db.select().from(schema.character).where(eq(schema.character.id,global.id));
   const camp=await store.createGmCampaign(gm.id,{title:"Spell Storage QA",description:"Synthetic isolated",alias:"GM",settings:{...DEFAULT_GM_CAMPAIGN_SETTINGS,fogOfWarDefaultMode:"off",enforceIlluminationConcealment:false}});
@@ -174,6 +174,121 @@ describe.skipIf(!qaDb)("Spell Storing carga Mesa PG local descartável",()=>{
   if(concurrent[0]?.status==="fulfilled")expect(await privSend(gm.id,approve)).toEqual(concurrent[0].value);
   else await expect(privSend(gm.id,approve)).rejects.toThrow();
   expect((await storage())?.state).toEqual(saved?.state);
+  if(custody){
+    const {changeCampaignHeroEquipment}=await import("./artifacts-store");
+    await send(gm.id,{type:"finish_encounter",outcome:"retreat",returnToScene:true});
+    const {runCampaignHeroShop}=await import("./hero-sheet-store");
+    await runCampaignHeroShop(owner.id,camp.id,{action:"buy",itemId:"dagger",quantity:1});
+    await changeCampaignHeroEquipment(owner.id,camp.id,{action:"equip",slot:"weapon",itemId:"dagger"});
+    const byInstance=async()=>(await db.select().from(schema.gmWeaponSpellStorage).where(and(eq(schema.gmWeaponSpellStorage.campaignId,camp.id),eq(schema.gmWeaponSpellStorage.instanceId,instanceId))))[0]!;
+    const getHero=async(id:string)=>(await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,id)))[0]!;
+    const pendingCustody=async()=>(await db.select().from(schema.gmWeaponSpellStorageCustodyRequest).where(and(eq(schema.gmWeaponSpellStorageCustodyRequest.campaignId,camp.id),eq(schema.gmWeaponSpellStorageCustodyRequest.instanceId,instanceId),eq(schema.gmWeaponSpellStorageCustodyRequest.status,"pending"))))[0]!;
+    const ownerSnap=await snap(owner.id);expect(ownerSnap.spellStorageCustody?.items[0]).toMatchObject({instanceId,storedSpellNamePt:"Toque Chocante"});
+    const item=(await getHero(heroId)).build.inventoryInstances!.find(i=>i.instanceId===instanceId)!;
+    expect(item.boundSlot).toBeUndefined();
+    let seller=owner,holderId=heroId;
+    if(custody==="transfer-sale"){
+      const transfer:PrivateSpellStorageCommand={type:"private_spell_storage_custody_request",instanceId,operation:"transfer",targetHeroId:otherId,acknowledgeCustody:true};
+      await expect(priv(other.id,transfer)).rejects.toThrow();await expect(priv(gm.id,transfer)).rejects.toThrow();
+      await priv(owner.id,transfer);let requested=await pendingCustody();
+      expect((await snap(other.id)).spellStorageCustody?.requests[0]).toMatchObject({requestId:requested.id,role:"recipient"});
+      expect((await snap(gm.id)).spellStorageCustody?.requests??[]).toHaveLength(0);
+      const decide:PrivateSpellStorageCommand={type:"private_spell_storage_custody_decide",requestId:requested.id,approve:true};
+      await expect(priv(owner.id,decide)).rejects.toThrow();await expect(priv(gm.id,decide)).rejects.toThrow();
+      // Concurrent edit stales the exact hero revision. The owner can cancel;
+      // no lock on inventory or charge is held while awaiting consent.
+      await db.update(schema.gmHero).set({revision:(await getHero(heroId)).revision+1}).where(eq(schema.gmHero.id,heroId));
+      await expect(priv(other.id,decide)).rejects.toThrow();await priv(owner.id,{...decide,approve:false});
+      await priv(owner.id,transfer);requested=await pendingCustody();
+      const accepted=await envelope<PrivateSpellStorageCommand>({type:"private_spell_storage_custody_decide",requestId:requested.id,approve:true});
+      const oldLedger=await byInstance(),oldFrom=await getHero(heroId),oldTo=await getHero(otherId);
+      await db.execute(sql`create function qa_abort_custody_commit() returns trigger language plpgsql as $$ begin if new.hero_id<>old.hero_id then raise exception 'synthetic custody rollback'; end if; return new; end $$`);
+      await db.execute(sql`create trigger qa_abort_custody_commit before update on gm_weapon_spell_storage for each row execute function qa_abort_custody_commit()`);
+      try{await expect(privSend(other.id,accepted)).rejects.toThrow();}finally{await db.execute(sql`drop trigger qa_abort_custody_commit on gm_weapon_spell_storage`);await db.execute(sql`drop function qa_abort_custody_commit()`);}
+      expect(await byInstance()).toEqual(oldLedger);expect(await getHero(heroId)).toEqual(oldFrom);expect(await getHero(otherId)).toEqual(oldTo);
+      const receipt=await privSend(other.id,accepted);expect(await privSend(other.id,accepted)).toEqual(receipt);
+      const moved=await byInstance();expect(moved.ownerId).toBe(other.id);expect(moved.heroId).toBe(otherId);expect(moved.state.charge).toEqual(oldLedger.state.charge);
+      expect(moved.state.receipts.at(-1)).toMatchObject({kind:"transfer",fromOwnerId:owner.id,toOwnerId:other.id});
+      expect((await getHero(heroId)).build.inventoryInstances!.some(i=>i.instanceId===instanceId)).toBe(false);
+      expect((await getHero(otherId)).build.inventoryInstances!.find(i=>i.instanceId===instanceId)).toEqual(item);
+      expect((await snap(owner.id)).spellStorageCustody?.items??[]).toHaveLength(0);
+      expect((await snap(other.id)).spellStorageCustody?.items[0]?.storedSpellNamePt).toBe("Toque Chocante");
+      // A non-caster recipient can actually wield the original loaded item:
+      // the spell belongs to the weapon, not the prior wizard's preparation.
+      await changeCampaignHeroEquipment(other.id,camp.id,{action:"equip",slot:"weapon",itemId:item.itemId});
+      await send(gm.id,{type:"start_encounter",revisionId:published.revisionId,seed:806,fromCurrentScene:true});
+      for(const r of (await run()).data.combat.interactiveRolls?.pending??[])await send(r.authorizedOwnerUserId??gm.id,{type:"combat_action",action:{type:"resolve-roll",actorId:r.actorId,rollRequestId:r.id}});
+      let receivedOffer;
+      for(let i=0;i<10;i++){
+        const row=await run(),data=structuredClone(row.data),a=data.combat.combatants.find(c=>c.id===otherId)!,t=data.combat.combatants.find(c=>c.id===targetId)!;
+        data.combat.turnIndex=data.combat.initiative.findIndex(r=>r.id===otherId);data.combat.round++;
+        a.position={x:2,y:4};a.usedStandard=false;a.usedFullRound=false;a.usedMove=true;t.position={x:3,y:4};t.hp=t.maxHp=200;
+        await db.update(schema.gmEncounterRun).set({data}).where(eq(schema.gmEncounterRun.id,row.id));
+        await priv(other.id,{type:"private_spell_storage_strike",actorId:otherId,instanceId,targetId});
+        receivedOffer=(await byInstance()).state.pending;if(receivedOffer)break;
+      }
+      expect(receivedOffer).toBeDefined();
+      await priv(other.id,{type:"private_spell_storage_strike_decide",instanceId,hitId:receivedOffer!.hitId,approve:false});
+      expect((await byInstance()).state.charge).toEqual(oldLedger.state.charge);
+      await send(gm.id,{type:"finish_encounter",outcome:"retreat",returnToScene:true});
+      await runCampaignHeroShop(other.id,camp.id,{action:"buy",itemId:"dagger",quantity:1});
+      await changeCampaignHeroEquipment(other.id,camp.id,{action:"equip",slot:"weapon",itemId:"dagger"});
+      seller=other;holderId=otherId;
+    }
+    const dispose:PrivateSpellStorageCommand={type:"private_spell_storage_custody_request",instanceId,operation:custody==="destroy"?"destroy":custody==="account-removal"?"account-removal":"sell",acknowledgeCustody:true};
+    await priv(seller.id,dispose);const pending=await pendingCustody();
+    const final:PrivateSpellStorageCommand={type:"private_spell_storage_custody_decide",requestId:pending.id,approve:true};
+    const beforeGold=(await getHero(holderId)).build.goldCp!;
+    if(custody==="account-removal"){
+      expect((await snap(seller.id)).spellStorageCustody?.requests[0]).toMatchObject({requestId:pending.id,role:"self-removal"});
+      await expect(priv(gm.id,final)).rejects.toThrow();await priv(seller.id,final);
+    }else{
+      expect((await snap(gm.id)).spellStorageCustody?.requests[0]).toMatchObject({requestId:pending.id,role:"gm"});
+      await expect(priv(seller.id,final)).rejects.toThrow();await priv(gm.id,final);
+    }
+    const retired=await byInstance();
+    expect(retired.state.charge).toBeNull();expect(retired.state.receipts.at(-1)).toMatchObject({kind:"retire",retireReason:dispose.operation});
+    expect((await getHero(holderId)).build.inventoryInstances!.some(i=>i.instanceId===instanceId)).toBe(false);
+    expect((await getHero(holderId)).build.goldCp).toBe(beforeGold+(pending.saleCp??0));
+    expect(await db.select().from(schema.character).where(eq(schema.character.id,global.id))).toEqual(globalBefore);
+    // Permanent hero deletion now cascades empty ledger and custody consent.
+    // Campaign/account history may have other preexisting FKs, but storage
+    // neither retains an orphan nor blocks this holder deletion.
+    await db.delete(schema.gmHero).where(eq(schema.gmHero.id,holderId));
+    expect((await db.select().from(schema.gmWeaponSpellStorage).where(eq(schema.gmWeaponSpellStorage.instanceId,instanceId))).length).toBe(0);
+    expect((await db.select().from(schema.gmWeaponSpellStorageCustodyRequest).where(eq(schema.gmWeaponSpellStorageCustodyRequest.instanceId,instanceId))).length).toBe(0);
+    if(custody==="destroy"){
+      // Parent deletion cascade fixture: no active combat/session/command
+      // history. The loaded record is copied from the actual prior cast
+      // solely to test DB lifecycle of an otherwise valid charged object,
+      // not to claim a second casting execution.
+      const retiring=await user("Synthetic account cascade QA");
+      const retiringCamp=await store.createGmCampaign(gm.id,{title:"Account cascade QA",description:"Synthetic disposable",alias:"GM",settings:DEFAULT_GM_CAMPAIGN_SETTINGS});
+      await store.updateGmCampaign(gm.id,retiringCamp.id,{status:"active"});
+      const base={...generateCharacter({classId:"wizard",level:12,seed:1234,raceId:"human"}),id:randomUUID(),ownerId:retiring.id,name:"QA cascade",goldCp:30_000_000};
+      const bought=applyEconomyCommand(base,{action:"compose-buy",baseId:"club",masterwork:true,enhancement:1,specialAbilityIds:[SPELL_STORING_ID]});
+      if(!bought.ok||!bought.ledgerEntry?.instanceId)throw Error("cascade fixture");
+      const casInstance=bought.ledgerEntry.instanceId,equipped=equipItemByInstance(bought.build,{slot:"weapon",instanceId:casInstance});
+      if(!equipped.ok)throw Error(equipped.error);
+      const build=equipped.build;
+      await db.insert(schema.character).values({id:build.id,ownerId:retiring.id,name:build.name,raceId:build.raceId,classId:build.classId,level:build.level,xp:build.xp,build});
+      const invite=await store.createGmInvite(gm.id,retiringCamp.id,{expiresInHours:24,maxUses:1});
+      const casHero=(await store.acceptGmInvite(retiring.id,"Cascade",invite.token,{alias:"Cascade",characterId:build.id})).heroId!;
+      const state={...saved!.state,scopeId:retiringCamp.id,actorId:casHero,ownerId:retiring.id,instanceId:casInstance,charge:{...saved!.state.charge!,sourceActorId:casHero}};
+      expect(SpellStoragePreviewSchema.safeParse(state).success).toBe(true);
+      await db.insert(schema.gmWeaponSpellStorage).values({id:randomUUID(),campaignId:retiringCamp.id,heroId:casHero,ownerId:retiring.id,instanceId:casInstance,revision:state.revision,state});
+      await expect(db.delete(schema.gmHero).where(eq(schema.gmHero.id,casHero))).rejects.toThrow();
+      // Existing gm_hero.owner_id/gm_member references are NO ACTION;
+      // this product has no delete-account ingress. Do not bypass them or
+      // pretend to delete the account. The failed whole transaction must
+      // preserve the exact item ledger and user until a proper removal flow.
+      await expect(db.delete(schema.user).where(eq(schema.user.id,retiring.id))).rejects.toThrow();
+      expect((await db.select().from(schema.gmHero).where(eq(schema.gmHero.id,casHero))).length).toBe(1);
+      expect((await db.select().from(schema.gmWeaponSpellStorage).where(eq(schema.gmWeaponSpellStorage.instanceId,casInstance))).length).toBe(1);
+      expect((await db.select().from(schema.user).where(eq(schema.user.id,retiring.id))).length).toBe(1);
+    }
+    return;
+  }
   if(optIn){await priv(gm.id,{type:"private_spell_storage_policy_set",enabled:false,acknowledgeRestrictions:true});expect((await snap(gm.id)).spellStoragePilot).toMatchObject({kind:"gm",policy:{enabled:false,draining:true}});}
   await expect(priv(owner.id,{...req,preparedEntryId:entries[1]!.entryId})).rejects.toThrow();
   expect((await actor()).preparedEntries?.filter(e=>e.spent).map(e=>e.entryId)).toEqual([entryId]);

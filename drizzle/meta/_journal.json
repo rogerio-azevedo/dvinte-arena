@@ -302,6 +302,13 @@
       "when": 1798560962901,
       "tag": "0042_gm_weapon_spell_storage_campaign_policy_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798561903547,
+      "tag": "0043_gm_weapon_spell_storage_custody_transfer",
+      "breakpoints": true
     }
   ]
 }

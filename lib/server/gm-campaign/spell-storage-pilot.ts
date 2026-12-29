@@ -4,6 +4,8 @@ import {z} from "zod";
 const id=z.string().trim().min(1).max(180);
 export const privateSpellStorageCommandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("private_spell_storage_policy_set"),enabled:z.boolean(),acknowledgeRestrictions:z.literal(true)}).strict(),
+ z.object({type:z.literal("private_spell_storage_custody_request"),instanceId:id,operation:z.enum(["transfer","sell","destroy","account-removal"]),targetHeroId:id.optional(),acknowledgeCustody:z.literal(true)}).strict(),
+ z.object({type:z.literal("private_spell_storage_custody_decide"),requestId:id,approve:z.boolean()}).strict(),
  z.object({type:z.literal("private_spell_storage_request"),actorId:id,preparedEntryId:id,instanceId:id}).strict(),
  z.object({type:z.literal("private_spell_storage_decide"),requestId:id,approve:z.boolean()}).strict(),
  z.object({type:z.literal("private_spell_storage_strike"),actorId:id,instanceId:id,targetId:id}).strict(),

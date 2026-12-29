@@ -9,7 +9,7 @@ import {getEquipmentAbilityShard} from "@/lib/data/compendium/shards";
 import type {CharacterBuild,Combatant} from "../types";
 import {
   SPELL_STORING_ID,SpellStoragePreviewSchema,openEmptySpellStoragePreview,settleSpellStorageLoad,offerSpellStorageDischarge,
-  planSpellStorageDischarge,settleSpellStorageDischarge,declineSpellStorageDischarge,projectSpellStoragePreviewForOwner,
+  planSpellStorageDischarge,settleSpellStorageDischarge,declineSpellStorageDischarge,projectSpellStoragePreviewForOwner,settleSpellStorageCustody,
   type SpellStoragePreview,type SpellStorageAuthority,type SettledLoadCast,type SettledWeaponHit,type SettledItemCast,
 } from "./spell-storing-contract";
 const base:CharacterBuild={id:"spell-storage-mage",name:"Mago sintético",raceId:"human",classId:"wizard",level:13,alignment:"NB",baseScores:{str:10,dex:14,con:14,int:18,wis:10,cha:8},levelScores:{},skillRanks:{},feats:[],weaponId:"club",armorId:"none",shieldId:null,spells:[],gear:{},xp:78000,goldCp:50_000_000};
@@ -121,6 +121,17 @@ describe("Spell storing private preview contract (no live cast ingress)",()=>{
   expect(reload.charge).toBeNull();expect(reload.pending).toBeNull();expect(reload.revision).toBe(3);
   expect(settleSpellStorageDischarge(reload,auth,f.e,op(reload,"release"),f.itemCast,true,false).ok).toBe(false);
   expect(settleSpellStorageLoad(reload,auth,f.e,op(reload,"old-cast"),f.cast).ok).toBe(false);
+ });
+ it("custody transfers the original charge without rewriting caster and retires only exact instance",()=>{
+  const f=charged(),source={actorId:f.state.actorId,ownerId:f.state.ownerId,instanceId:f.instanceId,canonicalItemId:f.state.canonicalItemId};
+  const transferred=unwrap(settleSpellStorageCustody(f.state,op(f.state,"transfer"),source,{kind:"transfer",actorId:"recipient",ownerId:"recipient-owner"}));
+  expect(transferred.charge).toEqual(f.state.charge);expect(transferred.actorId).toBe("recipient");expect(transferred.ownerId).toBe("recipient-owner");
+  expect(settleSpellStorageCustody(transferred,op(transferred,"bad"),source,{kind:"retire",reason:"sell"}).ok).toBe(false);
+  const nextSource={...source,actorId:"recipient",ownerId:"recipient-owner"};
+  const retired=unwrap(settleSpellStorageCustody(transferred,op(transferred,"sell"),nextSource,{kind:"retire",reason:"sell"}));
+  expect(retired.charge).toBeNull();expect(retired.receipts.at(-1)).toMatchObject({kind:"retire",retireReason:"sell"});
+  expect(settleSpellStorageCustody(retired,op(retired,"again"),nextSource,{kind:"retire",reason:"destroy"}).ok).toBe(false);
+  expect(SpellStoragePreviewSchema.safeParse({...transferred,charge:{...transferred.charge,sourceActorId:"recipient"}}).success).toBe(false);
  });
  it("reload after discharge allows a new exact occurrence, never refreshes the same one",()=>{
   const f=pending();const empty=unwrap(settleSpellStorageDischarge(f.state,auth,f.e,op(f.state,"release"),f.itemCast,true,false));

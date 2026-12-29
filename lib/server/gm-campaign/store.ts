@@ -1,3 +1,4 @@
+import {executePrivateSpellStorageCustodyTx} from "./spell-storage-custody";
 import {beginVerifiedSpellStorageLoad,beginVerifiedSpellStorageStrike,decideVerifiedSpellStorageStrike,resolveVerifiedSpellStorageSr,projectVerifiedSpellStorageOwnerOptions} from "@/lib/rules/combat/engine";
 import {openEmptySpellStoragePreview,projectSpellStoragePreviewForOwner,settleSpellStorageLoad,SpellStoragePreviewSchema,type SpellStorageAuthority} from "@/lib/rules/equipment-property-runtime/spell-storing-contract";
 import {privateSpellStorageCommandSchema,isSpellStoragePilotEnvironmentEnabled,isSpellStorageCampaignOptInEnvironment,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
@@ -46,6 +47,7 @@ import {
   gmHero,
   gmWeaponSpellStorage,
   gmWeaponSpellStoragePolicy,
+  gmWeaponSpellStorageCustodyRequest,
   gmImportBatch,
   gmInvite,
   gmMap,
@@ -3083,6 +3085,28 @@ export async function readGmSessionSnapshot(
           }
         }
       }
+      let spellStorageCustody:import("@/lib/game/gm-campaign/types").SpellStorageCustodyView|undefined;
+      if(isSpellStoragePilotEnvironmentEnabled(campaignId)&&sess.phase==="scene"&&!runData&&!options?.viewAsPlayer){
+        const own=member.role==="player"?heroByUser.get(userId):undefined;
+        const items:import("@/lib/game/gm-campaign/types").SpellStorageCustodyView["items"]=[];
+        if(own&&!own.wizardDowntimeHoldId){
+          const rows=await tx.select().from(gmWeaponSpellStorage).where(and(eq(gmWeaponSpellStorage.campaignId,campaignId),eq(gmWeaponSpellStorage.heroId,own.id),eq(gmWeaponSpellStorage.ownerId,userId)));
+          for(const row of rows){
+            const item=own.build.inventoryInstances?.find(i=>i.instanceId===row.instanceId&&!i.boundSlot&&i.itemId===row.state.canonicalItemId);
+            if(item&&row.state.charge&&!row.state.pending&&SpellStoragePreviewSchema.safeParse(row.state).success)
+              items.push({instanceId:item.instanceId,itemName:item.resolved?.namePt??"Arma armazenadora",storedSpellNamePt:"Toque Chocante",
+                targets:heroes.filter(h=>h.id!==own.id&&h.ownerId!==userId&&members.some(m=>m.userId===h.ownerId&&m.role==="player")&&!h.wizardDowntimeHoldId&&!h.build.inventoryInstances?.some(i=>i.instanceId===item.instanceId)).map(h=>({heroId:h.id,name:h.name}))});
+          }
+        }
+        const rows=await tx.select().from(gmWeaponSpellStorageCustodyRequest).where(and(eq(gmWeaponSpellStorageCustodyRequest.campaignId,campaignId),eq(gmWeaponSpellStorageCustodyRequest.status,"pending"),sql`${gmWeaponSpellStorageCustodyRequest.expiresAt}>${new Date(nowMs)}`));
+        const requests:import("@/lib/game/gm-campaign/types").SpellStorageCustodyView["requests"]=[];
+        for(const row of rows){
+          const role=row.fromOwnerId===userId?(row.kind==="account-removal"?"self-removal":"requester"):row.kind==="transfer"&&row.toOwnerId===userId?"recipient":row.kind!=="transfer"&&row.kind!=="account-removal"&&member.role==="gm"?"gm":undefined;
+          if(!role)continue;requests.push({requestId:row.id,kind:row.kind,itemName:row.item.resolved?.namePt??"Arma armazenadora",role,
+            sourceName:heroes.find(h=>h.id===row.fromHeroId)?.name??"Jogador",...(row.toHeroId?{targetName:heroes.find(h=>h.id===row.toHeroId)?.name??"Aliado"}:{}),...(row.saleCp!==null?{saleCp:row.saleCp}:{})});
+        }
+        if(items.length||requests.length)spellStorageCustody={items,requests};
+      }
       const projected=projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
@@ -3151,7 +3175,7 @@ export async function readGmSessionSnapshot(
         events,
         nowMs,
       });
-      return spellStoragePilot?{...projected,spellStoragePilot}:projected;
+      return {...projected,...(spellStoragePilot?{spellStoragePilot}:{}),...(spellStorageCustody?{spellStorageCustody}:{})};
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -5880,6 +5904,15 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
       // Synthetic-only Spell Storing loading, with two distinct authenticated
       // callers. Campaign/session/run locks and gmCommand receipt are provided
       // by this common transaction, not by the browser or MCP.
+      case "private_spell_storage_custody_request":
+      case "private_spell_storage_custody_decide": {
+        if(authority!==privateSpellStorageAuthority||!isSpellStoragePilotEnvironmentEnabled(campaignId)||sess.phase!=="scene"||activeRunRow||activeDelegation||sess.scene.pendingCheckRequests?.length)throw new GmCampaignError("Custódia exige cena sem combate.",409,sess.revision);
+        const result=await executePrivateSpellStorageCustodyTx(tx,{campaignId,sessionId,userId,isGm,now,settings:camp.settings,command:cmd});
+        nextScene.sceneState.party=nextScene.sceneState.party.map(h=>result.updated.get(h.id)??h);
+        extraReceipt={spellStorageCustodyRequestId:result.requestId};
+        await appendEvent(tx,{campaignId,sessionId,kind:"system",visibility:"gm-secret",actorUserId:userId,summary:result.summary});
+        break;
+      }
       case "private_spell_storage_policy_set": {
         if(authority!==privateSpellStorageAuthority||!requiresStorageOptIn||!isGm||!cmd.acknowledgeRestrictions||
            (cmd.enabled&&(camp.settings.rollTimerMode??"timed-10s")!=="timed-10s"))

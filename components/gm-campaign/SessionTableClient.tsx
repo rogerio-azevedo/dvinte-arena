@@ -2,6 +2,7 @@
 import {SnaGmPilotPanel,SnaOwnerPilotPanel} from "./SnaPilotPanel";
 import { EnlargeSelfGmPanel, EnlargeSelfOwnerPanel } from "./EnlargeSelfPanel";
 import {SpellStoragePilotPanel} from "./SpellStoragePilotPanel";
+import {SpellStorageCustodyPanel} from "./SpellStorageCustodyPanel";
 import type {PrivateSpellStorageCommand} from "@/lib/server/gm-campaign/spell-storage-pilot";
 import { PurgeGmPanel, PurgeOwnerPanel } from "./PurgePilotPanel";
 import { HideWardOwnerPanel } from "./HideWardOwnerPanel";
@@ -3561,6 +3562,7 @@ function SessionTableLive({
             {sideTab === "actions" && (
               <div className="space-y-3 text-xs">
                 {snapshot.spellStoragePilot&&<SpellStoragePilotPanel view={snapshot.spellStoragePilot} busy={busy||paused} onSend={onSendSpellStorage}/>}
+                {snapshot.spellStorageCustody&&<SpellStorageCustodyPanel view={snapshot.spellStorageCustody} busy={busy||paused} onSend={onSendSpellStorage}/>}
                 {snapshot.viewerRole==="player"&&snapshot.snaPilot&&<SnaOwnerPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="gm"&&snapshot.snaPilot&&<SnaGmPilotPanel key={snapshot.revision} view={snapshot.snaPilot} busy={busy||paused} onSend={sendCommand}/>}
                 {snapshot.viewerRole==="player"&&snapshot.enlargeOwnerPilot&&<EnlargeSelfOwnerPanel view={snapshot.enlargeOwnerPilot} busy={busy||paused} onSend={sendCommand}/>}
