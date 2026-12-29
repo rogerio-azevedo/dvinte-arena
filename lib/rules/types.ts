@@ -2129,6 +2129,8 @@ export interface PendingAoo {
   warlockEssencePauseAllowed?: true;
   /** PV do iniciador antes do AoO, para cancelar grapple-start caso sofra dano. */
   initiatorHpBefore?: number;
+  /** Baseline privado para contar tambem PV temporarios e dano nao letal. */
+  initiatorDamageBaseline?: {tempHp:number;nonlethal:number};
 }
 
 export interface LastMove {

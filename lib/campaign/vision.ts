@@ -573,6 +573,7 @@ export function projectCampaignCombatForViewer(input: {
     visibleIdSet.has(combat.pendingAoo.moverId)
       ? {
           ...structuredClone(combat.pendingAoo),
+          initiatorDamageBaseline:undefined,
           reason: referencesHidden(combat.pendingAoo.reason) ? "Reação" : combat.pendingAoo.reason,
           remainingReactorIds: combat.pendingAoo.remainingReactorIds.filter(id=>visibleIdSet.has(id)),
           remainingPath: [],

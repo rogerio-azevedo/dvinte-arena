@@ -2386,15 +2386,15 @@ export function ActionBar({
               )}
               {selectedConversionActions.length > 0 && !isP1bMultiTargetSpell(cureChoice?.spellId??"") && (
                 <div className="space-y-1">
-                  {selectedConversionActions.some(a=>a.defensive) && <p>Conjuração na defensiva (teste de Concentração).</p>}
+                  {selectedConversionActions.some(a=>a.defensive) && <p>{selectedConversionActions.some(a=>!a.defensive)?"Escolha defensiva para evitar AoO ou normal para aceitar a reação.":"Conjuração na defensiva (teste de Concentração)."}</p>}
                   <div className="flex flex-wrap gap-2">
                     {selectedConversionActions.map(action=>{
                       const name=action.targetId===actor.id ? actor.name : combatantNames?.[action.targetId ?? ""] ?? targets.find(t=>t.id===action.targetId)?.name;
                       if (!name) return null;
-                      return <button key={action.targetId} type="button" disabled={disabled}
+                      return <button key={`${action.targetId}:${Boolean(action.defensive)}`} type="button" disabled={disabled}
                         className="min-h-10 rounded border border-emerald-500/60 px-3 py-2"
                         onClick={()=>{onAction(action);setCureConversionChoice(null);setDrawer(null);}}>
-                        Curar {name}
+                        Curar {name}{selectedConversionActions.some(a=>a.defensive)&&selectedConversionActions.some(a=>!a.defensive)?action.defensive?" · Defensiva":" · Provoca AoO":""}
                       </button>;
                     })}
                   </div>
@@ -2462,7 +2462,7 @@ export function ActionBar({
               {selectedInflictConversionActions.length > 0 && inflictChoice && (
                 <div className="space-y-1.5">
                   {selectedInflictConversionActions.some((a) => a.defensive) && (
-                    <p>Conjuração na defensiva (teste de Concentração).</p>
+                    <p>{selectedInflictConversionActions.some(a=>!a.defensive)?"Escolha defensiva para evitar AoO ou normal para aceitar a reação.":"Conjuração na defensiva (teste de Concentração)."}</p>
                   )}
                   {isR2InflictMassSpellId(inflictChoice.spellId) ? (
                     (() => {
@@ -2540,7 +2540,7 @@ export function ActionBar({
                         if (!name) return null;
                         return (
                           <button
-                            key={action.targetId}
+                            key={`${action.targetId}:${Boolean(action.defensive)}`}
                             type="button"
                             disabled={disabled}
                             className="min-h-10 rounded border border-rose-500/60 px-3 py-2"
@@ -2550,7 +2550,7 @@ export function ActionBar({
                               setDrawer(null);
                             }}
                           >
-                            Infligir em {name}
+                            Infligir em {name}{selectedInflictConversionActions.some(a=>a.defensive)&&selectedInflictConversionActions.some(a=>!a.defensive)?action.defensive?" · Defensiva":" · Provoca AoO":""}
                           </button>
                         );
                       })}

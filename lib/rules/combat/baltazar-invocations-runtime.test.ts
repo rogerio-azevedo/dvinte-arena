@@ -453,7 +453,7 @@ describe("Glaive opportunity P3 at top-level non-movement action boundaries",()=
   mover.attacks=[{id:"bow",name:"Arco sintético",kind:"ranged",damage:"1d6",damageType:"piercing",critRange:20,critMultiplier:3,rangeIncrement:100,reachFeet:0,attackBonus:100,damageBonus:0}];
   if(kind==="stand")addCondition(mover,"prone");
   if(kind==="invocation"){
-   mover.warlockClassLevel=reactor.warlockClassLevel;mover.effectiveInvokingLevel=reactor.effectiveInvokingLevel;mover.invocationCasterLevel=reactor.invocationCasterLevel;mover.warlockInvocations=["see-the-unseen","eldritch-glaive"];mover.eldritchBlastDice=reactor.eldritchBlastDice;mover.concentration=100;
+   mover.warlockClassLevel=reactor.warlockClassLevel;mover.effectiveInvokingLevel=reactor.effectiveInvokingLevel;mover.invocationCasterLevel=reactor.invocationCasterLevel;mover.hellfireWarlockLevel=reactor.hellfireWarlockLevel;mover.warlockInvocations=["see-the-unseen","eldritch-glaive"];mover.eldritchBlastDice=reactor.eldritchBlastDice;mover.concentration=100;
   }
   combat.interactiveRolls=createInteractiveRollsState({enabled:true},"combat");setTurn(combat,enemyId);
   return {combat,actorId,enemyId,mover,reactor};
@@ -491,8 +491,12 @@ describe("Glaive opportunity P3 at top-level non-movement action boundaries",()=
   const {combat,actorId,enemyId}=setup("invocation");const act=getLegalActions(combat,enemyId).find(a=>a.type==="warlock-invocation"&&a.abilityId==="see-the-unseen"&&!a.defensive)!;expect(act).toBeTruthy();
   const paused=applyAction(combat,act,{aooMode:"auto",nowMs:2000});const req=paused.interactiveRolls!.pending[0]!;expect(req.continuation).toMatchObject({kind:"warlock-essence-save",aooResume:{pending:{interrupted:{type:"warlock-invocation"},initiatorHpBefore:1000}}});
   expect(paused.log.some(e=>e.type==="concentration"&&e.actorId===enemyId)).toBe(false);expect(unit(paused,enemyId).usedStandard).toBe(false);
-  const finished=applyAction(paused,{type:"resolve-roll",actorId:enemyId,rollRequestId:req.id},{nowMs:req.availableAtMs});
-  expect(finished.log.filter(e=>e.type==="concentration"&&e.actorId===enemyId)).toHaveLength(1);expect(hasActiveSeeInvisibility(finished,unit(finished,enemyId),unit(finished,actorId))).toBe(true);expect(unit(finished,enemyId).usedStandard).toBe(true);expect(unit(finished,actorId).aooRemaining).toBe(0);
+  const awaiting=applyAction(paused,{type:"resolve-roll",actorId:enemyId,rollRequestId:req.id},{nowMs:req.availableAtMs});
+  const conc=awaiting.interactiveRolls!.pending.find(r=>r.kind==="concentration")!;expect(conc.continuation).toMatchObject({kind:"combat-action-check",checkType:"post-aoo-warlock-concentration"});expect(conc.dc).toBe(10+1000-unit(paused,enemyId).hp+2);expect(unit(awaiting,enemyId).usedStandard).toBe(false);expect(awaiting.log.some(e=>e.type==="concentration"&&e.actorId===enemyId)).toBe(false);
+  expect(()=>applyAction(awaiting,{type:"resolve-roll",actorId,rollRequestId:conc.id})).toThrow();
+  const clicked={type:"resolve-roll",actorId:enemyId,rollRequestId:conc.id} as const;
+  const finished=applyAction(JSON.parse(JSON.stringify(awaiting)),clicked,{nowMs:conc.availableAtMs});
+  expect(finished.log.filter(e=>e.type==="concentration"&&e.actorId===enemyId)).toHaveLength(1);expect(hasActiveSeeInvisibility(finished,unit(finished,enemyId),unit(finished,actorId))).toBe(true);expect(applyAction(finished,clicked,{nowMs:conc.availableAtMs}).rngState).toBe(finished.rngState);expect(unit(finished,enemyId).usedStandard).toBe(true);expect(unit(finished,actorId).aooRemaining).toBe(0);
  });
 
  test("item use pauses before consuming a potion and resumes exactly one charge",()=>{
@@ -504,6 +508,13 @@ describe("Glaive opportunity P3 at top-level non-movement action boundaries",()=
  test.each(["eldritch-blast","eldritch-glaive"] as const)("%s after automatic opportunity waits before concentration and resource commitment",kind=>{
   const {combat,actorId,enemyId}=setup("invocation");const action=getLegalActions(combat,enemyId).find(a=>a.type===kind&&a.targetId===actorId&&!a.defensive&&!a.hellfire&&!a.essenceId)!;expect(action).toBeTruthy();
   const paused=applyAction(combat,action,{aooMode:"auto",nowMs:2000}),req=paused.interactiveRolls!.pending[0]!;expect(req.continuation).toMatchObject({kind:"warlock-essence-save",aooResume:{pending:{interrupted:{type:kind},initiatorHpBefore:1000}}});expect(unit(paused,enemyId).usedStandard).toBe(false);
-  const next=applyAction(paused,{type:"resolve-roll",actorId:enemyId,rollRequestId:req.id},{nowMs:req.availableAtMs});expect(next.log.filter(e=>e.type==="concentration"&&e.actorId===enemyId)).toHaveLength(1);expect(unit(next,enemyId).usedStandard).toBe(true);expect(unit(next,enemyId).usedFullRound).toBe(kind==="eldritch-glaive");expect(unit(next,actorId).aooRemaining).toBe(0);
+  const awaiting=applyAction(paused,{type:"resolve-roll",actorId:enemyId,rollRequestId:req.id},{nowMs:req.availableAtMs});const c=awaiting.interactiveRolls!.pending.find(r=>r.kind==="concentration")!;expect(c.continuation).toMatchObject({kind:"combat-action-check",checkType:"post-aoo-warlock-concentration"});expect(unit(awaiting,enemyId).usedStandard).toBe(false);
+  const next=applyAction(awaiting,{type:"resolve-roll",actorId:enemyId,rollRequestId:c.id},{nowMs:c.availableAtMs});expect(next.log.filter(e=>e.type==="concentration"&&e.actorId===enemyId)).toHaveLength(1);expect(unit(next,enemyId).usedStandard).toBe(true);expect(unit(next,enemyId).usedFullRound).toBe(kind==="eldritch-glaive");expect(unit(next,actorId).aooRemaining).toBe(0);
+ });
+ test("failed manual Hellfire concentration after ordinary Glaive AoO consumes only the attempted action, no CON or second attack",()=>{
+  const {combat,actorId,enemyId,mover,reactor}=setup("invocation");reactor.eldritchGlaiveActive!.essenceId=undefined;mover.concentration=-100;
+  const action=getLegalActions(combat,enemyId).find(a=>a.type==="eldritch-glaive"&&a.targetId===actorId&&a.hellfire&&!a.defensive&&!a.essenceId)!;expect(action).toBeTruthy();const paused=applyAction(combat,action,{aooMode:"auto",nowMs:2000});const req=paused.interactiveRolls!.pending.find(r=>r.kind==="concentration")!;
+  expect(req.continuation).toMatchObject({kind:"combat-action-check",checkType:"post-aoo-warlock-concentration"});expect(unit(paused,enemyId).abilityDamage?.con).toBeUndefined();expect(unit(paused,enemyId).usedFullRound).toBe(false);
+  const next=applyAction(paused,{type:"resolve-roll",actorId:enemyId,rollRequestId:req.id},{nowMs:req.deadlineAtMs!,rollResolutionSource:"timeout"});expect(next.interactiveRolls!.recentResolved.find(r=>r.id===req.id)?.resolutionSource).toBe("timeout");expect(unit(next,enemyId).usedFullRound).toBe(true);expect(unit(next,enemyId).abilityDamage?.con).toBeUndefined();expect(next.log.filter(e=>e.actorId===enemyId&&e.type==="hit")).toHaveLength(0);expect(next.log.filter(e=>e.actorId===enemyId&&e.type==="concentration")).toHaveLength(1);
  });
 });
