@@ -1,3 +1,4 @@
+import {BRILLIANT_ENERGY_PROPERTY_ID,brilliantEnergyForgeEligible} from "./weapon-v10-eligibility";
 import {
   isDragonhideEligibleBase,
   WILD_PROPERTY_ID,
@@ -193,6 +194,9 @@ export function composeWeapon(
       throw new Error(
         `A propriedade ${rawSpec.namePt} não se aplica a armas ${base.attackKind === "ranged" ? "à distância" : "corpo a corpo"}.`,
       );
+    }
+    if (!options.legacyReadOnlyV8 && abilityId === BRILLIANT_ENERGY_PROPERTY_ID && !brilliantEnergyForgeEligible(base.id,base.attackKind)) {
+      throw new Error("Energia Brilhante exige arma corpo a corpo, de arremesso ou munição (não o arco, besta ou funda).");
     }
     if (abilityId === "ability-weap-vorpal" && !base.damageTypes.includes("slashing")) {
       throw new Error("Vorpal exige arma corpo a corpo cortante.");

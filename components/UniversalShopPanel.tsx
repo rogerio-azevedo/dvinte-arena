@@ -1,5 +1,6 @@
 "use client";
 
+import {BRILLIANT_ENERGY_PROPERTY_ID,brilliantEnergyForgeEligible} from "@/lib/data/compendium/weapon-v10-eligibility";
 import { BANE_DESIGNATIONS, BANE_PROPERTY_ID } from "@/lib/data/compendium/bane-designation";
 import { useEffect, useMemo, useState } from "react";
 import { ForgeBaseCombobox } from "./ForgeBaseCombobox";
@@ -474,7 +475,7 @@ export function UniversalShopPanel({
           : composeOptions.weapons.find((w) => w.id === forgeBaseId)?.attackKind === "ranged"
             ? "ranged-weapon"
             : "melee-weapon";
-    return composeOptions.abilities.filter((ab) => ab.appliesTo.includes(targetTag) && (ab.id !== "ability-weap-disruption" || (targetTag === "melee-weapon" && (composeOptions.weapons.find(w => w.id === forgeBaseId)?.damageTypes?.includes("bludgeoning") ?? false))));
+    return composeOptions.abilities.filter((ab) => ab.appliesTo.includes(targetTag) && (ab.id !== BRILLIANT_ENERGY_PROPERTY_ID || brilliantEnergyForgeEligible(forgeBaseId,targetTag==="ranged-weapon"?"ranged":"melee")) && (ab.id !== "ability-weap-disruption" || (targetTag === "melee-weapon" && (composeOptions.weapons.find(w => w.id === forgeBaseId)?.damageTypes?.includes("bludgeoning") ?? false))));
   }, [composeOptions, forgeCategory, forgeBaseId]);
 
   return (

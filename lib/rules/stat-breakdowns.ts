@@ -385,7 +385,7 @@ export function combatantAcFast(
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover = 0,
-  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean } = {},
+  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean; ignoreArmorShield?: boolean } = {},
 ): number {
   const effects = target.activeEffects;
   const hasEffects = Boolean(effects && effects.length > 0);
@@ -446,8 +446,8 @@ export function combatantAcFast(
     armorClass({
       dexMod: denyDex ? Math.min(0, dexMod) : dexMod,
       size: target.size,
-      armorBonus: wornArmor,
-      shieldBonus: finalShield,
+      armorBonus: opts.ignoreArmorShield ? 0 : wornArmor,
+      shieldBonus: opts.ignoreArmorShield ? 0 : finalShield,
       naturalArmor: finalNatural,
       deflection: effDeflection,
       dodge: effDodge,
@@ -471,7 +471,7 @@ export function combatantAcBreakdown(
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover = 0,
-  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean } = {},
+  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged"; invisibleAttacker?: boolean; ignoreArmorShield?: boolean } = {},
 ): AcBreakdownResult {
   const contributions: ModifierContribution[] = [];
   const contextual: ModifierContribution[] = [];
@@ -500,9 +500,9 @@ export function combatantAcBreakdown(
   const enhancedWornArmor = wornArmor + netArmorEnh;
   const spellArmorEffects = (target.activeEffects ?? []).filter((e) => (e.armorBonus ?? 0) > 0);
   const maxSpellArmor = effDelta.armorBonus;
-  const finalArmorBonus = kind === "touch" ? 0 : Math.max(enhancedWornArmor, maxSpellArmor);
+  const finalArmorBonus = kind === "touch" || opts.ignoreArmorShield ? 0 : Math.max(enhancedWornArmor, maxSpellArmor);
 
-  if (kind !== "touch") {
+  if (kind !== "touch" && !opts.ignoreArmorShield) {
     if (enhancedWornArmor > 0 || maxSpellArmor > 0 || armorEnhEffects.length > 0) {
       const spellWins = maxSpellArmor > enhancedWornArmor;
       if (spellWins) {
@@ -656,9 +656,9 @@ export function combatantAcBreakdown(
     enhancedWornShield,
     spellShieldVal,
   );
-  const finalShieldBonus = kind === "touch" ? 0 : effectiveBaseShield;
+  const finalShieldBonus = kind === "touch" || opts.ignoreArmorShield ? 0 : effectiveBaseShield;
 
-  if (kind !== "touch" && (finalShieldBonus > 0 || shieldEnhEffects.length > 0 || spellShieldVal > 0)) {
+  if (kind !== "touch" && !opts.ignoreArmorShield && (finalShieldBonus > 0 || shieldEnhEffects.length > 0 || spellShieldVal > 0)) {
     const spellShieldWins =
       spellShieldVal > enhancedWornShield &&
       spellShieldVal >= (target.meldedEquipment ? 0 : target.shieldBonus);

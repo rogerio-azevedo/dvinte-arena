@@ -1,3 +1,4 @@
+import {hasBrilliantEnergy} from "./equipment-property-runtime/weapon-v10-riders";
 import {isInvisibleWithoutSpatialContext} from "./spells/invisibility-purge/runtime";
 import { hideWardBlocksObserver } from "./spells/hide-from-undead/runtime";
 import { RACES } from "@/lib/data/srd/races";
@@ -1119,7 +1120,8 @@ export function buildViewerVisionProjection(input: {
           ? source.anchor.actorId
           : undefined;
       allLights.push({
-        id: source.id,
+        // The light itself is observable, but a foreign/hidden weapon carrier ID is not.
+        id: source.id.startsWith("weapon-brilliant:")&&!anchorActorId?`weapon-light:${pos.x}:${pos.y}`:source.id,
         kind: source.kind,
         position: { ...pos },
         brightFeet: source.brightFeet,
@@ -1191,7 +1193,7 @@ export function buildViewerVisionProjection(input: {
           ? entry.source.anchor.actorId
           : undefined;
       visibleLightSources.push({
-        id: entry.source.id,
+        id: entry.source.id.startsWith("weapon-brilliant:")&&!anchorActorId?`weapon-light:${entry.position.x}:${entry.position.y}`:entry.source.id,
         kind: entry.source.kind,
         position: { ...entry.position },
         brightFeet: entry.source.brightFeet,
@@ -1299,7 +1301,13 @@ export function collectSpellLightSources(
 /** Derivação de fontes somente para combate real: campos suprimem a fonte no portador. */
 export function collectCombatSpellLightSources(state: Pick<CombatState,"map"|"combatants">): LightSource[] {
   const suppressed = new Set(state.combatants.filter(c=>visionMagicSuppressedAt(state,c)).map(c=>c.id));
-  return collectSpellLightSources(state.combatants,suppressed);
+  const sources=collectSpellLightSources(state.combatants,suppressed);
+  const preset=LIGHT_SOURCE_PRESETS.torch;
+  for(const c of state.combatants){
+    if(c.conditions.includes("dead")||suppressed.has(c.id)||!hasBrilliantEnergy(c))continue;
+    sources.push({id:`weapon-brilliant:${c.id}`,label:`Energia Brilhante (${c.name})`,kind:"custom",anchor:{kind:"actor",actorId:c.id},brightFeet:preset.brightFeet,dimFeet:preset.dimFeet,active:true,colorHex:0xfff4bf});
+  }
+  return sources;
 }
 
 /**
