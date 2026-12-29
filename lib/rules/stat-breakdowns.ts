@@ -1,3 +1,4 @@
+import {suppressedDefensiveSpellEffects} from "./spells/defensive-amf";
 import { defendingValue,mercifulActive } from "./equipment-property-runtime/weapon-v9-runtime";
 import { weaponRangeIncrement } from "./equipment-property-runtime/weapon-v7-riders";
 import { reconcileTemporaryHpSources } from "./temporary-hp";
@@ -475,6 +476,24 @@ export function combatantAcBreakdown(
 ): AcBreakdownResult {
   const contributions: ModifierContribution[] = [];
   const contextual: ModifierContribution[] = [];
+
+  // Read-only mask for the two specifically certified defensive spells.
+  // Keep original effects, timers, sacrifices and equipment fields untouched.
+  const suppressed = suppressedDefensiveSpellEffects(target, opts.state);
+  if (suppressed.length) {
+    const ids = new Set(suppressed.map(e => e.id));
+    target = {...target, activeEffects: (target.activeEffects??[]).filter(e=>!ids.has(e.id))};
+    for (const eff of suppressed) {
+      const fields = [
+        {value:eff.armorBonus, bonusType:"armor" as const},
+        {value:eff.armorEnhancementBonus??eff.shieldEnhancementBonus, bonusType:"enhancement" as const},
+      ];
+      if (kind!=="touch"&&!opts.ignoreArmorShield) for (const field of fields) {
+        if (field.value) contributions.push({label:effectLabel(eff,"Defesa mágica"),value:field.value,bonusType:field.bonusType,status:"suppressed",effectiveValue:0,sourceEffectId:eff.id,reasonPt:"Efeito temporariamente suprimido por Campo Antimagia."});
+      }
+      if (eff.meleeAttackerPenalty) contextual.push({label:effectLabel(eff,"Brilho protetor")+" — ataque do inimigo",value:eff.meleeAttackerPenalty,bonusType:"penalty",status:"suppressed",effectiveValue:0,sourceEffectId:eff.id,reasonPt:"Brilho temporariamente suprimido por Campo Antimagia."});
+    }
+  }
 
   contributions.push({ label: "Base", value: 10, bonusType: "base", status: "applied" });
 

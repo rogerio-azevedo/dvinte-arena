@@ -4132,7 +4132,7 @@ function resolveAttack(
   const baneDelta = !spellHitOnly&&!suppressWeaponRiders&&attack.equipmentWeaponV2?.baneDesignation ? resolveCertifiedWeaponBane(attacker,attack,target) : 0;
   const baneAttack = baneDelta ? {...attack,enhancementBonus:(attack.enhancementBonus??0)+baneDelta} : attack;
   const bless = activeEffectAttackBonus(attacker, baneAttack);
-  const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target) : 0;
+  const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target,state) : 0;
   const pointBlank = (attack.kind === "ranged" || (spellHitOnly && ranged)) && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
   const favored =
     !spellHitOnly && attacker.favoredEnemy && creatureTypesMatch(attacker.favoredEnemy, target.creatureType) ? 2 : 0;
