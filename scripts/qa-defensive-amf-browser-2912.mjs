@@ -28,7 +28,8 @@ if(mode==='seed'){
  const schema=require('../lib/db/schema/index.ts');const store=require('../lib/server/gm-campaign/store.ts');const {eq}=require('drizzle-orm');
  const create=async(name)=>{const email=randomUUID()+'@example.invalid',password=randomUUID()+'QA!';const {user}=await auth.api.signUpEmail({body:{name,email,password}});return {id:user.id,email,password};};
  const fixtures=[];
- for(const width of [1280,390]){
+ for(const width of (process.env.QA_WIDTH?[Number(process.env.QA_WIDTH)]:[1280,390])){
+  assert([1280,390].includes(width));
   const gm=await create('GM Flight QA'),owner=await create('Haste QA'),other=await create('AMF QA');
   const build=(a,spell,circle)=>({...generateCharacter({classId:'wizard',level:17,seed:802,raceId:'human'}),id:randomUUID(),ownerId:a.id,name:'QA '+spell,alignment:'NB',baseScores:{str:12,dex:14,con:14,int:24,wis:12,cha:12},spells:[],feats:[],grimoire:{revision:1,preparedSpells:{['wizard:'+circle]:[spell,spell]},domainPreparedSpells:{}}});
   const haste={...generateCharacter({classId:'cleric',level:13,seed:802,raceId:'human'}),id:randomUUID(),ownerId:owner.id,name:'QA Defensive Cleric',alignment:'NB',deityId:'pelor',domains:['domain:sun','domain:healing'],baseScores:{str:14,dex:14,con:14,int:12,wis:24,cha:14},spells:[],feats:['extend-spell'],armorId:'chain-shirt',shieldId:'heavy-steel',gear:{},weaponId:'mace',grimoire:{revision:1,preparedSpells:{'cleric:4':['magic-vestment','magic-vestment'],'cleric:5':['luminous-armor-greater']},preparedMetamagic:{'cleric:4':[0,1].map(()=>({spellId:'magic-vestment',featId:'extend-spell',nativeCircle:3})),'cleric:5':[{spellId:'luminous-armor-greater',featId:'extend-spell',nativeCircle:4}]},domainPreparedSpells:{}}},amf=build(other,'antimagic-field',6);
@@ -61,9 +62,9 @@ if(mode==='seed'){
   const pick=(unit,id,circle)=>{const entries=unit.preparedEntries.filter(e=>e.spellId===id&&!e.spent&&e.executable);assert.equal(entries.length,2);assert(entries.every(e=>e.circle===circle&&e.progressionId==='wizard'&&!e.domainRestricted));return entries[1].entryId;};
   fixtures.push({width,campaignId:camp.id,sessionId:sess.sessionId,gm,owner,other,batId:bat.id,batName:bat.name,ownerName:h.name,luminousEntry:h.preparedEntries.find(e=>e.spellId==='luminous-armor-greater'&&e.executable).entryId,vestmentEntries:h.preparedEntries.filter(e=>e.spellId==='magic-vestment'&&e.executable).map(e=>e.entryId),amfEntry:pick(a,'antimagic-field',6),luminousName:getSpell('luminous-armor-greater').name,vestmentName:getSpell('magic-vestment').name,amfName:getSpell('antimagic-field').name,globals});
  }
- writeFileSync(fixturePath,JSON.stringify(fixtures),{mode:0o600,flag:'wx'});console.log('Two synthetic Mesa fixtures seeded. No credentials printed.');process.exit(0);
+ writeFileSync(fixturePath,JSON.stringify(fixtures),{mode:0o600,flag:'wx'});console.log(fixtures.length+' synthetic Mesa fixture(s) seeded. No credentials printed.');process.exit(0);
 }
-const fixtures=JSON.parse(readFileSync(fixturePath,'utf8'));assert.deepEqual(fixtures.map(f=>f.width),[1280,390]);assert(fixtures.every(f=>[f.gm,f.owner,f.other].every(a=>a.email.endsWith('@example.invalid'))));
+const fixtures=JSON.parse(readFileSync(fixturePath,'utf8'));assert.deepEqual(fixtures.map(f=>f.width),process.env.QA_WIDTH?[Number(process.env.QA_WIDTH)]:[1280,390]);assert(fixtures.every(f=>[f.gm,f.owner,f.other].every(a=>a.email.endsWith('@example.invalid'))));
 const get=(s,id)=>s.encounter.combat.combatants.find(c=>c.id===id);
 const envelope=(s,action)=>({expectedRevision:s.revision,idempotencyKey:randomUUID(),command:{type:'combat_action',action}});
 async function verifyGlobals(f){const {db}=require('../lib/db/client.ts'),schema=require('../lib/db/schema/index.ts'),{eq}=require('drizzle-orm');for(const g of f.globals)assert.equal(digest(await db.select().from(schema.character).where(eq(schema.character.id,g.id))),g.hash);}

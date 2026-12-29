@@ -14,7 +14,7 @@ const {db}=require("../lib/db/client.ts");
 const schema=require("../lib/db/schema/index.ts");
 const {eq}=require("drizzle-orm");
 const store=require("../lib/server/campaign/store.ts");
-const {applyAction,getLegalActions,previewMoveTo}=require("../lib/rules/combat/engine.ts");
+const {getLegalActions,previewMoveTo}=require("../lib/rules/combat/engine.ts");
 const {createInitialSessionVisionState}=require("../lib/rules/vision.ts");
 const tag="fleshraker-leaping-pounce:trip",gripTag="fleshraker-leaping-pounce:grapple";
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:["--enable-unsafe-swiftshader","--disable-background-timer-throttling"]});
@@ -99,10 +99,27 @@ try{
   assert(preview.active.aooTriggers.some(t=>t.reactors.some(r=>r.id===source.id)));
   const move=getLegalActions(projected,victim.id).find(a=>a.type==="move"&&a.destination?.x===lease.targetPreviousPosition.x&&a.destination?.y===lease.targetPreviousPosition.y);
   assert(move);
+  // Synthetic geometry-only perturbation: close the previously valid exit.
+  // The observer and authoritative command must both reject that square;
+  // no receipt, AoO, lease or position can change on the rejected request.
+  const blocked=await raw(id),blockedCombat=blocked.progress.activeCombat,oldWalls=[...blockedCombat.map.walls];
+  const exit=lease.targetPreviousPosition;
+  blockedCombat.map.walls=[...oldWalls,`${exit.x},${exit.y}`];
+  await db.update(schema.campaign).set({snapshot:blocked}).where(eq(schema.campaign.id,id));
+  const blockedView=await load(b),beforeBlocked=await raw(id);
+  assert(!getLegalActions(blockedView.progress.activeCombat,victim.id).some(a=>a.type==="move"&&a.destination?.x===exit.x&&a.destination?.y===exit.y));
+  await assert.rejects(()=>command(id,sid,blockedView.revision,b,{type:"act",action:move}));
+  const afterBlocked=await raw(id);
+  assert.deepEqual(afterBlocked.progress.activeCombat.fleshrakerPounceGrappleLedger,beforeBlocked.progress.activeCombat.fleshrakerPounceGrappleLedger);
+  assert.equal(afterBlocked.progress.activeCombat.log.length,beforeBlocked.progress.activeCombat.log.length);
+  assert.deepEqual(afterBlocked.progress.activeCombat.combatants.find(u=>u.id===victim.id).position,beforeBlocked.progress.activeCombat.combatants.find(u=>u.id===victim.id).position);
+  afterBlocked.progress.activeCombat.map.walls=oldWalls;
+  await db.update(schema.campaign).set({snapshot:afterBlocked}).where(eq(schema.campaign.id,id));
+  console.log(width,"blocked exit rejected without lease/AoO mutation; fixture opens exit");
   // Real visible legal move through Story authority under the same account;
   // exact destination click is covered by preview and adapter, not an
   // arbitrary synthetic mutation or an unverified canvas coordinate.
-  await command(id,sid,stateNow.revision,b,{type:"act",action:move});
+  await command(id,sid,(await load(b)).revision,b,{type:"act",action:move});
   const moved=await raw(id);
   assert.equal(moved.progress.activeCombat.fleshrakerPounceGrappleLedger.leases.length,0);
   assert.deepEqual(moved.progress.activeCombat.combatants.find(u=>u.id===victim.id).position,lease.targetPreviousPosition);
