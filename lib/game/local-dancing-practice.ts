@@ -142,8 +142,11 @@ export function commitLocalDancingPractice(previous:CombatState,next:CombatState
  if(!h||h.runId!==prior.runId||h.actorId!==prior.actorId||JSON.stringify(h.item)!==JSON.stringify(prior.item)||!validate(previous,prior)||!validate(next,h)||
   h.nextOperation<prior.nextOperation||JSON.stringify(h.history.slice(0,prior.history.length))!==JSON.stringify(prior.history))throw Error("Treino Dancing inválido.");
  const old=stamp(previous),current=storage.getItem(LOCAL_DANCING_JOURNAL);
- if(current===stamp(next))return next;
- if(current!==old)throw Error("Treino Dancing foi atualizado; inicie novo treino.");
+ // React dev StrictMode may replay a functional state updater, including
+ // the exact same AI turn. Recompute the deterministic settled transition
+ // before comparing, so replayed scheduler damage/custody is not rejected.
  const settled=autoBoundary(next);
+ if(current===stamp(settled))return settled;
+ if(current!==old)throw Error("Treino Dancing foi atualizado; inicie novo treino.");
  write(storage,settled);return settled;
 }

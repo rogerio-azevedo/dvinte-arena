@@ -77,9 +77,11 @@ try{
    assert.equal(unit(launched).weaponItemId,"unarmed-strike");assert.equal(ledger(launched).instanceId,fixture.instanceId);
    assert.equal(unit(launched).usedStandard,true);
    const nextOperation=launched.localDancingPractice.nextOperation;
+   console.log("PASS initial launch "+fixture.width+" "+fixture.flow);
    await page.reload({waitUntil:"domcontentloaded",timeout:120000});
    const restored=await until(async()=>{const s=await read();return ledger(s)?.roundsCompleted===1?s:null},"reload same dance receipt");
    assert.equal(restored.localDancingPractice.nextOperation,nextOperation);
+   console.log("PASS reload "+fixture.width+" "+fixture.flow);
    if(fixture.flow==="retrieve"){
     await button(/^Armas$/).click();await button(/^Recuperar arma dançarina/).click();
     const returned=await until(async()=>{const s=await read();return ledger(s)?.phase==="retrieved"?s:null},"free retrieve");
@@ -96,14 +98,23 @@ try{
     for(let i=2;i<=4;i++){
       await button(/^Encerrar(?: turno)?$/i).click();
       launched=await until(async()=>{const s=await read();return ledger(s)?.roundsCompleted===i?s:null},"dance owner turn "+i);
-      assert.equal(unit(launched).usedStandard,false);
+      assert.equal(unit(launched).usedStandard,false);console.log("PASS owner turn "+i);
     }
     assert.equal(ledger(launched).phase,"dropped");
     assert.equal(unit(launched).droppedWeapons.filter(w=>w.attack.equipmentPhysicalInstanceId===fixture.instanceId).length,1);
     assert.equal(unit(launched).attacks.filter(a=>a.equipmentPhysicalInstanceId===fixture.instanceId).length,0);
+    await button(/^(Armas|Trocar arma)$/).click();
+    await button(/pegar.*ainda ataca/i).click();
+    const picked=await until(async()=>{const s=await read();return unit(s)?.attacks[0]?.equipmentPhysicalInstanceId===fixture.instanceId?s:null},"actual ground pickup");
+    assert.equal(unit(picked).droppedWeapons.filter(w=>w.attack.equipmentPhysicalInstanceId===fixture.instanceId).length,0);
+    assert.equal(unit(picked).usedMove,true);assert.equal(unit(picked).usedStandard,false);
    }
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
    console.log("PASS LocalArena "+fixture.width+" "+fixture.flow+": real launch, restore, turn scheduler, custody and cooldown.");
+  }catch(error){
+   const page=ctx.pages()[0];
+   if(page){console.log("Failure UI:",(await page.locator("body").innerText()).slice(-3000));console.log("Failure snapshot:",await page.evaluate(key=>{const s=JSON.parse(sessionStorage.getItem(key)||"null")?.combat;return s?{round:s.round,turn:s.turnIndex,phase:s.localDancingPractice?.custody?.ledger?.phase,completed:s.localDancingPractice?.custody?.ledger?.roundsCompleted,last:s.log?.slice(-4)}:null},key));}
+   throw error;
   }finally{await ctx.close();}
  }
  assert.deepEqual(errors,[]);

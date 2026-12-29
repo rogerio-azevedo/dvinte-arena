@@ -41,7 +41,9 @@ function advanceOwner(f:ReturnType<typeof host>,s:CombatState){
  for(let guard=0;guard<10;guard++){
   const current=s.initiative[s.turnIndex]!.id;
   const progressed=applyPlayerAction(s,{type:"end-turn",actorId:current},{autoMonsters:false});
-  s=commitLocalDancingPractice(s,progressed,f.storage);
+  const before=s;
+  s=commitLocalDancingPractice(before,progressed,f.storage);
+  expect(commitLocalDancingPractice(before,progressed,f.storage)).toEqual(s);
   if(s.initiative[s.turnIndex]?.id===actorId)return s;
  }
  throw Error("no owner turn");
