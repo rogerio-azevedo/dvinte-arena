@@ -2207,6 +2207,7 @@ export interface CombatState {
   fleshrakerPounceTripPractice?: true;
   /** Fresh isolated local P1B host only; never copied into public combat payloads. */
   fleshrakerPounceGrapplePractice?: true;
+  fleshrakerPinnedRakePractice?: true;
   fleshrakerPounceGrappleLedger?: import("./combat/fleshraker-pounce-grapple-private").PounceGrappleLedger;
   /** Local isolated journal only; never initialized or accepted by server modes. */
   localDancingPractice?: import("../game/local-dancing-practice").LocalDancingPracticeHost;

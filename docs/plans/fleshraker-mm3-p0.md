@@ -105,3 +105,16 @@ localização loopback, banco específico de QA e segredo sintético.
   do merge P1B; não promove cadeia em Arena comum/Online/História/Mesa.
   Formas transformadas, voo, tamanho e veneno pendente seguem adjudicados
   conservadoramente; garra/Rasgar em rodadas posteriores continua futuro.
+
+## P1C — Garra + Rasgar nas rodadas posteriores (Treino Tático local)
+
+Fatia baseada no checkpoint P1B-local 420900dd, sem alterar sua branch. Em combate novo isolado, marcador adicional `fleshrakerPinnedRakePractice` exige P1A/P1B/P2, nunca vindo de payload ou DTO. A ação existente Dano no agarrar só invoca o Bote especial quando o mesmo Hold normal pinned possui recibo e evento original do Bote, fonte certificada MM III, mesma posição, rodada posterior e sem escape bem-sucedido posterior (reimobilização genérica não reautoriza). Corpos não transformados, uma célula, terrestres, sem incorporeidade/Movimentação Livre, controlador jogador/IA e rolagens habilitadas. Fora do recorte permanece a mecânica normal/adjudicação.
+
+Um teste oposto de Agarrar, com dados humanos P3 independentes e timeout habitual, incluindo defesa humana contra NPC; vencedor aplica dano automático de **uma garra e um Rasgar**, cada pacote com dados naturais/Força e bônus canônicos pertinentes, RD separada, sem novo ataque contra CA, crítico, dano desarmado, nem outra ação. Usa uma ação padrão no modelo atual de agarrar. O veneno e dose secundária vêm exclusivamente do ferimento real da garra, nunca do Rasgar ou RD integral; Fortitude humana separada. Se a vítima deixa de ser combatente antes do segundo pacote, não adiciona dano fictício. Snapshots antigos não ganham o marcador. Focais comprovam vitória, derrota, duas pessoas, NPC→humano, RD, dose exata e Fortitude independente; 82/82 regressões em quatro suítes. Gate Chrome preparado, aguardando janela serial; nenhuma publicação nem alteração real. Transformações ativas, geometria ampliada, outros hosts, duração universal de Pin e carry Story permanecem fora.
+
+Revisão de ciclo P1C: 7/7 focais finais, incluindo fuga real + reimobilização comum sem recuperar o Bote e vítima incapacitada pelo segundo pacote sem deixar Fortitude humana órfã. Os dois pacotes físicos terminam antes de enfileirar a única Fortitude da garra (quando a vítima continua elegível).
+
+### Gate real P1C — GO local
+
+- PostgreSQL novo descartável loopback com 40 migrações; Chrome real 1280×900 e 390×900, **6/6 casos**, zero erros de página. Entrada real Treino Tático → grupo de demonstração → Matilha de Lobos ativa marcador P1C (2 casos). Na fixture recuperada pela UI, a cadeia real Bote → Derrubar → Agarrar original e avanço de rodada foram certificados pelo motor, sem fabricar Hold. Cliques reais em Dano no agarrar (4 casos) com P3 manual desktop e reload + timeout real 10s mobile. Duas aplicações naturais (garra e Rasgar), sem ataque/crit adicional, uma Standard; sem RD uma dose de veneno, com RD integral zero dano/dose. Reload posterior não duplica. Fixture histórica exige aguardar reprodução normal do log anterior (timeout de teste ampliado para 120s; nenhuma alteração no tempo de jogo).
+- O gate não homologa o combate inteiro da investida pelo Chrome nesta etapa (P1B teve gate próprio), formas ativas nem hosts além do treino isolado. Sem DDL produção/ficha real/alteração de flags.
