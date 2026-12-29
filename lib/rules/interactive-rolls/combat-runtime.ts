@@ -1,3 +1,4 @@
+import { resolveEssenceSave } from "../combat/warlock-essence-save";
 import {canResolveDisruption,resolveDisruption} from "../equipment-property-runtime/weapon-v8-riders";
 import { applyThunderingDeafness } from "../equipment-property-runtime/weapon-v7-riders";
 import {weaponAlignmentNegativeLevels} from "../negative-levels";
@@ -153,6 +154,7 @@ export interface InteractiveCombatHooks {
     check: OpposedCheckSummary,
     rng: Rng,
   ) => { summaryPt: string };
+  continueWarlockEssence: (state: CombatState, continuation: Extract<RollContinuation, {kind:"warlock-essence-save"}>, rng: Rng) => void;
   resolveFlightStallFailure: (
     state: CombatState,
     actor: Combatant,
@@ -2417,6 +2419,18 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "warlock-essence-save": {
+      const target = state.combatants.find(c => c.id === cont.targetId);
+      if (!target || target.id !== req.actorId) throw new Error("Alvo inválido para a essência mística.");
+      result = resolveEssenceSave(state, target, cont, rng, (s, event) => hooks.log(s, {
+        ...event, rollRequestId: req.id, resolutionSource: source,
+        ...(fallbackNoticePt ? {fallbackNoticePt} : {}),
+        message: `${event.message}${fallbackSuffix}`,
+      }));
+      if (fallbackNoticePt) result.fallbackLabelPt = fallbackNoticePt;
+      break;
+    }
+
     case "hellfire-shield-save": {
       const attacker = state.combatants.find((c) => c.id === cont.attackerId);
       if (!attacker) throw new Error("Alvo do Escudo Infernal não encontrado");
@@ -3604,6 +3618,7 @@ function resolveSinglePendingRoll(
     version: req.version + 1,
   };
   archiveResolvedRoll(ir, archived);
+  if(cont.kind==="warlock-essence-save" && (cont.glaive?.penalties.length || cont.aooResume)) hooks.continueWarlockEssence(state,cont,rng);
   if(cont.kind==="r4-host-phase")afterR4RuntimePhase(state,hooks.r4HostContext?.(),rng,nowMs,hooks.log);
   if(cont.kind==="enlarge-self-concentration"){
     const actor=state.combatants.find(c=>c.id===req.actorId);

@@ -1,3 +1,4 @@
+import { brimstoneTickEffect } from "@/lib/rules/combat/warlock-essence-save";
 import {isInvisibleInCombat} from "@/lib/rules/spells/invisibility-purge/runtime";
 import { hasPotentialHideWardTarget, hideWardBlocksObserver } from "@/lib/rules/spells/hide-from-undead/runtime";
 import { visionMagicSuppressedAt } from "@/lib/rules/vision-magic";
@@ -50,6 +51,7 @@ import {
   tripDefenderBonus,
 } from "@/lib/rules/combat/maneuvers";
 import {
+  adjustDamageForType,
   estimateBreathVictims,
   findPoisonAbilities,
   findPounceAbility,
@@ -1720,6 +1722,15 @@ function scoreAction(
       reasons.push("moveFlanco");
     }
     return { action, score, reasons };
+  }
+
+  if (action.type === "extinguish-brimstone") {
+    const flames = brimstoneTickEffect(actor);
+    if (!flames || level === "mindless" || level === "animal") return {action,score:0,reasons:["semExtincaoConsciente"]};
+    const perRound = adjustDamageForType(actor,7,"fire").adjusted;
+    const remaining = Math.max(0, Math.min(3, flames.remainingRounds ?? 3));
+    const expected = perRound * remaining;
+    return {action,score:expected * (expected >= actor.hp ? 4 : 1.5),reasons:["apagarEnxofre"]};
   }
 
   if (action.type === "total-defense") {

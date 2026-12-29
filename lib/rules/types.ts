@@ -1275,6 +1275,7 @@ export type CombatActionType =
   | "divine-wholeness"
   | "stabilize"
   | "wake-ally"
+  | "extinguish-brimstone"
   | "stand-up"
   | "face"
   | "swap-weapon"

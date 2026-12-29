@@ -1335,6 +1335,17 @@ export function ActionBar({
             onClick={() => onAction(grappleReleases[0]!)}
           />
         ),
+        can("extinguish-brimstone") && (
+          <UrgentButton
+            key="extinguish-brimstone"
+            phone={phone}
+            disabled={disabled}
+            accent="amber"
+            label="Apagar chamas"
+            title="Rodada completa · Extingue as Chamas de Enxofre sem novo teste"
+            onClick={() => onAction({ type: "extinguish-brimstone", actorId: actor.id })}
+          />
+        ),
         can("stand-up") && (
           <UrgentButton
             key="stand-up"

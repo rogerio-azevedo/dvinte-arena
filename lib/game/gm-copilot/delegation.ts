@@ -180,6 +180,7 @@ export const delegatedCombatActionSchema = z
       "greater-turn-undead",
       "stabilize",
       "wake-ally",
+      "extinguish-brimstone",
       "stand-up",
       "face",
       "swap-weapon",
@@ -406,6 +407,8 @@ export function describeLegalAction(
       return "Plenitude Divina (cura própria)";
     case "stabilize":
       return `Estabilizar ${targetName ?? "alvo"}`;
+    case "extinguish-brimstone":
+      return "Apagar Chamas de Enxofre (rodada completa)";
     case "wake-ally":
       return `Despertar ${targetName ?? "aliado"} do Sono`;
     case "grapple-start":

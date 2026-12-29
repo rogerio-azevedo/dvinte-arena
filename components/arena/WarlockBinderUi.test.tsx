@@ -255,3 +255,15 @@ describe("Fatia F — Warlock, Hellfire, Binder & GSA UI (390px phone + desktop 
     expect(screen.getAllByText(/Manual/i).length).toBeGreaterThan(0);
   });
 });
+
+test.each([false,true])("Apagar chamas only when a full round is legal (phone=%s)", phone => {
+  const {combat,actor} = makeBaltazarInCombat();
+  actor.activeEffects = [{id:"flame",effectSpecId:"invocation:brimstone-burn",appliedRound:1,
+    conditions:[],remainingRounds:2,label:"Chamas de Enxofre",dotDamageDice:"2d6",dotDamageType:"fire"}];
+  const onAction = vi.fn();
+  render(<ActionBar actor={actor} mode="attack" spellId={null} legal={getLegalActions(combat,actor.id)}
+    hint="Escolha uma ação" disabled={false} phone={phone} onAction={onAction}
+    onMode={()=>{}} onSpell={()=>{}} />);
+  fireEvent.click(screen.getByRole("button",{name:/apagar chamas/i}));
+  expect(onAction).toHaveBeenCalledWith({type:"extinguish-brimstone",actorId:actor.id});
+});

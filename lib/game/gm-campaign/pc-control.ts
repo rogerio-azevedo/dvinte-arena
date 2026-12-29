@@ -501,6 +501,7 @@ export function classifyCombatAction(
     case "withdraw":
     case "stabilize":
     case "wake-ally":
+    case "extinguish-brimstone":
       return {
         actionKind: "defense",
         resourceKind: "none",

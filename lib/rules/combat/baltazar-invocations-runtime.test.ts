@@ -13,6 +13,11 @@ import { arenaPayload } from "@/lib/server/arena-payload";
 import type { ArenaRecord } from "@/lib/server/models";
 import { makeCombatant } from "./factory";
 import { startCombat, getLegalActions, applyAction } from "./engine";
+import { projectInteractiveRollsForViewer } from "../interactive-rolls/projection";
+import { createInteractiveRollsState } from "../interactive-rolls/core";
+import { effectiveAbilityBreakdown } from "../ability-breakdown";
+import { addCondition } from "../conditions";
+import { evaluateMonsterActions } from "@/lib/ai/tactics";
 import { resolveVisionProfile } from "../vision";
 import { computeHiddenEnemyIdsForTeam } from "../combat-vision";
 import { hasActiveSeeInvisibility } from "../spells/p2-rules";
@@ -257,4 +262,185 @@ describe("Baltazar 29/12: known invocations across public paths and utility runt
   before.activeEffects=[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,conditions:[],remainingRounds:3,antimagicFieldRadiusFeet:10}];
   expect(getLegalActions(combat,actorId).some(a=>a.type==="warlock-invocation")).toBe(false);
  });
+});
+
+describe("Baltazar P3: manual essence resistance and Glaive continuation", () => {
+  const setup = (id: "brimstone-blast" | "hellrime-blast", glaive = false, hellfire = false) => {
+    const {combat, actorId, enemyId} = fixture();
+    const foe = unit(combat, enemyId);
+    foe.kind = "pc";
+    foe.ownerId = "synthetic-opponent";
+    foe.hp = foe.maxHp = 1000;
+    foe.saves = {fort: -20, ref: -20, will: -20};
+    combat.interactiveRolls = createInteractiveRollsState({enabled: true}, "combat");
+    const action = getLegalActions(combat, actorId).find(a =>
+      a.type === (glaive ? "eldritch-glaive" : "eldritch-blast") &&
+      a.targetId === enemyId && a.essenceId === id && Boolean(a.hellfire) === hellfire && !a.defensive
+    )!;
+    expect(action).toBeTruthy();
+    for (let i=1; i<300; i++) {
+      combat.rngState = i*9973;
+      const result = applyAction(combat, action);
+      if (result.interactiveRolls?.pending.some(r => r.continuation.kind === "warlock-essence-save")) return {result,actorId,enemyId};
+    }
+    throw Error("No essence hit");
+  };
+  test.each([
+    ["brimstone-blast", "ref", "invocation:brimstone-burn"],
+    ["hellrime-blast", "fort", "invocation:hellrime-dex-penalty"],
+  ] as const)("manual %s save is owner-bound, blocks progression and no damage reroll on retry", (id, saveType, spec) => {
+    const {result, actorId, enemyId} = setup(id);
+    const req = result.interactiveRolls!.pending.find(r=>r.continuation.kind === "warlock-essence-save")!;
+    expect(req).toMatchObject({actorId: enemyId, authorizedController:"player", authorizedOwnerUserId:"synthetic-opponent",saveType,blocksTurnProgression:true});
+    const other = projectInteractiveRollsForViewer(result.interactiveRolls,{viewerRole:"player",viewerUserId:"spectator"});
+    expect(other?.pending[0]?.continuation).toEqual({kind:"warlock-essence-save"});
+    const owner = projectInteractiveRollsForViewer(result.interactiveRolls,{viewerRole:"player",viewerUserId:"synthetic-opponent",hiddenCombatantIds:new Set([actorId])});
+    expect(owner?.pending[0]).toMatchObject({actorId:enemyId,sourceActorName:"Origem oculta"});
+    expect(owner?.pending[0]?.sourceActorId).toBeUndefined();
+    expect(owner?.pending[0]?.continuation).toEqual({kind:"warlock-essence-save"});
+    expect(unit(result, enemyId).hp).toBeLessThan(1000);
+    expect(unit(result, enemyId).activeEffects?.some(e=>e.effectSpecId===spec)??false).toBe(false);
+    expect(unit(result,actorId).usedStandard).toBe(true);
+    expect(()=>applyAction(result,{type:"end-turn",actorId})).toThrow(/rolagem pendente/i);
+    expect(()=>applyAction(result,{type:"resolve-roll",actorId, rollRequestId:req.id})).toThrow();
+    const saved = JSON.parse(JSON.stringify(result)) as CombatState;
+    const clicked = {type:"resolve-roll",actorId:enemyId,rollRequestId:req.id} as const;
+    const resolved = applyAction(saved, clicked, {nowMs:req.availableAtMs,rollResolvedByUserId:"synthetic-opponent"});
+    expect(resolved.interactiveRolls!.recentResolved.some(r=>r.id===req.id)).toBe(true);
+    expect(unit(resolved,enemyId).hp).toBe(unit(saved,enemyId).hp);
+    const log = resolved.log.find(e=>e.rollRequestId === req.id)!;
+    expect(log).toMatchObject({type:"save",resolutionSource:"manual",saveType});
+    expect(unit(resolved,enemyId).activeEffects?.some(e=>e.effectSpecId===spec)??false).toBe(log.natural!==20);
+    const retry = applyAction(resolved, clicked, {nowMs:req.availableAtMs});
+    expect(unit(retry,enemyId).activeEffects).toEqual(unit(resolved,enemyId).activeEffects);
+    expect(retry.rngState).toBe(resolved.rngState);
+  });
+  test("full-round hellfire Glaive pauses before next iteration, continues once after manual and timeout", () => {
+    const {result, actorId, enemyId} = setup("hellrime-blast",true,true);
+    const r = result.interactiveRolls!.pending.find(x=>x.continuation.kind==="warlock-essence-save")!;
+    expect(r.continuation.kind).toBe("warlock-essence-save");
+    if(r.continuation.kind !== "warlock-essence-save") throw Error("unexpected");
+    expect(r.continuation.glaive?.penalties).toHaveLength(1);
+    expect(result.log.filter(e=>e.tag==="hellfire-glaive"&&e.attackKind==="touch")).toHaveLength(1);
+    expect(unit(result,actorId).abilityDamage?.con).toBe(1);
+    expect(unit(result,actorId).usedFullRound).toBe(true);
+    let resolved = applyAction(result,{type:"resolve-roll",actorId:enemyId,rollRequestId:r.id},{nowMs:r.availableAtMs});
+    expect(resolved.log.filter(e=>e.tag==="hellfire-glaive"&&e.attackKind==="touch")).toHaveLength(2);
+    expect(unit(resolved,actorId).abilityDamage?.con).toBe(1);
+    const second = resolved.interactiveRolls!.pending.find(x=>x.continuation.kind==="warlock-essence-save");
+    if (second) resolved = applyAction(resolved,{type:"resolve-roll",actorId:enemyId,rollRequestId:second.id},{nowMs:second.deadlineAtMs!});
+    expect(resolved.interactiveRolls!.pending.filter(x=>x.continuation.kind==="warlock-essence-save")).toHaveLength(0);
+    expect(resolved.log.filter(e=>e.tag==="hellfire-glaive"&&e.attackKind==="touch")).toHaveLength(2);
+    expect(unit(resolved,actorId).abilityDamage?.con).toBe(1);
+  });
+});
+
+describe("Brimstone distinct source effects and self-extinguish", () => {
+  test("two sources burn one 2d6 packet; full-round extinguish removes all fire but not Vitriolic",() => {
+    const {combat, actorId, enemyId} = fixture();
+    const foe = unit(combat,enemyId);
+    foe.hp=foe.maxHp=1000;
+    foe.kind="pc";
+    const flame = {id:"one-flame",effectSpecId:"invocation:brimstone-burn",appliedRound:combat.round,
+      remainingRounds:2,durationRounds:2,conditions:[],dotDamageDice:"2d6",dotDamageType:"fire" as const,label:"Chamas de Enxofre",sourceActorId:actorId};
+    foe.activeEffects=[flame,{...flame,id:"other-flame",sourceActorId:"other",remainingRounds:3},
+      {...flame,id:"acid",effectSpecId:"invocation:vitriolic-acid",dotDamageType:"acid",label:"Ácido Vitriólico"}];
+    const after = applyAction(combat,{type:"end-turn",actorId});
+    expect(after.initiative[after.turnIndex]?.id).toBe(enemyId);
+    const entries = after.log.filter(e=>e.type==="damage"&&e.targetId===enemyId&&e.message.includes("chamas de enxofre"));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.dice).toHaveLength(2);
+    const extinguish = getLegalActions(after,enemyId).find(a=>a.type==="extinguish-brimstone")!;
+    expect(extinguish).toEqual({type:"extinguish-brimstone",actorId:enemyId});
+    const armor = unit(after,enemyId);
+    const forged = structuredClone(after); unit(forged,enemyId).usedMove=true;
+    expect(getLegalActions(forged,enemyId).some(a=>a.type==="extinguish-brimstone")).toBe(false);
+    expect(()=>applyAction(forged,extinguish)).toThrow();
+    const quenched = applyAction(after,extinguish);
+    expect(unit(quenched,enemyId).activeEffects?.map(e=>e.effectSpecId)).toContain("invocation:vitriolic-acid");
+    expect(unit(quenched,enemyId).activeEffects?.some(e=>e.effectSpecId===flame.effectSpecId)).toBe(false);
+    expect(unit(quenched,enemyId)).toMatchObject({usedFullRound:true,usedStandard:true,usedMove:true,hp:armor.hp});
+    expect(getLegalActions(quenched,enemyId).some(a=>a.type==="extinguish-brimstone")).toBe(false);
+  });
+});
+
+describe("Glaive of Opportunity P3 on interruptible movement", () => {
+  test.each(["prompt","auto"] as const)("movement remains at origin until owner resolves, then continues once (%s)", mode=>{
+    const {combat,actorId,enemyId}=fixture();
+    const foe=unit(combat,enemyId);
+    foe.kind="pc"; foe.ownerId="synthetic-opponent";
+    foe.hp=foe.maxHp=1000;
+    foe.saves={ref:-20,fort:-20,will:-20};
+    const warlock=unit(combat,actorId);
+    warlock.eldritchGlaiveActive={reachFeet:10,essenceId:"brimstone-blast",hellfireOnAoo:false};
+    warlock.flatFooted=false; warlock.aooRemaining=1;
+    combat.interactiveRolls=createInteractiveRollsState({enabled:true},"combat");
+    setTurn(combat, enemyId);
+    const move=getLegalActions(combat,enemyId).find(a=>a.type==="move"&&a.destination?.x===5&&a.destination.y===2)!;
+    expect(move).toBeTruthy();
+    let paused:CombatState|undefined;
+    for(let i=1;i<300;i++){
+      combat.rngState=i*9973;
+      let result=applyAction(combat,move,{aooMode:mode,nowMs:2000});
+      if(mode==="prompt"){
+        expect(result.pendingAoo).toMatchObject({reactorId:actorId,moverId:enemyId});
+        result=applyAction(result,{type:"aoo",actorId,targetId:enemyId},{aooMode:"prompt",nowMs:2100});
+      }
+      if(result.interactiveRolls?.pending.some(r=>r.continuation.kind==="warlock-essence-save")){paused=result;break;}
+    }
+    expect(paused).toBeDefined();
+    const state=paused!;
+    expect(unit(state,enemyId).position).toEqual({x:4,y:2});
+    expect(unit(state,actorId).aooRemaining).toBe(0);
+    expect(state.pendingAoo).toBeUndefined();
+    const req=state.interactiveRolls!.pending[0]!;
+    expect(req.continuation).toMatchObject({kind:"warlock-essence-save",aooResume:{mode,pending:{moverId:enemyId,reactorId:actorId}}});
+    const action={type:"resolve-roll",actorId:enemyId,rollRequestId:req.id} as const;
+    const resumed=applyAction(JSON.parse(JSON.stringify(state)),action,{aooMode:mode,nowMs:req.availableAtMs});
+    expect(unit(resumed,enemyId).position).toEqual({x:5,y:2});
+    expect(unit(resumed,enemyId).hp).toBe(unit(state,enemyId).hp);
+    expect(unit(resumed,actorId).aooRemaining).toBe(0);
+    expect(resumed.pendingAoo).toBeUndefined();
+    expect(resumed.log.filter(e=>e.type==="aoo")).toHaveLength(1);
+    const retry=applyAction(resumed,action,{nowMs:req.availableAtMs});
+    expect(unit(retry,enemyId).position).toEqual({x:5,y:2});
+    expect(unit(retry,enemyId).hp).toBe(unit(resumed,enemyId).hp);
+    expect(retry.rngState).toBe(resumed.rngState);
+  });
+});
+
+describe("Invocation rider stacking matches Complete Arcane",()=>{
+  test("Hellrime penalties from different sources never exceed -4, independent receipts expire",()=>{
+    const {combat,enemyId,actorId}=fixture();const foe=unit(combat,enemyId);
+    foe.abilities.dex=18;
+    const penalty={id:"cold-1",effectSpecId:"invocation:hellrime-dex-penalty",sourceActorId:actorId,appliedRound:1,
+      remainingRounds:99,conditions:[],abilityBonus:{dex:-4}};
+    foe.activeEffects=[penalty,{...penalty,id:"cold-2",sourceActorId:"other",remainingRounds:100}];
+    expect(effectiveAbilityBreakdown(foe,"dex").score).toBe(14);
+    expect(effectiveAbilityBreakdown(foe,"dex").contributions.find(c=>c.sourceEffectId==="cold-2"))
+      .toMatchObject({status:"suppressed",effectiveValue:0});
+    foe.activeEffects=[foe.activeEffects[1]!];
+    expect(effectiveAbilityBreakdown(foe,"dex").score).toBe(14);
+  });
+  test("Frightful blast already shaken target receives damage, not a new save or duration",()=>{
+    const {combat,actorId,enemyId}=fixture();const foe=unit(combat,enemyId);const actor=unit(combat,actorId);
+    actor.warlockInvocations=[...(actor.warlockInvocations??[]),"frightful-blast"];
+    foe.kind="pc";foe.ownerId="synthetic-opponent";foe.hp=foe.maxHp=1000;
+    addCondition(foe,"shaken");
+    combat.interactiveRolls=createInteractiveRollsState({enabled:true},"combat");
+    const action=getLegalActions(combat,actorId).find(a=>a.type==="eldritch-blast"&&a.targetId===enemyId&&a.essenceId==="frightful-blast"&&!a.hellfire&&!a.defensive)!;
+    let result:CombatState|undefined;
+    for(let i=1;i<100;i++){combat.rngState=i*9973;const attempt=applyAction(combat,action);if(unit(attempt,enemyId).hp<1000){result=attempt;break;}}
+    expect(result).toBeDefined();
+    expect(result?.interactiveRolls?.pending).toHaveLength(0);
+    expect(unit(result!,enemyId).activeEffects?.some(e=>e.effectSpecId==="invocation:frightful-shaken")??false).toBe(false);
+  });
+  test("an intelligent, low-HP enemy facing continuing fire prioritizes extinguishing over idle",()=>{
+    const {combat,actorId,enemyId}=fixture();const foe=unit(combat,enemyId);
+    setTurn(combat,enemyId);foe.hp=5;foe.abilities.int=16;
+    foe.activeEffects=[{id:"flame",effectSpecId:"invocation:brimstone-burn",sourceActorId:actorId,appliedRound:1,
+      remainingRounds:3,conditions:[],dotDamageDice:"2d6",dotDamageType:"fire"}];
+    const result=evaluateMonsterActions(combat,{difficulty:"heroic"});
+    expect(result.chosen.type).toBe("extinguish-brimstone");
+  });
 });

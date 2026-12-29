@@ -470,6 +470,7 @@ import {
   resolveBindVestigeCombatAction,
   resolveEldritchBlastAction,
   resolveEldritchGlaiveAction,
+  continueEldritchGlaiveStrikes,
   resolveWarlockUtilityAction,
   resolveFiendishResilienceAction,
   resolveHellfireInfusionAction,
@@ -478,6 +479,7 @@ import {
   tickTurnStartWarlockBinder,
   type WarlockCombatHooks,
 } from "./warlock-binder";
+import { BRIMSTONE_BURN_SPEC, brimstoneTickEffect, extinguishBrimstoneFlames, hasBrimstoneFlames } from "./warlock-essence-save";
 import { getWarlockInvocation, resolveEldritchBlastMetrics } from "../warlock";
 import type {
   Ability,
@@ -1861,7 +1863,9 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     // Dano contínuo (DoT) de efeitos ativos (ex.: Flecha Ácida) antes do tick de expiração.
+    const brimstoneTick = brimstoneTickEffect(actor);
     for (const eff of [...(actor.activeEffects ?? [])]) {
+      if (eff.effectSpecId === BRIMSTONE_BURN_SPEC && eff !== brimstoneTick) continue;
       if (!eff.dotDamageDice || hasCondition(actor, "dead") || actor.hp <= -10) continue;
       const rolled = rollDice(rng, eff.dotDamageDice);
       const sides = parseDice(eff.dotDamageDice).sides;
@@ -2321,6 +2325,7 @@ function warlockHooks(): WarlockCombatHooks {
     engagedInMelee,
     listedHp,
     checkEnd,
+    nowMs: () => activeActionOptions?.nowMs,
     getConcealmentPercent: (attacker, target, s) =>
       activeActionOptions?.getConcealmentPercent?.(attacker, target, s) ?? 0,
   };
@@ -2882,12 +2887,13 @@ function resolveOneAoo(
   mover: Combatant,
   rng: Rng,
   reason: string,
-): void {
+  essenceResume?: { pending: import("../types").PendingAoo; mode: AooMode },
+): boolean {
   const glaive = reactor.eldritchGlaiveActive;
   const useGlaiveAoo =
     Boolean(glaive) && combatDistanceFeet(state, reactor, mover) <= (glaive?.reachFeet ?? 0);
   const attack = useGlaiveAoo ? undefined : meleeAttack(reactor, state);
-  if (!useGlaiveAoo && !attack) return;
+  if (!useGlaiveAoo && !attack) return false;
   const max = aooMax(reactor);
   const used = max - reactor.aooRemaining + 1;
   reactor.aooRemaining -= 1;
@@ -2905,18 +2911,19 @@ function resolveOneAoo(
     }),
   });
   if (useGlaiveAoo && glaive) {
-    resolveSingleEldritchGlaiveStrike(state, reactor, mover, rng, warlockHooks(), {
+    return resolveSingleEldritchGlaiveStrike(state, reactor, mover, rng, warlockHooks(), {
       aoo: true,
       essenceId: glaive.essenceId,
       hellfire: glaive.hellfireOnAoo,
       payConCostNow: glaive.hellfireOnAoo,
+      aooResume: essenceResume,
     });
-    return;
   }
   resolveAttack(state, reactor, mover, attack!, rng, {
     aoo: true,
     movementAoo: reason === "saiu de quadrado ameaçado",
   });
+  return false;
 }
 
 function logDeniedAoo(
@@ -3060,7 +3067,24 @@ function provokeAoo(
       return "paused";
     }
     if (movement) markMovementAoo(reactor, mover.id);
-    resolveOneAoo(state, reactor, mover, rng, reason);
+    const resumableEssence = movement && ["move","withdraw","charge","fly"].includes(opts.interrupted.type)
+      ? {
+        mode: opts.aooMode,
+        pending: {
+          reactorId: reactor.id, moverId: mover.id, from: { ...from },
+          ...(opts.fromElevationFeet !== undefined ? {fromElevationFeet: opts.fromElevationFeet} : {}),
+          reason, remainingPath: opts.remainingPath.map(p => ({...p})),
+          ...(opts.remainingFlightPath ? {remainingFlightPath: opts.remainingFlightPath.map(p=>({...p}))} : {}),
+          remainingReactorIds: reactors.slice(i+1).map(c=>c.id),
+          interrupted: structuredClone(opts.interrupted), moveOpts:{ ...opts.moveOpts },
+          ...(opts.initiatorHpBefore !== undefined ? {initiatorHpBefore:opts.initiatorHpBefore} : {}),
+        }
+      } : undefined;
+    if (resolveOneAoo(state, reactor, mover, rng, reason, resumableEssence)) {
+      // The pending roll owns the private continuation. No second reaction window while waiting.
+      state.pendingAoo = undefined;
+      return "paused";
+    }
     if (!canAct(mover) && mover.hp <= 0) return "stopped";
     if (state.status !== "active") return "stopped";
     if (!wasProne && hasCondition(mover, "prone")) return "prone";
@@ -12919,6 +12943,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   const hasActiveHold = activeHolds.length > 0;
   const globallyGrappled = tacticsV2 && isGloballyGrappled(state, actor.id);
 
+  if (!globallyGrappled && !hasActiveHold && canStartFullRoundCast(actor) && hasBrimstoneFlames(actor)) {
+    actions.push({ type: "extinguish-brimstone", actorId: actor.id });
+  }
+
   const isAirborne = isCombatantAirborne(state.map, actor);
 
   const inSolidFog = isCombatantInSolidFog(state, actor);
@@ -15312,7 +15340,10 @@ function applyPendingReaction(
     }
     if (!canMakeAoo(reactor, state)) throw new Error("Ataque de oportunidade indisponível");
     breakHideWardForActor(state, reactor);
-    resolveOneAoo(state, reactor, mover, rng, pending.reason);
+    if (resolveOneAoo(state, reactor, mover, rng, pending.reason, {pending: structuredClone(pending), mode: aooMode})) {
+      state.pendingAoo = undefined;
+      return;
+    }
   } else {
     log(state, {
       type: "aoo-declined",
@@ -16909,6 +16940,14 @@ function applyActionImpl(
       spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     }
     paused = result === "paused";
+  } else if (action.type === "extinguish-brimstone") {
+    if (!canStartFullRoundCast(actor) || isGloballyGrappled(next, actor.id) || !extinguishBrimstoneFlames(actor)) {
+      throw new Error("Não é possível extinguir as chamas agora.");
+    }
+    clearAttackSequence(actor);
+    spendFullRoundCastAction(actor);
+    log(next,{type:"condition-end",actorId:actor.id,targetId:actor.id,tag:"extinguish-brimstone",
+      message: `${actor.name} usa uma rodada completa para apagar as Chamas de Enxofre.`});
   } else if (action.type === "total-defense") {
     addCondition(actor, "total-defense");
     spendStandardAction(actor);
@@ -17897,6 +17936,19 @@ function interactiveHooks(): InteractiveCombatHooks {
     nextHoldId,
     applyConstrictDamage,
     currentActor,
+    continueWarlockEssence: (state, cont, rng) => {
+      if (cont.aooResume) {
+        if (state.pendingAoo || state.status !== "active") return;
+        state.pendingAoo = cont.aooResume.pending;
+        resumeAfterAoo(state,rng,cont.aooResume.mode);
+        return;
+      }
+      const actor = state.combatants.find(c => c.id === cont.actorId);
+      const target = state.combatants.find(c => c.id === cont.targetId);
+      if (actor && target && cont.glaive && state.initiative[state.turnIndex]?.id === actor.id && actor.usedFullRound) {
+        continueEldritchGlaiveStrikes(state, actor, target, rng, warlockHooks(), cont.glaive);
+      }
+    },
     executeDeferredCombatActionCheck: (state, actor, cont, rng) => {
       const prevOpts = activeActionOptions;
       activeActionOptions = { ...(prevOpts ?? {}), bypassInteractivePrompt: true };
