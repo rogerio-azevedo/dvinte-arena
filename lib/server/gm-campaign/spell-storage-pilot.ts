@@ -7,6 +7,7 @@ export const privateSpellStorageCommandSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("private_spell_storage_decide"),requestId:id,approve:z.boolean()}).strict(),
  z.object({type:z.literal("private_spell_storage_strike"),actorId:id,instanceId:id,targetId:id}).strict(),
  z.object({type:z.literal("private_spell_storage_strike_decide"),instanceId:id,hitId:id,approve:z.boolean()}).strict(),
+ z.object({type:z.literal("private_spell_storage_sr_roll"),instanceId:id,hitId:id,rollId:id}).strict(),
 ]);
 export type PrivateSpellStorageCommand=z.infer<typeof privateSpellStorageCommandSchema>;
 export function isSpellStorageSyntheticPilotEnabled(campaignId:string,env:Record<string,string|undefined>=process.env):boolean{

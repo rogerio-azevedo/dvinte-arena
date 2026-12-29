@@ -1,4 +1,4 @@
-import {beginVerifiedSpellStorageLoad,beginVerifiedSpellStorageStrike,decideVerifiedSpellStorageStrike} from "@/lib/rules/combat/engine";
+import {beginVerifiedSpellStorageLoad,beginVerifiedSpellStorageStrike,decideVerifiedSpellStorageStrike,resolveVerifiedSpellStorageSr} from "@/lib/rules/combat/engine";
 import {openEmptySpellStoragePreview,projectSpellStoragePreviewForOwner,settleSpellStorageLoad,SpellStoragePreviewSchema,type SpellStorageAuthority} from "@/lib/rules/equipment-property-runtime/spell-storing-contract";
 import {privateSpellStorageCommandSchema,isSpellStorageSyntheticPilotEnabled,type PrivateSpellStorageCommand} from "./spell-storage-pilot";
 import {captureSnaMesaOrigins,projectSnaMesaPilotOffers,authorSnaMesaFacts,canEnableSnaMesaPublicPolicy,prepareSnaMesaStart,prepareSnaMesaCompletion,prepareSnaMesaSystemStep,prepareSnaMesaGmAbandonCast,prepareSnaMesaTerminalRelease,isConfirmedSnaMesaRelease,prepareSnaMesaEncounterClose,prepareSnaMesaAuthorizedCombatAction,permitsSnaMesaPilotCombatAction,isSnaMesaPublicBrightFlatScene,type SnaMesaLockedSnapshot} from "./sna-host-pilot";
@@ -3369,7 +3369,7 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
       const held=await tx.select({instanceId:gmWeaponSpellStorage.instanceId}).from(gmWeaponSpellStorage).where(and(
         eq(gmWeaponSpellStorage.campaignId,campaignId),
         sql`${gmWeaponSpellStorage.state}->'pending' <> 'null'::jsonb`));
-      if(held.length&&(cmd.type!=="private_spell_storage_strike_decide"||held.length!==1||held[0]?.instanceId!==cmd.instanceId))
+      if(held.length&&((cmd.type!=="private_spell_storage_strike_decide"&&cmd.type!=="private_spell_storage_sr_roll")||held.length!==1||held[0]?.instanceId!==cmd.instanceId))
         throw new GmCampaignError("Aguardando decisão privada de arma armazenadora.",409,sess.revision);
     }
     if(isSnaMesaPilotCommand(cmd.type)&&!snaTestEnabled)throw new GmCampaignError("Piloto de invocação indisponível.",403);
@@ -5840,7 +5840,8 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         break;
       }
       case "private_spell_storage_strike":
-      case "private_spell_storage_strike_decide": {
+      case "private_spell_storage_strike_decide":
+      case "private_spell_storage_sr_roll": {
         const unavailable=()=>new GmCampaignError("Arma armazenadora: ataque ou decisão indisponível.",409,sess.revision);
         if(authority!==privateSpellStorageAuthority||!isSpellStorageSyntheticPilotEnabled(campaignId)||isGm||sess.phase!=="combat"||
           !activeRunRow||activeRunRow.status!=="active"||sess.scene.pendingCheckRequests?.length||activeDelegation||!isR4PublicScene(activeRunRow.data))throw unavailable();
@@ -5866,7 +5867,9 @@ async function executeGmSessionCommandInternal(userId:string,campaignId:string,s
         try{
           result=cmd.type==="private_spell_storage_strike"?
             beginVerifiedSpellStorageStrike(run.combat,authorization,locked.state,hero.build.inventoryInstances,{runId:activeRunRow.id,hitId:opId,targetId:cmd.targetId,nowMs}):
-            decideVerifiedSpellStorageStrike(run.combat,authorization,locked.state,hero.build.inventoryInstances,{runId:activeRunRow.id,hitId:cmd.hitId,opId,approve:cmd.approve});
+            cmd.type==="private_spell_storage_sr_roll"?
+            resolveVerifiedSpellStorageSr(run.combat,authorization,locked.state,hero.build.inventoryInstances,{runId:activeRunRow.id,hitId:cmd.hitId,opId,rollId:cmd.rollId,nowMs}):
+            decideVerifiedSpellStorageStrike(run.combat,authorization,locked.state,hero.build.inventoryInstances,{runId:activeRunRow.id,hitId:cmd.hitId,opId,approve:cmd.approve,nowMs});
         }catch{throw unavailable();}
         run.combat=result.combat;
         const synced=syncRunVisionMemory(run);

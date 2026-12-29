@@ -15659,19 +15659,19 @@ function storageBridgeEvidence(state:CombatState,auth:SpellStorageAuthority,ledg
   if(!projectSpellStoragePreviewForOwner(ledger,auth,source))throw Error("Arma armazenadora indisponível.");
   return source;
 }
-function storageTarget(state:CombatState,source:Combatant,targetId:string){
+function storageTarget(state:CombatState,source:Combatant,targetId:string,cl:number){
   const target=state.combatants.find(x=>x.id===targetId);
   // Ownerless visible target. Incorporeal creatures, SR and effects
   // that can prompt a check during the strike remain manual.
   if(!target||target.ownerId||target.team===source.team||target.kind==="pc"||target.hp<=0||
     !isTargetableEnemy(target)||incorporealTarget(target)||target.pendingSpellCast||
-    hasAntimagicSuppressionAt(state,target)||effectiveSpellResistance(target,{inAntimagic:false})>0||
+    hasAntimagicSuppressionAt(state,target)||(effectiveSpellResistance(target,{inAntimagic:false})>0&&cl!==12)||
     !seekingTargetPerceived(state,source,target))throw Error("Alvo indisponível.");
   return target;
 }
 export function beginVerifiedSpellStorageStrike(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;targetId:string;nowMs:number}){
   const source=storageBridgeEvidence(state,auth,ledger,items);
-  const actor=source.actor,target=storageTarget(state,actor,input.targetId),attack=actor.attacks.find(a=>a.id===actor.weaponItemId);
+  const actor=source.actor,target=storageTarget(state,actor,input.targetId,ledger.charge!.loadCasterLevel),attack=actor.attacks.find(a=>a.id===actor.weaponItemId);
   if(ledger.pending||actor.usedStandard||actor.usedFullRound||!hasStandardAction(actor)||!attack||attack.kind!=="melee"||attack.unarmed||
     canStartFullAttack(actor).allowed&&buildCanonicalAttackSequenceSlots(state,actor,attack).slots.length>1||
     state.actionLog.some(a=>a.actionId===input.hitId)||storageStrikeWitness)throw Error("Ataque indisponível.");
@@ -15698,7 +15698,7 @@ export function beginVerifiedSpellStorageStrike(state:CombatState,auth:SpellStor
     return {combat:next,ledger:offered.state};
   }finally{storageStrikeWitness=undefined;}
 }
-export function decideVerifiedSpellStorageStrike(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;opId:string;approve:boolean}){
+export function decideVerifiedSpellStorageStrike(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;opId:string;approve:boolean;nowMs?:number}){
   const source=storageBridgeEvidence(state,auth,ledger,items),actor=source.actor;
   const pending=ledger.pending;
   const latest=state.actionLog.at(-1);
@@ -15711,25 +15711,63 @@ export function decideVerifiedSpellStorageStrike(state:CombatState,auth:SpellSto
     if(!declined.ok)throw Error("Decisão de arma armazenadora indisponível.");
     return {combat:state,ledger:declined.state};
   }
-  const target=storageTarget(state,actor,pending.targetId);
+  const target=storageTarget(state,actor,pending.targetId,ledger.charge!.loadCasterLevel);
   const plan=planSpellStorageDischarge(ledger,auth,source,op,input.hitId,true,false);
+  if(!plan.ok)throw Error("Decisão de arma armazenadora indisponível.");
+  const sr=effectiveSpellResistance(target,{inAntimagic:false});
+  if(sr>0&&!hasSpellImmunityAgainst(target,plan.spellId)){
+    // CL 12 matches the item's listed CL and the exact independently stored
+    // CL in this pilot; no speculative policy about other load levels.
+    if(plan.loadCasterLevel!==12||!state.interactiveRolls?.enabled)throw Error("RM indisponível.");
+    const next=cloneState(state),caster=next.combatants.find(c=>c.id===actor.id)!;
+    enqueuePendingRoll(next.interactiveRolls!,{id:"spell-storage-sr:"+input.hitId,kind:"spell-resistance",subkind:"spell-resistance",
+      actor:caster,authorizedController:"player",dieSides:20,bonus:12,modifiers:[{label:"nível de conjurador do item",value:12}],dc:sr,
+      dcVisibility:"gm-only",visibility:"owner-and-gm",sourceActorId:target.id,sourceActorName:target.name,sourceRef:"shocking-grasp",
+      title:"Resistência à Magia — arma armazenadora",narrative:"Role o teste da magia descarregada pela arma.",
+      nowMs:input.nowMs,continuation:{kind:"private-spell-storage-sr",casterId:actor.id,targetId:target.id,instanceId:ledger.instanceId,hitId:input.hitId,cl:12,sr}});
+    return {combat:next,ledger};
+  }
+  return finishVerifiedSpellStorageDischarge(state,auth,ledger,items,input,source,target,false);
+}
+function finishVerifiedSpellStorageDischarge(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;opId:string},source:InstanceEvidence,target:Combatant,resisted:boolean){
+  const actor=source.actor,op={opId:input.opId,expectedRevision:ledger.revision};
+  const plan=planSpellStorageDischarge(ledger,auth,{actor,items},op,input.hitId,true,false);
   if(!plan.ok)throw Error("Decisão de arma armazenadora indisponível.");
   const next=cloneState(state),victim=next.combatants.find(x=>x.id===target.id)!,rng=restoreRng(next.rngState);
   // Shocking Grasp's weapon-delivered spell needs no touch roll or second
   // slot/standard action. Damage is strictly independent of weapon critical.
   const immune=hasSpellImmunityAgainst(victim,plan.spellId);
-  const rolled=immune?{total:0,rolls:[]}:rollDice(rng,"5d6");
-  const dealt=immune?0:hurt(next,victim,rolled.total,{damageType:"electricity",ignoreDr:true});
+  const rolled=immune||resisted?{total:0,rolls:[]}:rollDice(rng,"5d6");
+  const dealt=immune||resisted?0:hurt(next,victim,rolled.total,{damageType:"electricity",ignoreDr:true});
   log(next,{type:"damage",tag:"equipment-spell-storage-discharge",actorId:actor.id,targetId:victim.id,dice:diceFromRolls(6,rolled.rolls),total:rolled.total,dealt,
     message:damageText({name:victim.name,amount:dealt,source:"Arma armazenadora — Toque Chocante",hp:listedHp(victim)})});
   if(hasBlockingPendingRolls(next)||hasPendingCombatResolution(next))throw Error("Descarga exige continuação ainda não homologada.");
   const receipt:SettledItemCast={hitId:plan.hitId,runId:plan.runId,targetId:plan.targetId,instanceId:plan.instanceId,castId:plan.castId,spellId:plan.spellId,
     attemptedAsItem:true,actionCost:"free",additionalAttackRoll:false,sourceSlotSpent:false,hostCasterLevelPolicySettled:true,
-    spellResistanceAndMitigationSettled:true,outcome:immune||victim.damageImmunities?.includes("electricity")?"immune":"applied"};
+    spellResistanceAndMitigationSettled:true,outcome:resisted?"resisted":immune||victim.damageImmunities?.includes("electricity")?"immune":"applied"};
   const settled=settleSpellStorageDischarge(ledger,auth,source,op,receipt,true,false);
   if(!settled.ok)throw Error("Decisão de arma armazenadora indisponível.");
   next.rngState=rng.state();checkEnd(next);
   return {combat:next,ledger:settled.state};
+}
+
+/** A canonical P3 roll is resolved only by the host holding item/run locks. */
+export function resolveVerifiedSpellStorageSr(state:CombatState,auth:SpellStorageAuthority,ledger:SpellStoragePreview,items:InstanceEvidence["items"],input:{runId:string;hitId:string;opId:string;rollId:string;nowMs:number}){
+  const pending=ledger.pending,req=state.interactiveRolls?.pending.find(r=>r.id===input.rollId),cont=req?.continuation;
+  const actor=state.combatants.find(c=>c.id===auth.actorId);
+  if(!pending||pending.runId!==input.runId||pending.hitId!==input.hitId||ledger.charge?.loadCasterLevel!==12||!actor||
+    !req||cont?.kind!=="private-spell-storage-sr"||req.authorizedOwnerUserId!==auth.authenticatedUserId||!projectSpellStoragePreviewForOwner(ledger,auth,{actor,items})||
+    cont.instanceId!==ledger.instanceId||cont.hitId!==pending.hitId||cont.casterId!==actor.id||cont.targetId!==pending.targetId||
+    state.interactiveRolls?.pending.length!==1||state.actionLog.at(-1)?.actionId!==pending.hitId)throw Error("RM de arma armazenadora indisponível.");
+  const target=storageTarget(state,actor,pending.targetId,12);
+  if(effectiveSpellResistance(target,{inAntimagic:false})!==cont.sr)throw Error("RM de arma armazenadora indisponível.");
+  const rolled=applyAction(state,{type:"resolve-roll",actorId:actor.id,rollRequestId:req.id,expectedRollVersion:req.version,actionId:input.opId},
+    {nowMs:input.nowMs,rollResolvedByUserId:auth.authenticatedUserId,rollResolutionSource:"manual"});
+  const settled=rolled.interactiveRolls?.recentResolved.find(r=>r.id===req.id);
+  if(!settled?.result||settled.continuation.kind!=="private-spell-storage-sr"||settled.result.bonus!==12||settled.result.dc!==cont.sr||
+     hasBlockingPendingRolls(rolled)||rolled.round!==state.round||rolled.turnIndex!==state.turnIndex)throw Error("RM de arma armazenadora indisponível.");
+  const afterActor=rolled.combatants.find(c=>c.id===actor.id)!,afterTarget=rolled.combatants.find(c=>c.id===target.id)!;
+  return finishVerifiedSpellStorageDischarge(rolled,auth,ledger,items,input,{actor:afterActor,items},afterTarget,settled.result.passed!==true);
 }
 
 /** Pure eligibility shared by the private Mesa pilot projection and execution. */

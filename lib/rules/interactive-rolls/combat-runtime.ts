@@ -1988,6 +1988,19 @@ function resolveSinglePendingRoll(
       break;
     }
 
+    case "private-spell-storage-sr": {
+      const caster=state.combatants.find(c=>c.id===cont.casterId),target=state.combatants.find(c=>c.id===cont.targetId);
+      if(!caster||!target||req.authorizedController!=="player"||req.authorizedOwnerUserId!==caster.ownerId||
+         (source!=="timeout"&&(source!=="manual"||resolvedByUserId!==caster.ownerId))||
+         req.bonus!==12||cont.cl!==12||req.dc!==cont.sr)throw Error("RM de arma armazenadora indisponível.");
+      const roll=rollD20(rng),total=roll+cont.cl,passed=total>=cont.sr;
+      const summaryPt=passed?"Arma armazenadora: superou a Resistência à Magia.":"Arma armazenadora: magia resistida.";
+      hooks.log(state,{type:"spell-resistance",tag:"equipment-spell-storage-sr",actorId:caster.id,targetId:target.id,
+        dice:[{sides:20,value:roll}],bonus:12,total,modifiers:req.modifiers,
+        rollRequestId:req.id,resolutionSource:source,message:summaryPt+fallbackSuffix});
+      result={naturalRolls:[roll],natural:roll,bonus:12,total,dc:cont.sr,passed,summaryPt,...(fallbackNoticePt?{fallbackLabelPt:fallbackNoticePt}:{})};
+      break;
+    }
     case "equipment-v7-thundering-save": {
       const target=state.combatants.find(c=>c.id===cont.targetId);
       if(!target)throw new Error("Alvo da resistência não encontrado");

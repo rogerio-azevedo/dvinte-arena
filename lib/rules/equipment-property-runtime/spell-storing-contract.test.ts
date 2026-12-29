@@ -1,4 +1,4 @@
-import {applyAction,startCombat,beginVerifiedSpellStorageLoad,beginVerifiedSpellStorageStrike,decideVerifiedSpellStorageStrike} from "../combat/engine";
+import {applyAction,startCombat,beginVerifiedSpellStorageLoad,beginVerifiedSpellStorageStrike,decideVerifiedSpellStorageStrike,resolveVerifiedSpellStorageSr} from "../combat/engine";
 import {makeCombatant} from "../combat/factory";
 import type {CombatState} from "../types";
 import {describe,it,expect} from "vitest";
@@ -153,8 +153,8 @@ describe("Spell Storing private detached real strike and discharge bridge",()=>{
  const uid=base.id;
  const findActor=(s:CombatState)=>s.combatants.find(c=>c.id===uid)!;
  const findTarget=(s:CombatState)=>s.combatants.find(c=>c.id==="target-1")!;
- function setup(seed:number,targetPatch:Partial<Combatant>={}){
-  const f=fixture([SPELL_STORING_ID],5);
+ function setup(seed:number,targetPatch:Partial<Combatant>={},cl=5){
+  const f=fixture([SPELL_STORING_ID],cl);
   const target=makeCombatant({id:"target-1",name:"Alvo sintético",team:"monsters",position:{x:8,y:3},creatureType:"Humanoid",hp:200,bab:1,abilities:{str:10,dex:10,con:10,int:10,wis:10,cha:10},attacks:[]});
   Object.assign(target,targetPatch);
   let s=startCombat({seed,party:[f.e.actor],monsters:[target],map:{width:12,height:12,walls:[]},rulesVersion:"checks-v3",endPolicy:"manual-gm",
@@ -170,14 +170,14 @@ describe("Spell Storing private detached real strike and discharge bridge",()=>{
   const ledger=unwrap(settleSpellStorageLoad(empty,auth,source,op(empty,"load"),{...f.cast,afterActor:findActor(loaded)}));
   // Fixture setup for next round; only location/time/action budget set. All
   // hit, damage, slot debit, item charge and discharge are real reducer outputs.
-  s=loaded;s.round++;findActor(s).usedStandard=false;findTarget(s).position={x:4,y:3};
+  s=loaded;s.round++;findActor(s).usedStandard=false;findActor(s).usedMove=cl>=12;findTarget(s).position={x:4,y:3};
   return {...f,s,ledger};
  }
  function attempt(f:ReturnType<typeof setup>,hitId="strike-1"){
   return beginVerifiedSpellStorageStrike(f.s,auth,f.ledger,f.e.items,{runId:"bridge-run",hitId,targetId:"target-1",nowMs:3000});
  }
- function witness(targetPatch:Partial<Combatant>={}){
-  for(let seed=1;seed<80;seed++){const f=setup(seed,targetPatch),strike=attempt(f);if(strike.ledger.pending)return {f,strike};}
+ function witness(targetPatch:Partial<Combatant>={},cl=5){
+  for(let seed=1;seed<80;seed++){const f=setup(seed,targetPatch,cl),strike=attempt(f);if(strike.ledger.pending)return {f,strike};}
   throw Error("Expected real physical hit");
  }
  it("loads exactly once, actual strike offers, owner accept does independent capped dice and canonical mitigation without new hit/slot",()=>{
@@ -214,6 +214,23 @@ describe("Spell Storing private detached real strike and discharge bridge",()=>{
   expect(()=>decideVerifiedSpellStorageStrike(strike.combat,auth,strike.ledger,f.e.items,{...input,hitId:"other"})).toThrow();
   const hp=findTarget(strike.combat).hp,discharged=decideVerifiedSpellStorageStrike(strike.combat,auth,strike.ledger,f.e.items,input);
   expect(discharged.ledger.charge).toBeNull();expect(findTarget(discharged.combat).hp).toBe(hp);
+ });
+ it.each([1,99])("exact CL12 item/wizard manual P3 RM %s settles once, no caster feats or second slot",sr=>{
+  const {f,strike}=witness({spellResistance:sr},12);
+  const offered=decideVerifiedSpellStorageStrike(strike.combat,auth,strike.ledger,f.e.items,{runId:"bridge-run",hitId:"strike-1",opId:"accept",approve:true,nowMs:4000});
+  expect(offered.ledger).toEqual(strike.ledger);expect(offered.combat.rngState).toEqual(strike.combat.rngState);
+  const req=offered.combat.interactiveRolls!.pending[0]!;
+  expect(req.kind).toBe("spell-resistance");expect(req.authorizedOwnerUserId).toBe("owner");expect(req.bonus).toBe(12);
+  const input={runId:"bridge-run",hitId:"strike-1",opId:"roll-sr",rollId:req.id,nowMs:5000};
+  const hp=findTarget(offered.combat).hp;
+  expect(()=>resolveVerifiedSpellStorageSr(offered.combat,{...auth,authenticatedUserId:"intruder"},offered.ledger,f.e.items,input)).toThrow();
+  expect(()=>decideVerifiedSpellStorageStrike(offered.combat,auth,offered.ledger,f.e.items,{...input,approve:false})).toThrow();
+  const resolved=resolveVerifiedSpellStorageSr(JSON.parse(JSON.stringify(offered.combat)),auth,offered.ledger,f.e.items,input);
+  expect(resolved.ledger.charge).toBeNull();expect(resolved.ledger.pending).toBeNull();
+  expect(resolved.combat.interactiveRolls!.recentResolved.find(r=>r.id===req.id)?.result?.passed).toBe(sr===1);
+  expect(findTarget(resolved.combat).hp<hp).toBe(sr===1);
+  expect(findActor(resolved.combat).preparedEntries).toEqual(findActor(offered.combat).preparedEntries);
+  expect(()=>resolveVerifiedSpellStorageSr(resolved.combat,auth,resolved.ledger,f.e.items,input)).toThrow();
  });
  it("blocks SR until the manual item caster-level check is homologated",()=>{
   const f=setup(3,{spellResistance:20});expect(()=>attempt(f)).toThrow();
