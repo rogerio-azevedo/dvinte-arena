@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
+import {startLocalDancingPractice,restoreLocalDancingPractice,dispatchLocalDancingPractice,commitLocalDancingPractice,LOCAL_DANCING_JOURNAL} from "@/lib/game/local-dancing-practice";
 import { createLocalRoundContext,continueLocalRoundContext,restoreLocalRoundContext,stripLocalRoundContext,LOCAL_ROUND_ITEM_JOURNAL } from "@/lib/game/local-round-items";
 import { startLocalAlignWeaponPilot,restoreLocalAlignWeaponPilot,commitLocalEquipmentPilots,stripLocalAlignWeaponPilot,LOCAL_ALIGN_WEAPON_JOURNAL } from "@/lib/game/local-align-weapon";
 import { CharacterAvatar } from "./CharacterAvatar";
@@ -152,12 +153,16 @@ function trainingRoundContext(mode:LocalRoundMode,party:CharacterBuild[],previou
 }
 function commitLocalCombat(previous:CombatState,next:CombatState):CombatState{
   try {
-    return commitLocalEquipmentPilots(previous,next,window.sessionStorage);
+    const equipment=commitLocalEquipmentPilots(previous,next,window.sessionStorage);
+    return commitLocalDancingPractice(previous,equipment,window.sessionStorage);
   } catch {return stripLocalAlignWeaponPilot(stripLocalRoundContext(previous));}
 }
 function startIsolatedAlignPilot(state:CombatState,builds:CharacterBuild[],newRun:boolean){
   if(!newRun)return state;
-  try{return startLocalAlignWeaponPilot(state,builds,window.sessionStorage,window.crypto.randomUUID());}catch{return state;}
+  try{
+    const aligned=startLocalAlignWeaponPilot(state,builds,window.sessionStorage,window.crypto.randomUUID());
+    return startLocalDancingPractice(aligned,builds,window.sessionStorage,window.crypto.randomUUID(),true);
+  }catch{return state;}
 }
 
 function nextCombatSeed(): number {
@@ -236,7 +241,9 @@ export function LocalArena() {
         if (raw) {
           const parsed = JSON.parse(raw) as PersistedLocalArenaRun;
           if (parsed?.combat && parsed.combat.status === "active" && Array.isArray(parsed.builds)) {
-            const restored=restoreLocalAlignWeaponPilot(restoreLocalRoundContext(parsed.combat,window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode)),window.sessionStorage,Boolean(parsed.runIsSandbox||parsed.tacticalMode));
+            const isolated=Boolean(parsed.runIsSandbox||parsed.tacticalMode);
+            const custodyRestored=restoreLocalDancingPractice(parsed.combat,window.sessionStorage,isolated);
+            const restored=restoreLocalAlignWeaponPilot(restoreLocalRoundContext(custodyRestored,window.sessionStorage,isolated),window.sessionStorage,isolated);
             const exp = expireArenaPendingRolls(restored, currentTimestampMs());
             setBuilds(parsed.builds);
             setCompanions(parsed.companions ?? []);
@@ -407,6 +414,7 @@ export function LocalArena() {
         window.sessionStorage.removeItem(LOCAL_ARENA_SESSION_KEY);
         window.sessionStorage.removeItem(LOCAL_ROUND_ITEM_JOURNAL);
         window.sessionStorage.removeItem(LOCAL_ALIGN_WEAPON_JOURNAL);
+        window.sessionStorage.removeItem(LOCAL_DANCING_JOURNAL);
       } catch {
         // ignore
       }
@@ -703,7 +711,7 @@ export function LocalArena() {
     if (busy && !reacting) return;
     try {
       setCombat(commitLocalCombat(combat,
-        applyPlayerAction(combat, action, {
+        action.type==="dancing-practice-launch"||action.type==="dancing-practice-retrieve"?dispatchLocalDancingPractice(combat,action):applyPlayerAction(combat, action, {
           autoMonsters: false,
           rollResolutionSource: "manual",
           nowMs: Date.now(),

@@ -597,6 +597,8 @@ export function classifyCombatAction(
         alwaysSafeFallback: false,
         labelPt: "Redirecionar Dominar Pessoa",
       };
+    case "dancing-practice-launch": // Local-only dispatcher, never via Mesa lease.
+    case "dancing-practice-retrieve":
     case "throw-weapon": // Local training only; server schema rejects this action.
     case "weapon-defending-allocation":
     case "weapon-element-command": // Modifica estado persistente de equipamento: nunca por lease.
