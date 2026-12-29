@@ -1738,6 +1738,8 @@ export interface Combatant {
   justiciarLevel?: number;
   /** Nível efetivo na classe Druida (usado para limites de Forma Selvagem; nunca o nível total multiclasse). */
   druidLevel?: number;
+  /** Authoritative native monk Ki Strike source, set only by build adapter. */
+  kiStrikeMonkLevel?: number;
   /** Nível na classe de prestígio Metamorfo de Guerra (Complete Warrior, 1–5). */
   warshaperLevel?: number;
   /** Verdadeiro apenas para fontes ilimitadas de mudança de forma (habilita Forma Instantânea no Nv 5). */

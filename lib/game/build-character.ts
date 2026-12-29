@@ -1738,6 +1738,7 @@ export function combatantFromBuild(
       combatant.familiarDragonColors = [...build.familiarDragonColors];
     }
   }
+  if(monkLevel>=4) combatant.kiStrikeMonkLevel=monkLevel;
   return combatant;
 }
 
