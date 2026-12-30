@@ -1,6 +1,7 @@
+import { sizeFootprintSquares } from "../../character";
 import { applyActiveEffect } from "../../conditions";
 import { clericAlignmentDescriptorError } from "../../combat/artifact-substitution";
-import { hasAntimagicSuppressionAt } from "../../flight";
+import { visionMagicSuppressedAt } from "../../vision-magic";
 import type {
   CombatAction,
   CombatEvent,
@@ -250,7 +251,7 @@ export function resolveP6DefenseBuffEffect(input: {
   const eligErr = p6DefenseTargetEligibilityError(actor, primaryTarget, spell, cl, action);
   if (eligErr) throw new Error(eligErr);
 
-  if (hasAntimagicSuppressionAt(state, primaryTarget)) {
+  if (visionMagicSuppressedAt(state, primaryTarget)) {
     logFn({
       type: "info",
       actorId: actor.id,
@@ -391,6 +392,9 @@ export function resolveP6DefenseBuffEffect(input: {
   const wardCfg = ALIGNMENT_WARD_SPEC[mechanic];
   const baseRounds = wardCfg.radiusFeet > 0 ? Math.max(100, cl * 100) : Math.max(10, cl * 10);
   const durFields = metamagicDuration(baseRounds, "minutes", action.metamagic);
+  const degradedFromLargeSubject =
+    wardCfg.radiusFeet > 0 && sizeFootprintSquares(primaryTarget.size) * 5 > 20;
+  const effectiveRadiusFeet: 0 | 10 = degradedFromLargeSubject ? 0 : wardCfg.radiusFeet;
   const labelPt =
     wardCfg.radiusFeet > 0
       ? `Círculo Mágico contra ${wardCfg.pole === "law" ? "a" : "o"} ${wardCfg.poleLabelPt}`
@@ -410,7 +414,7 @@ export function resolveP6DefenseBuffEffect(input: {
     school: "abjuration",
     alignmentWard: {
       pole: wardCfg.pole,
-      radiusFeet: wardCfg.radiusFeet,
+      radiusFeet: effectiveRadiusFeet,
     },
   });
   logFn({
@@ -418,8 +422,10 @@ export function resolveP6DefenseBuffEffect(input: {
     actorId: actor.id,
     targetId: primaryTarget.id,
     message:
-      wardCfg.radiusFeet > 0
+      effectiveRadiusFeet > 0
         ? `${primaryTarget.name} ativa ${labelPt} (aura 3 m: +2 deflexão CA e +2 resistência TR vs ${wardCfg.poleLabelPt}; suprime controle mental).`
-        : `${primaryTarget.name} recebe ${labelPt} (+2 deflexão CA e +2 resistência TR vs ${wardCfg.poleLabelPt}; suprime controle mental).`,
+        : degradedFromLargeSubject
+          ? `${primaryTarget.name} recebe ${labelPt} (sujeito > 6 m de diâmetro: degrada para proteção individual; +2 deflexão CA e +2 resistência TR vs ${wardCfg.poleLabelPt}; suprime controle mental).`
+          : `${primaryTarget.name} recebe ${labelPt} (+2 deflexão CA e +2 resistência TR vs ${wardCfg.poleLabelPt}; suprime controle mental).`,
   });
 }

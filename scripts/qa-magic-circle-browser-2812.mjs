@@ -80,7 +80,7 @@ if(mode==='seed'){
 }
 const fixtures=JSON.parse(readFileSync(fixturePath,'utf8'));assert.deepEqual(fixtures.map(f=>f.width),[1280,390,1280,390]);
 assert(fixtures.every(f=>[f.gm,f.owner,f.other].every(a=>a.email.endsWith('@example.invalid'))));
-const {combatantAcFast,magicCircleEvilBonusForCombatant}=require('../lib/rules/stat-breakdowns.ts');
+const {combatantAcBreakdown,combatantAcFast,magicCircleEvilBonusForCombatant}=require('../lib/rules/stat-breakdowns.ts');
 const {effectiveSaveBreakdown}=require('../lib/rules/checks.ts');
 const {getLegalActions}=require('../lib/rules/combat/engine.ts');
 const get=(snap,id)=>snap.encounter.combat.combatants.find(c=>c.id===id);
@@ -89,9 +89,13 @@ function verifyWard(snap,f){
  const c=get(snap,f.owner.heroId),effect=c.activeEffects?.find(e=>e.effectSpecId==='spell:'+f.spellId);assert(effect);assert.equal(effect.casterLevel,17);assert.equal(effect.durationRounds,1700);
  assert.deepEqual(c.preparedEntries.filter(e=>e.spellId===f.spellId&&e.spent).map(e=>e.entryId),[f.selectedId]);
  const p=get(snap,f.other.heroId),source=get(snap,f.attackerId),combat=snap.encounter.combat;assert.equal(magicCircleEvilBonusForCombatant(combat,p,source),f.expectedAura);
+ // Non-ally creature on another team (Orc at 5,5 = 10 ft from 3,4) is also covered when LoE is clear, blocked by wall 4,4.
+ assert.equal(magicCircleEvilBonusForCombatant(combat,source,source),f.expectedAura);
  const ac=kind=>combatantAcFast(p,source,kind,0,{state:combat});const baseline=structuredClone(combat);baseline.combatants.find(c=>c.id===f.owner.heroId).activeEffects=baseline.combatants.find(c=>c.id===f.owner.heroId).activeEffects.filter(e=>e.effectSpecId!=='spell:'+f.spellId);
- for(const kind of ['normal','touch'])assert.equal(ac(kind)-combatantAcFast(p,source,kind,0,{state:baseline}),f.expectedAura);
- const tr=effectiveSaveBreakdown(p,'will',{magicCircleEvilBonus:magicCircleEvilBonusForCombatant(combat,p,source)}).total;assert.equal(tr-effectiveSaveBreakdown(p,'will',{}).total,f.expectedAura);
+ for(const kind of ['normal','touch','flat'])assert.equal(ac(kind)-combatantAcFast(p,source,kind,0,{state:baseline}),f.expectedAura);
+ const sheetContextual=combatantAcBreakdown(p,null,'normal',0,{state:combat}).contextual.some(entry=>entry.sourceEffectId===effect.id&&entry.value===2&&entry.bonusType==='deflection');
+ assert.equal(sheetContextual,f.expectedAura===2);
+ for(const saveType of ['fort','ref','will']){const tr=effectiveSaveBreakdown(p,saveType,{magicCircleEvilBonus:magicCircleEvilBonusForCombatant(combat,p,source)}).total;assert.equal(tr-effectiveSaveBreakdown(p,saveType,{}).total,f.expectedAura);}
  return effect;
 }
 async function attackAfterCast(f,snap,execute){
@@ -140,6 +144,9 @@ try{
   const gm=await account(f.gm,1280),owner=await account(f.owner,f.width),other=await account(f.other,f.width);
   const snap=p=>json(p,base+'/snapshot');
   const before=await snap(gm);assert(!get(before,f.targetId).activeEffects?.some(e=>e.effectSpecId==='spell:'+f.spellId));
+  const denied=await other.request.fetch(origin+base+'/commands',{method:'POST',headers:{origin},data:{expectedRevision:before.revision,idempotencyKey:randomUUID(),command:{type:'combat_action',action:{type:'cast',actorId:f.owner.heroId,targetId:f.targetId,spellId:f.spellId,preparedEntryId:f.selectedId}}},timeout:45000});
+  assert.ok(denied.status()>=400&&denied.status()<500,'peer ACL rejection expected, got '+denied.status());
+  assert.deepEqual((await snap(gm)).encounter.combat,before.encounter.combat);
   const button=(p,name)=>p.getByRole('button',{name}).filter({visible:true}).first();
   await button(owner,/^Magia/).click();await owner.getByRole('searchbox',{name:'Buscar magia'}).fill(f.spellName);
   await button(owner,new RegExp(f.spellName,'i')).click();
@@ -161,3 +168,4 @@ try{
  }
  assert.equal(errors.length,0,errors.join('\n'));
 }finally{await browser.close()}
+process.exit(0);

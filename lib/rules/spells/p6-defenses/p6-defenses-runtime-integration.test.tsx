@@ -733,6 +733,160 @@ describe("P6-DEFESA — Proteções e Círculos Mágicos de Tendência (Caos, Be
     const saveBase = effectiveSaveBreakdownDetailed(ringAura, "will", { source: "spell" });
     expect(saveVsLawful.total).toBe(saveBase.total);
   });
+
+  test("Círculo Mágico contra o Caos respeita LoE de AMF na conjuração, degrada em sujeito Colossal, não empilha com Círculo contra o Mal e exibe contextual na Ficha Viva", () => {
+    const cleric = combatantFromBuild(
+      makeCasterBuild({
+        id: "clr-chaos-qa",
+        name: "Clérigo da Ordem",
+        classId: "cleric",
+        level: 13,
+        alignment: "LB",
+        deityId: "heironeous",
+        domains: ["domain:law", "domain:good"],
+        preparedSpells: {
+          "cleric:3": [
+            "magic-circle-against-chaos",
+            "magic-circle-against-chaos",
+            "magic-circle-against-evil",
+          ],
+        },
+      }),
+      { x: 2, y: 2 },
+    );
+    const ally = makeUnit({
+      id: "ally-chaos",
+      name: "Escudeiro",
+      team: "party",
+      position: { x: 4, y: 2 },
+      hp: 90,
+      alignment: "LB",
+    });
+    const colossalAlly = makeUnit({
+      id: "colossal-ally",
+      name: "Titã Aliado",
+      team: "party",
+      position: { x: 2, y: 3 },
+      hp: 200,
+      alignment: "N",
+    });
+    colossalAlly.size = "colossal";
+    const amfSource = makeUnit({
+      id: "amf-source",
+      name: "Portador AMF",
+      team: "monsters",
+      position: { x: 2, y: 0 },
+      hp: 80,
+      alignment: "CM",
+      activeEffects: [
+        {
+          id: "amf-blocked-by-wall",
+          effectSpecId: "spell:antimagic-field",
+          sourceActorId: "amf-source",
+          appliedRound: 1,
+          remainingRounds: 10,
+          durationRounds: 10,
+          sourceLabel: "Magia",
+          conditions: [],
+          label: "Campo Antimagia",
+          antimagicFieldRadiusFeet: 10,
+        },
+      ],
+    });
+    const chaoticEvilAttacker = makeUnit({
+      id: "cm-foe",
+      name: "Orc Caótico Maligno",
+      team: "monsters",
+      position: { x: 8, y: 2 },
+      hp: 80,
+      alignment: "CM",
+      attacks: [
+        {
+          id: "greataxe",
+          name: "Machado Grande",
+          kind: "melee",
+          damage: "1d12",
+          damageType: "slashing",
+          critRange: 20,
+          critMultiplier: 3,
+          rangeIncrement: 0,
+          reachFeet: 5,
+          attackBonus: 12,
+          damageBonus: 4,
+        },
+      ],
+    });
+
+    // Parede em 2,1 bloqueia LoE do AMF (2,0) até o Clérigo (2,2): conjuração de Círculo contra o Caos deve aplicar!
+    let state = startCombat({
+      map: { ...OPEN_MAP, walls: ["2,1"] },
+      party: [cleric, ally, colossalAlly],
+      monsters: [amfSource, chaoticEvilAttacker],
+      seed: 612,
+    });
+    state = forceTurn(state, cleric.id);
+    const chaosEntries = state.combatants
+      .find((c) => c.id === cleric.id)!
+      .preparedEntries!.filter((e) => e.spellId === "magic-circle-against-chaos");
+    expect(chaosEntries).toHaveLength(2);
+    state = applyAction(state, {
+      type: "cast",
+      actorId: cleric.id,
+      targetId: cleric.id,
+      spellId: "magic-circle-against-chaos",
+      preparedEntryId: chaosEntries[0]!.entryId,
+    });
+    const clrAfter = state.combatants.find((c) => c.id === cleric.id)!;
+    const chaosEff = clrAfter.activeEffects!.find((e) => e.effectSpecId === "spell:magic-circle-against-chaos")!;
+    expect(chaosEff).toBeDefined();
+    expect(chaosEff.alignmentWard).toEqual({ pole: "chaos", radiusFeet: 10 });
+
+    // Live Sheet do aliado dentro da aura (10 pés) mostra bônus contextual de CA sem inflar CA geral
+    const allyNow = state.combatants.find((c) => c.id === ally.id)!;
+    const sheetAlly = projectEffectiveSheetView({
+      build: makeCasterBuild({ id: ally.id, name: ally.name, classId: "fighter", level: 12 }),
+      combatant: allyNow,
+      combat: state,
+      context: "arena-local",
+      viewerRole: "owner",
+    });
+    expect(sheetAlly.ac.normal.delta).toBe(0);
+    expect(
+      sheetAlly.ac.normal.contextual.some(
+        (c) => c.sourceEffectId === chaosEff.id && /Caos/i.test(c.label) && c.value === 2,
+      ),
+    ).toBe(true);
+
+    // Conjura também Círculo contra o Mal: bônus contra atacante CM permanece +2 (NÃO acumula para +4)
+    state = forceTurn(state, cleric.id);
+    const evilEntry = state.combatants
+      .find((c) => c.id === cleric.id)!
+      .preparedEntries!.find((e) => e.spellId === "magic-circle-against-evil")!;
+    state = applyAction(state, {
+      type: "cast",
+      actorId: cleric.id,
+      targetId: cleric.id,
+      spellId: "magic-circle-against-evil",
+      preparedEntryId: evilEntry.entryId,
+    });
+    const allyBoth = state.combatants.find((c) => c.id === ally.id)!;
+    const cmNow = state.combatants.find((c) => c.id === chaoticEvilAttacker.id)!;
+    expect(magicCircleEvilBonus(state, allyBoth, cmNow)).toBe(2);
+
+    // Conjurar Círculo contra o Caos no aliado Colossal (30 pés > 20 pés) degrada radiusFeet para 0 (proteção individual)
+    state = forceTurn(state, cleric.id);
+    state = applyAction(state, {
+      type: "cast",
+      actorId: cleric.id,
+      targetId: colossalAlly.id,
+      spellId: "magic-circle-against-chaos",
+      preparedEntryId: chaosEntries[1]!.entryId,
+    });
+    const colEff = state.combatants
+      .find((c) => c.id === colossalAlly.id)!
+      .activeEffects!.find((e) => e.effectSpecId === "spell:magic-circle-against-chaos")!;
+    expect(colEff.alignmentWard).toEqual({ pole: "chaos", radiusFeet: 0 });
+  });
 });
 
 describe("P6-DEFESA — Imunidade à Magia Maior (<= 8º círculo, RM: Sim, exclusão mútua e UI)", () => {

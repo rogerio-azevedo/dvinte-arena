@@ -9,7 +9,7 @@ import {
   activeEffectMeleeDamageBonus,
   hasHasteExtraAttack,
 } from "./monster-specials";
-import { combatantAcFast, magicCircleEvilBonusForCombatant } from "../stat-breakdowns";
+import { combatantAcBreakdown, combatantAcFast, magicCircleEvilBonusForCombatant } from "../stat-breakdowns";
 import { effectiveSaveBreakdown } from "../checks";
 import { hasCondition } from "../conditions";
 import { collectSpellLightSources } from "../vision";
@@ -579,30 +579,65 @@ describe("Magias suplementares prioritárias (Spell Compendium / BoED) e buffs S
     ).toBe(true);
   });
 
-  test.each(["magic-circle-against-evil","magic-circle-against-chaos"] as const)("%s real cast: all creatures, LoE, AMF source and expiration",spellId=>{
+  test.each(["magic-circle-against-evil","magic-circle-against-chaos"] as const)("%s real cast: all creatures, LoE, AMF source/beneficiary, non-stacking, Colossal degradation and expiration",spellId=>{
     const build:CharacterBuild={id:"circle-caster",name:"QA Cleric",raceId:"human",classId:"cleric",level:13,alignment:"NB",deityId:"pelor",domains:["domain:sun","domain:protection"],baseScores:{str:14,dex:12,con:14,int:12,wis:22,cha:12},feats:[],skillRanks:{},weaponId:"quarterstaff",armorId:null,shieldId:null,spells:[],xp:78000,goldCp:0,grimoire:{revision:1,preparedSpells:{"cleric:3":[spellId]},domainPreparedSpells:{}}};
     const caster=combatantFromBuild(build,{x:4,y:5});
     const ally=makeCleric({id:"circle-ally",position:{x:6,y:5}});
+    const diagIn=makeCleric({id:"circle-diag-in",position:{x:6,y:6}}); // 1 diag + 1 straight = 10 ft
+    const diagOut=makeCleric({id:"circle-diag-out",position:{x:6,y:7}}); // 2 diags = 15 ft
     const foeIn=makeEnemy("circle-other-team",4,7,{alignment:"N"});
     const source=makeEnemy("circle-source",9,5,{alignment:"CM"});
-    let state=advanceTo(startCombat({seed:812,party:[caster,ally],monsters:[foeIn,source],map:OPEN_MAP}),caster.id);
+    const lawfulEvil=makeEnemy("circle-le",9,6,{alignment:"LM"});
+    const chaoticGood=makeEnemy("circle-cg",9,7,{alignment:"CB"});
+    const unknownAlign=makeEnemy("circle-unknown",9,8,{});
+    const neutralChaoticSubtype=makeEnemy("circle-subtype",9,9,{alignment:"N",creatureType:"Outsider (Chaotic, Evil)"});
+    let state=advanceTo(startCombat({seed:812,party:[caster,ally,diagIn,diagOut],monsters:[foeIn,source,lawfulEvil,chaoticGood,unknownAlign,neutralChaoticSubtype],map:OPEN_MAP}),caster.id);
     const get=(id:string)=>state.combatants.find(c=>c.id===id)!;
     const entry=get(caster.id).preparedEntries!.find(e=>e.spellId===spellId)!;
     state=applyAction(state,{type:"cast",actorId:caster.id,targetId:caster.id,spellId,preparedEntryId:entry.entryId});
     const actual=get(caster.id).activeEffects!.find(e=>e.effectSpecId===`spell:${spellId}`)!;
     expect(actual).toBeTruthy();expect(get(caster.id).preparedEntries!.find(e=>e.entryId===entry.entryId)!.spent).toBe(true);
-    const bonus=(targetId:string)=>magicCircleEvilBonusForCombatant(state,get(targetId),get(source.id));
-    expect(bonus(ally.id)).toBe(2);expect(bonus(foeIn.id)).toBe(2);
-    const touchAc=()=>combatantAcFast(get(ally.id),get(source.id),"touch",0,{state});
-    const save=()=>effectiveSaveBreakdown(get(ally.id),"will",{magicCircleEvilBonus:bonus(ally.id)}).total;
-    const protectedAc=touchAc(),protectedSave=save();
-    expect(bonus(source.id)).toBe(0); // outside 10 ft
+    const bonus=(targetId:string,attackerId=source.id)=>magicCircleEvilBonusForCombatant(state,get(targetId),get(attackerId));
+    expect(bonus(ally.id)).toBe(2);expect(bonus(diagIn.id)).toBe(2);expect(bonus(foeIn.id)).toBe(2);
+    expect(bonus(diagOut.id)).toBe(0); // 15 ft diagonal outside 10 ft
+    expect(bonus(source.id)).toBe(0); // 25 ft outside 10 ft
+    // Pole selectivity, subtype support, and unknown alignment fail-closed
+    expect(bonus(ally.id,lawfulEvil.id)).toBe(spellId==="magic-circle-against-evil"?2:0);
+    expect(bonus(ally.id,chaoticGood.id)).toBe(spellId==="magic-circle-against-chaos"?2:0);
+    expect(bonus(ally.id,unknownAlign.id)).toBe(0);
+    expect(bonus(ally.id,neutralChaoticSubtype.id)).toBe(2);
+    // Normal, touch and flat-footed AC + contextual Live Sheet breakdown
+    const ac=(kind:"normal"|"touch"|"flat")=>combatantAcFast(get(ally.id),get(source.id),kind,0,{state});
+    const save=(saveType:"fort"|"ref"|"will")=>effectiveSaveBreakdown(get(ally.id),saveType,{magicCircleEvilBonus:bonus(ally.id)}).total;
+    const protectedNormal=ac("normal"),protectedTouch=ac("touch"),protectedFlat=ac("flat"),protectedWill=save("will");
+    const sheetBeforeWall=combatantAcBreakdown(get(ally.id),null,"normal",0,{state});
+    expect(sheetBeforeWall.contextual.some(c=>c.sourceEffectId===actual.id&&c.value===2&&c.bonusType==="deflection")).toBe(true);
+    const knownAcBreakdown=combatantAcBreakdown(get(ally.id),get(source.id),"normal",0,{state});
+    expect(knownAcBreakdown.contributions.some(c=>c.sourceEffectId===actual.id&&c.status==="applied"&&c.value===2)).toBe(true);
+    // Wall blocks LoE only on blocked side; removing wall restores
     const before=structuredClone(actual);
-    state.map={...state.map,walls:["5,5"]};expect(bonus(ally.id)).toBe(0);expect(bonus(foeIn.id)).toBe(2);expect(touchAc()).toBe(protectedAc-2);expect(save()).toBe(protectedSave-2);
+    state.map={...state.map,walls:["5,5"]};
+    expect(bonus(ally.id)).toBe(0);expect(bonus(foeIn.id)).toBe(2);
+    expect(ac("normal")).toBe(protectedNormal-2);expect(ac("touch")).toBe(protectedTouch-2);expect(ac("flat")).toBe(protectedFlat-2);
+    expect(save("will")).toBe(protectedWill-2);
+    expect(combatantAcBreakdown(get(ally.id),null,"normal",0,{state}).contextual.some(c=>c.sourceEffectId===actual.id)).toBe(false);
     state.map={...state.map,walls:[]};expect(bonus(ally.id)).toBe(2);
+    // AMF on bearer suppresses aura without touching remainingRounds; wall blocks AMF; removing AMF restores
     get(caster.id).activeEffects!.push({id:"qa-amf",effectSpecId:"spell:antimagic-field",appliedRound:state.round,remainingRounds:10,conditions:[],antimagicFieldRadiusFeet:5});
-    expect(bonus(ally.id)).toBe(0);expect(bonus(caster.id)).toBe(0);expect(actual).toEqual(before);
+    expect(bonus(ally.id)).toBe(0);expect(bonus(caster.id)).toBe(0);expect(bonus(foeIn.id)).toBe(0);expect(actual).toEqual(before);
     get(caster.id).activeEffects=get(caster.id).activeEffects!.filter(e=>e.id!=="qa-amf");expect(bonus(ally.id)).toBe(2);
+    // AMF on beneficiary suppresses only beneficiary inside AMF, keeping other creatures covered
+    get(ally.id).activeEffects!.push({id:"qa-amf-ally",effectSpecId:"spell:antimagic-field",appliedRound:state.round,remainingRounds:10,conditions:[],antimagicFieldRadiusFeet:5});
+    expect(bonus(ally.id)).toBe(0);expect(bonus(foeIn.id)).toBe(2);expect(bonus(caster.id)).toBe(2);
+    get(ally.id).activeEffects=get(ally.id).activeEffects!.filter(e=>e.id!=="qa-amf-ally");expect(bonus(ally.id)).toBe(2);
+    // Colossal bearer (> 20 ft diameter) degrades to personal protection only (no aura for other creatures)
+    const originalSize=get(caster.id).size;
+    get(caster.id).size="colossal";
+    expect(bonus(caster.id)).toBe(2);expect(bonus(ally.id)).toBe(0);expect(bonus(foeIn.id)).toBe(0);
+    get(caster.id).size=originalSize;expect(bonus(ally.id)).toBe(2);
+    // Expiration by rounds or seconds zeroes bonus for everyone
+    actual.remainingSeconds=0;expect(bonus(ally.id)).toBe(0);expect(bonus(caster.id)).toBe(0);
+    delete actual.remainingSeconds;expect(bonus(ally.id)).toBe(2);
     actual.remainingRounds=0;expect(bonus(ally.id)).toBe(0);expect(bonus(caster.id)).toBe(0);
   });
 
