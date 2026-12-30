@@ -1,3 +1,4 @@
+import { buildTitan } from "../vermes/titans";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createHash } from "node:crypto";
@@ -22,7 +23,7 @@ export interface QuadLegRig {
 
 export interface Lote10Rig {
   id: string;
-  family: "lamia" | "winged-quad" | "owl" | "spider" | "leech" | "worm" | "seacat";
+  family: "lamia" | "winged-quad" | "owl" | "spider" | "leech" | "seacat";
   root: T.Group;
   body: T.Group;
   torso?: T.Group;
@@ -31,7 +32,6 @@ export interface Lote10Rig {
   jaw?: T.Group;
   arms?: { side: -1 | 1; upper: T.Group; lower: T.Group }[];
   tail: T.Group[];
-  wormSegs: T.Group[];
   quadLegs: QuadLegRig[];
   spiderLegs: { side: -1 | 1; index: number; baseYaw: number; hip: T.Group; knee: T.Group }[];
   bipedLegs: { side: -1 | 1; thigh: T.Group; shin: T.Group }[];
@@ -152,7 +152,6 @@ function buildLamia(): Lote10Rig {
     head,
     arms,
     tail,
-    wormSegs: [],
     quadLegs,
     spiderLegs: [],
     bipedLegs: [],
@@ -282,7 +281,6 @@ function buildWingedQuad(id: "lammasu" | "pegasus"): Lote10Rig {
     head,
     jaw,
     tail,
-    wormSegs: [],
     quadLegs,
     spiderLegs: [],
     bipedLegs: [],
@@ -365,7 +363,6 @@ function buildGiantOwl(): Lote10Rig {
     body,
     head,
     tail: [tail0],
-    wormSegs: [],
     quadLegs: [],
     spiderLegs: [],
     bipedLegs,
@@ -429,7 +426,6 @@ function buildPhaseSpider(): Lote10Rig {
     body,
     head,
     tail: [],
-    wormSegs: [],
     quadLegs: [],
     spiderLegs,
     bipedLegs: [],
@@ -486,7 +482,6 @@ function buildLeech(id: "puppeteer" | "puppeteer-flesh-harrower"): Lote10Rig {
     root,
     body,
     tail,
-    wormSegs: [],
     quadLegs: [],
     spiderLegs: [],
     bipedLegs: [],
@@ -495,99 +490,6 @@ function buildLeech(id: "puppeteer" | "puppeteer-flesh-harrower"): Lote10Rig {
     bodyY,
     collapseY: 0.05 * sc,
     collapseRoll: 0.1,
-  };
-}
-
-function buildTitanWorm(id: "purple-worm" | "remorhaz"): Lote10Rig {
-  const brush = sculpt();
-  const { rock, rod, lit, finish } = brush;
-
-  const rem = id === "remorhaz";
-  const main = rem ? 0x3b86b8 : 0x5c2672;
-  const dark = rem ? 0x1d4b72 : 0x38144a;
-  const accent = rem ? lit(0xff5a18) : 0xa05cb8;
-  const ivory = 0xf4ead2;
-  const sc = rem ? 1.38 : 1.88;
-
-  const root = new T.Group();
-  root.name = "Root";
-  const bodyY = 0.22 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-
-  rock(body, dark, [0, 0, -0.22 * sc], [0.34 * sc, 0.24 * sc, 0.44 * sc], [0, 0, 0], true);
-
-  const tail: T.Group[] = [];
-  let tp: T.Group = body;
-  for (let i = 0; i < 3; i++) {
-    const seg = joint(tp, `Tail${i}`, [0, 0, i === 0 ? -0.52 * sc : -0.34 * sc]);
-    const r0 = (0.28 - i * 0.07) * sc;
-    const r1 = (0.21 - i * 0.06) * sc;
-    rod(seg, i % 2 === 0 ? main : dark, [0, 0, 0], [0, 0, -0.36 * sc], r0, Math.max(0.04 * sc, r1), 8);
-    if (rem) {
-      // Glowing molten heated dorsal ridge plates along Remorhaz back!
-      rod(seg, accent, [0, r0 * 0.85, -0.14 * sc], [0, r0 * 1.5, -0.24 * sc], 0.055 * sc, 0.008, 4);
-    } else if (i === 2) {
-      // Purple Worm iconic curved venomous tail stinger!
-      rod(seg, ivory, [0, 0.04 * sc, -0.34 * sc], [0, 0.28 * sc, -0.52 * sc], 0.065 * sc, 0.005, 6);
-    }
-    tail.push(seg);
-    tp = seg;
-  }
-
-  const wormSegs: T.Group[] = [];
-  let wp: T.Group = body;
-  for (let i = 0; i < 4; i++) {
-    const seg = joint(wp, `WormSeg${i}`, i === 0 ? [0, 0.1 * sc, 0.14 * sc] : [0, 0.28 * sc, 0.06 * sc]);
-    const r = (0.28 - i * 0.015) * sc;
-    rod(seg, i % 2 === 0 ? main : dark, [0, 0, 0], [0, 0.3 * sc, 0.06 * sc], r, r * 0.95, 8);
-    if (rem) {
-      // Blazing molten dorsal heat-fins + icy centipede legs on Remorhaz!
-      rod(seg, accent, [0, 0.14 * sc, -r * 0.85], [0, 0.24 * sc, -r * 1.8], 0.065 * sc, 0.008, 5);
-      for (const side of SIDES) {
-        rod(seg, dark, [side * r * 0.85, 0.1 * sc, 0], [side * r * 1.65, 0.02 * sc, 0.12 * sc], 0.042 * sc, 0.008, 4);
-      }
-    } else {
-      // Armored purple carapace ring ridge
-      rock(seg, accent, [0, 0.16 * sc, 0], [r * 1.06, 0.06 * sc, r * 1.06], [0, 0, 0], true);
-    }
-    wormSegs.push(seg);
-    wp = seg;
-  }
-
-  const head = joint(wp, "Head", [0, 0.28 * sc, 0.08 * sc]);
-  rock(head, main, [0, 0.08 * sc, 0.08 * sc], [0.3 * sc, 0.28 * sc, 0.32 * sc], [0, 0, 0], true);
-  rock(head, 0x260c1c, [0, 0.06 * sc, 0.32 * sc], [0.23 * sc, 0.23 * sc, 0.1 * sc], [0, 0, 0], true);
-  for (let f = 0; f < 6; f++) {
-    const a = (f / 6) * Math.PI * 2;
-    rod(head, ivory, [Math.cos(a) * 0.18 * sc, 0.06 * sc + Math.sin(a) * 0.18 * sc, 0.32 * sc], [Math.cos(a) * 0.11 * sc, 0.06 * sc + Math.sin(a) * 0.11 * sc, 0.52 * sc], 0.044 * sc, 0.003, 4);
-  }
-  if (rem) {
-    for (const side of SIDES) {
-      // Swept Remorhaz antennae & glowing ember eyes
-      rod(head, accent, [side * 0.14 * sc, 0.2 * sc, 0.16 * sc], [side * 0.38 * sc, 0.36 * sc, -0.06 * sc], 0.036 * sc, 0.005, 5);
-      rock(head, accent, [side * 0.22 * sc, 0.14 * sc, 0.22 * sc], [0.038 * sc, 0.038 * sc, 0.038 * sc], [0, 0, 0], true);
-    }
-  }
-  joint(head, "Contact", [0, 0.06 * sc, 0.54 * sc]);
-
-  finish();
-  optimizeGeometry(root);
-  return {
-    id,
-    family: "worm",
-    root,
-    body,
-    head,
-    tail,
-    wormSegs,
-    quadLegs: [],
-    spiderLegs: [],
-    bipedLegs: [],
-    wings: [],
-    fins: [],
-    bodyY,
-    collapseY: 0.18 * sc,
-    collapseRoll: 0.12,
   };
 }
 
@@ -663,7 +565,6 @@ function buildSeaCat(): Lote10Rig {
     head,
     jaw,
     tail,
-    wormSegs: [],
     quadLegs: [],
     spiderLegs: [],
     bipedLegs: [],
@@ -678,6 +579,7 @@ function buildSeaCat(): Lote10Rig {
 export function buildLote10Model(id: string): { root: T.Group; clips: T.AnimationClip[] } {
   const token = BESTIARIO_LOTE10_TOKENS.find((t) => t.id === id);
   const cueMs = token?.impactCueMs ?? 500;
+  if (id === "purple-worm" || id === "remorhaz") return buildTitan(id, cueMs);
   const rig: Lote10Rig =
     id === "lamia"
       ? buildLamia()
@@ -689,9 +591,7 @@ export function buildLote10Model(id: string): { root: T.Group; clips: T.Animatio
             ? buildPhaseSpider()
             : id === "puppeteer" || id === "puppeteer-flesh-harrower"
               ? buildLeech(id)
-              : id === "purple-worm" || id === "remorhaz"
-                ? buildTitanWorm(id)
-                : buildSeaCat();
+              : buildSeaCat();
   return { root: rig.root, clips: animateLote10(rig, cueMs) };
 }
 

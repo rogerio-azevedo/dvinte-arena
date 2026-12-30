@@ -24,7 +24,6 @@ export function animateLote09(rig: Lote09Rig, impactCueMs: number): T.AnimationC
     jaw,
     mantle,
     tail,
-    wormSegs,
     quadLegs,
     arms,
     bipedLegs,
@@ -59,27 +58,7 @@ export function animateLote09(rig: Lote09Rig, impactCueMs: number): T.AnimationC
     const flap = flight * cos(u * 2);
     const bx = 0;
 
-    if (family === "worm") {
-      body.position.set(walk ? 0.1 * sin(u) : 0, bodyY - fall * (bodyY - collapseY), 0.32 * strike - 0.12 * load - 0.12 * flinch);
-      body.rotation.set(0, walk ? 0.18 * cos(u) : 0, flinch * 0.14 + fall * collapseRoll);
-      body.scale.set(1 + fall * 0.12, 1 - fall * 0.42, 1);
-      for (let i = 0; i < wormSegs.length; i++) {
-        const s = wormSegs[i];
-        // Rearing S-curve in Idle/Walk, dramatic coil-back -> forward strike lunge in Attack, flat sprawl in Death!
-        const pitchBase = i === 0 ? 0.14 : i === 1 ? -0.06 : i === 2 ? 0.12 : 0.24;
-        const pitch =
-          pitchBase * (1 - fall) +
-          (i < 2 ? -0.22 * load + 0.32 * strike : -0.14 * load + 0.18 * strike) +
-          (i === 0 ? 1.25 * fall : 0.08 * fall) -
-          0.1 * flinch;
-        const yaw = (walk ? 0.16 : 0.08) * sin(u - i * 0.8) * (1 - fall);
-        s.rotation.set(pitch, yaw, 0);
-      }
-      if (head) head.rotation.set(0.18 * (1 - fall) - 0.18 * load + 0.22 * strike - 0.16 * flinch, 0.1 * sin(u) * (1 - fall), 0);
-      for (let i = 0; i < tail.length; i++) {
-        tail[i].rotation.set(0, (walk ? 0.28 : 0.1) * sin(u - i * 0.9) * (1 - fall), 0);
-      }
-    } else if (family === "brute") {
+    if (family === "brute") {
       const bob = idle ? 0.025 * sin(u) : walk ? 0.05 * Math.abs(sin(u)) : 0;
       body.position.set(bx, bodyY + bob - 0.08 * load + 0.04 * strike - 0.05 * flinch - fall * (bodyY - collapseY), 0.36 * strike - 0.12 * load - 0.12 * flinch);
       body.rotation.set(-0.18 * load + 0.28 * strike - 0.18 * flinch + 1.46 * fall, 0, flinch * 0.14 + fall * collapseRoll);
@@ -216,7 +195,7 @@ export function animateLote09(rig: Lote09Rig, impactCueMs: number): T.AnimationC
   pose("Idle", 0);
   const lengths: Record<string, number> = {
     Idle: 2.7,
-    Walk: hasFlight ? 1.66 : family === "kraken" || family === "worm" ? 1.44 : 1.06,
+    Walk: hasFlight ? 1.66 : family === "kraken" ? 1.44 : 1.06,
     Attack: impactCueMs * 0.002,
     Hit: 0.52,
     Death: 1.4,

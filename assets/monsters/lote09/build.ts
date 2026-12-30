@@ -1,3 +1,4 @@
+import { buildTitan } from "../vermes/titans";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createHash } from "node:crypto";
@@ -40,7 +41,7 @@ export interface WaspUnit {
 
 export interface Lote09Rig {
   id: string;
-  family: "worm" | "brute" | "quad" | "wasps" | "kraken";
+  family: "brute" | "quad" | "wasps" | "kraken";
   root: T.Group;
   body: T.Group;
   neck?: T.Group;
@@ -48,7 +49,6 @@ export interface Lote09Rig {
   jaw?: T.Group;
   mantle?: T.Group;
   tail: T.Group[];
-  wormSegs: T.Group[];
   quadLegs: QuadLegRig[];
   arms: ArmRig[];
   bipedLegs: { side: -1 | 1; thigh: T.Group; shin: T.Group }[];
@@ -76,87 +76,6 @@ function optimizeGeometry(root: T.Group) {
     raw.dispose();
     obj.geometry = merged;
   });
-}
-
-function buildFrostWorm(): Lote09Rig {
-  const brush = sculpt();
-  const { rock, rod, lit, finish } = brush;
-
-  const ice = 0x5ca4cc;
-  const deep = 0x2f5f8a;
-  const frost = 0xdff5ff;
-  const crystal = lit(0x9af4ff);
-  const maw = 0x2a1a38;
-  const sc = 1.32;
-
-  const root = new T.Group();
-  root.name = "Root";
-  const bodyY = 0.22 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-
-  // Grounded coiled lower worm base + 5 rearing articulated upper segments
-  rock(body, deep, [0, 0, -0.22 * sc], [0.34 * sc, 0.24 * sc, 0.44 * sc], [0, 0, 0], true);
-
-  // Rear tapering ground tail segments
-  const tail: T.Group[] = [];
-  let tp: T.Group = body;
-  for (let i = 0; i < 3; i++) {
-    const seg = joint(tp, `Tail${i}`, [0, 0, i === 0 ? -0.52 * sc : -0.34 * sc]);
-    const r0 = (0.28 - i * 0.07) * sc;
-    const r1 = (0.21 - i * 0.06) * sc;
-    rod(seg, i % 2 === 0 ? ice : deep, [0, 0, 0], [0, 0, -0.36 * sc], r0, Math.max(0.04 * sc, r1), 8);
-    rod(seg, crystal, [0, r0 * 0.9, -0.16 * sc], [0, r0 * 1.45, -0.26 * sc], 0.045 * sc, 0.004, 4);
-    tail.push(seg);
-    tp = seg;
-  }
-
-  // 4 rearing anterior segments arcing upward into the terrifying frost maw!
-  const wormSegs: T.Group[] = [];
-  let wp: T.Group = body;
-  for (let i = 0; i < 4; i++) {
-    const seg = joint(wp, `WormSeg${i}`, i === 0 ? [0, 0.1 * sc, 0.14 * sc] : [0, 0.28 * sc, 0.06 * sc]);
-    const r = (0.28 - i * 0.015) * sc;
-    rod(seg, i % 2 === 0 ? ice : frost, [0, 0, 0], [0, 0.3 * sc, 0.06 * sc], r, r * 0.95, 8);
-    // Jagged ice crystal dorsal fin on every ring!
-    rod(seg, crystal, [0, 0.14 * sc, -r * 0.85], [0, 0.22 * sc, -r * 1.65], 0.055 * sc, 0.005, 5);
-    wormSegs.push(seg);
-    wp = seg;
-  }
-
-  const head = joint(wp, "Head", [0, 0.28 * sc, 0.08 * sc]);
-  rock(head, ice, [0, 0.08 * sc, 0.08 * sc], [0.29 * sc, 0.28 * sc, 0.3 * sc], [0, 0, 0], true);
-  // Circular dark icy maw ringed with 6 glowing icicle fangs!
-  rock(head, maw, [0, 0.06 * sc, 0.3 * sc], [0.22 * sc, 0.22 * sc, 0.09 * sc], [0, 0, 0], true);
-  for (let f = 0; f < 6; f++) {
-    const a = (f / 6) * Math.PI * 2;
-    rod(head, frost, [Math.cos(a) * 0.17 * sc, 0.06 * sc + Math.sin(a) * 0.17 * sc, 0.3 * sc], [Math.cos(a) * 0.11 * sc, 0.06 * sc + Math.sin(a) * 0.11 * sc, 0.48 * sc], 0.042 * sc, 0.003, 4);
-  }
-  // Crown of frost crystals
-  for (let c = -2; c <= 2; c++) {
-    rod(head, crystal, [c * 0.08 * sc, 0.22 * sc, -0.02 * sc], [c * 0.14 * sc, 0.4 * sc, -0.22 * sc], 0.042 * sc, 0.004, 4);
-  }
-  joint(head, "Contact", [0, 0.06 * sc, 0.5 * sc]);
-
-  finish();
-  optimizeGeometry(root);
-  return {
-    id: "frost-worm",
-    family: "worm",
-    root,
-    body,
-    head,
-    tail,
-    wormSegs,
-    quadLegs: [],
-    arms: [],
-    bipedLegs: [],
-    wings: [],
-    tentacles: [],
-    wasps: [],
-    bodyY,
-    collapseY: 0.18 * sc,
-    collapseRoll: 0.12,
-  };
 }
 
 function buildBrute(id: "girallon" | "gray-render"): Lote09Rig {
@@ -254,7 +173,6 @@ function buildBrute(id: "girallon" | "gray-render"): Lote09Rig {
     head,
     jaw,
     tail: [],
-    wormSegs: [],
     quadLegs: [],
     arms,
     bipedLegs,
@@ -420,7 +338,6 @@ function buildQuadLote09(id: "gorgon" | "gray-glutton" | "hippogriff" | "hoary-s
     head,
     jaw,
     tail,
-    wormSegs: [],
     quadLegs,
     arms: [],
     bipedLegs: [],
@@ -484,7 +401,6 @@ function buildHellwaspSwarm(): Lote09Rig {
     root,
     body,
     tail: [],
-    wormSegs: [],
     quadLegs: [],
     arms: [],
     bipedLegs: [],
@@ -566,7 +482,6 @@ function buildKraken(): Lote09Rig {
     body,
     mantle,
     tail: [],
-    wormSegs: [],
     quadLegs: [],
     arms: [],
     bipedLegs: [],
@@ -582,16 +497,15 @@ function buildKraken(): Lote09Rig {
 export function buildLote09Model(id: string): { root: T.Group; clips: T.AnimationClip[] } {
   const token = BESTIARIO_LOTE09_TOKENS.find((t) => t.id === id);
   const cueMs = token?.impactCueMs ?? 500;
+  if (id === "frost-worm") return buildTitan(id, cueMs);
   const rig: Lote09Rig =
-    id === "frost-worm"
-      ? buildFrostWorm()
-      : id === "girallon" || id === "gray-render"
-        ? buildBrute(id)
-        : id === "hellwasp-swarm"
-          ? buildHellwaspSwarm()
-          : id === "kraken"
-            ? buildKraken()
-            : buildQuadLote09(id as "gorgon" | "gray-glutton" | "hippogriff" | "hoary-steed" | "krenshar");
+    id === "girallon" || id === "gray-render"
+      ? buildBrute(id)
+      : id === "hellwasp-swarm"
+        ? buildHellwaspSwarm()
+        : id === "kraken"
+          ? buildKraken()
+          : buildQuadLote09(id as "gorgon" | "gray-glutton" | "hippogriff" | "hoary-steed" | "krenshar");
   return { root: rig.root, clips: animateLote09(rig, cueMs) };
 }
 

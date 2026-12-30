@@ -230,8 +230,8 @@
     "url": "/minis/tokens/monsters/purple-worm.glb",
     "targetHeight": 2.68,
     "impactCueMs": 600,
-    "bytes": 119884,
-    "sha256": "635b29d49dd7fb66ec859b8bc0dff8cc501b1c4d4a19cffd382e7e9dbc408574",
+    "bytes": 816752,
+    "sha256": "02e3d5bb5f3861dcb0fb777cf2cbe9f67044e9a826f54872c3e7b57590df0a1a",
     "clips": [
       {
         "name": "Idle",
@@ -262,8 +262,8 @@
     "url": "/minis/tokens/monsters/remorhaz.glb",
     "targetHeight": 1.98,
     "impactCueMs": 565,
-    "bytes": 128776,
-    "sha256": "785c6062f20c9895d629c8b5bd6f6214692084ebd2747c820fc21e1b695db584",
+    "bytes": 970188,
+    "sha256": "686eafd71330902865f9ebe3d6b0f9c21e4a88b35530052006e8151b081cd9e6",
     "clips": [
       {
         "name": "Idle",

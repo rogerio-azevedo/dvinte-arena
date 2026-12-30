@@ -25,7 +25,6 @@ export function animateLote10(rig: Lote10Rig, impactCueMs: number): T.AnimationC
     jaw,
     arms,
     tail,
-    wormSegs,
     quadLegs,
     spiderLegs,
     bipedLegs,
@@ -76,24 +75,6 @@ export function animateLote10(rig: Lote10Rig, impactCueMs: number): T.AnimationC
       body.scale.set(1 + fall * 0.18, 1 - fall * 0.58, 1 + fall * 0.1);
       for (let i = 0; i < tail.length; i++) {
         tail[i].rotation.set(0, (walk ? 0.32 : 0.12) * sin(u - i * 0.9) * (1 - fall), 0);
-      }
-    } else if (family === "worm") {
-      body.position.set(walk ? 0.12 * sin(u) : 0, bodyY - fall * (bodyY - collapseY), 0.38 * strike - 0.14 * load - 0.12 * flinch);
-      body.rotation.set(0, walk ? 0.18 * cos(u) : 0, flinch * 0.14 + fall * collapseRoll);
-      body.scale.set(1 + fall * 0.12, 1 - fall * 0.44, 1);
-      for (let i = 0; i < wormSegs.length; i++) {
-        const s = wormSegs[i];
-        const pitchBase = i === 0 ? 0.14 : i === 1 ? -0.06 : i === 2 ? 0.12 : 0.24;
-        const pitch =
-          pitchBase * (1 - fall) +
-          (i < 2 ? -0.22 * load + 0.34 * strike : -0.14 * load + 0.18 * strike) +
-          (i === 0 ? 1.28 * fall : 0.08 * fall) -
-          0.1 * flinch;
-        s.rotation.set(pitch, (walk ? 0.16 : 0.08) * sin(u - i * 0.8) * (1 - fall), 0);
-      }
-      if (head) head.rotation.set(0.18 * (1 - fall) - 0.18 * load + 0.22 * strike - 0.16 * flinch, 0.1 * sin(u) * (1 - fall), 0);
-      for (let i = 0; i < tail.length; i++) {
-        tail[i].rotation.set(0, (walk ? 0.28 : 0.1) * sin(u - i * 0.9) * (1 - fall), 0);
       }
     } else if (family === "owl") {
       const bob = idle ? 0.025 * sin(u) : 0;
@@ -189,7 +170,7 @@ export function animateLote10(rig: Lote10Rig, impactCueMs: number): T.AnimationC
   pose("Idle", 0);
   const lengths: Record<string, number> = {
     Idle: 2.7,
-    Walk: hasFlight ? 1.66 : family === "worm" || family === "seacat" ? 1.44 : 1.06,
+    Walk: hasFlight ? 1.66 : family === "seacat" ? 1.44 : 1.06,
     Attack: impactCueMs * 0.002,
     Hit: 0.52,
     Death: 1.4,

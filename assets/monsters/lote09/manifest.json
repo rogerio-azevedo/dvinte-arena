@@ -6,8 +6,8 @@
     "url": "/minis/tokens/monsters/frost-worm.glb",
     "targetHeight": 1.92,
     "impactCueMs": 560,
-    "bytes": 109388,
-    "sha256": "f0e111bb483aa62ceb80058656dda26570e307ec272213a291ca8f3dfa6712be",
+    "bytes": 872744,
+    "sha256": "ac53163ebd69572645ba2e5dc999c9cda57488e03e26bcb701488ac28e4a0742",
     "clips": [
       {
         "name": "Idle",
