@@ -2,6 +2,8 @@ import { shrinkGrowthAtCurrentPosition, ENLARGE_PERSON_EFFECT } from "./enlarge-
 import { clericAlignmentDescriptorError } from "../combat/artifact-substitution";
 import { applyActiveEffect, hasCondition, syncVitalConditions } from "../conditions";
 import { syncLegacyCombatantBuffFields } from "../stat-breakdowns";
+import { P6_MASS_CON_EFFECT_ID } from "../effect-duration";
+import { reconcileMassConHp } from "./p6-mass-buffs/con-hp-ledger";
 import { combatDistanceFeet } from "../terrain";
 import { findValidTransformationAnchor } from "../transformation";
 import type {
@@ -638,8 +640,16 @@ export function revertSizeGrowthEffectsOnCombatant(
   logFn?: (event: Omit<CombatEvent, "seq">) => void,
 ): void {
   const growthEffects = removedEffects.filter((e) => Boolean(e.sizeGrowthSnapshot));
+  const removedMassCon = removedEffects.filter(e => e.effectSpecId === P6_MASS_CON_EFFECT_ID);
+  if (removedMassCon.length > 0) {
+    const delta = reconcileMassConHp(target, removedMassCon);
+    if (delta < 0) logFn?.({
+      type: "info", targetId: target.id,
+      message: `${target.name} perde ${-delta} PV reais concedidos pelo Vigor do Urso em Massa ao término da melhoria de Constituição.`,
+    });
+  }
   const standaloneConEffects = removedEffects.filter(
-    (e) => !e.sizeGrowthSnapshot && (e.conBonusHpGranted ?? 0) > 0,
+    (e) => e.effectSpecId !== P6_MASS_CON_EFFECT_ID && !e.sizeGrowthSnapshot && (e.conBonusHpGranted ?? 0) > 0,
   );
   for (const eff of standaloneConEffects) {
     const bonusHp = eff.conBonusHpGranted ?? 0;

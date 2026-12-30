@@ -40,6 +40,7 @@ import {
   hasSurvivingTempHpEffect,
   LONG_REST_SECONDS,
   p6ConHpReceipts,
+  P6_MASS_CON_EFFECT_ID,
   sanitizePersistedActiveEffects,
   tickActiveEffectsGameTime,
 } from "@/lib/rules/effect-duration";
@@ -588,9 +589,10 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   }
   if (restoredEffects.length > 0) {
     combatant.activeEffects = restoredEffects;
-  } else if (p6ConDelta < 0) {
-    // Snapshot sem o recibo: remove somente o efeito P6, preservando legados.
-    combatant.activeEffects = combatant.activeEffects?.filter(e => e.effectSpecId !== "spell:bears-endurance-mass");
+  } else if (combatant.activeEffects?.some(e => e.effectSpecId === P6_MASS_CON_EFFECT_ID)) {
+    // Snapshot sem a magia: remova também a ocorrência cujo recibo era zero
+    // por melhoria de equipamento igual/superior. Preserva buffs legados alheios.
+    combatant.activeEffects = combatant.activeEffects.filter(e => e.effectSpecId !== P6_MASS_CON_EFFECT_ID);
   }
   syncLegacyCombatantBuffFields(combatant);
   hydrateWeaponPropertyVitals(combatant,vitals);
