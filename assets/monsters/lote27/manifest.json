@@ -160,8 +160,8 @@
     "size": "small",
     "targetHeight": 0.74,
     "url": "/minis/tokens/monsters/juvenile-arrowhawk.glb",
-    "bytes": 146424,
-    "sha256": "5c584e5066523215e3470026607e1c92eba35e64aaa1b27a7154870f1d7df3a3",
+    "bytes": 267156,
+    "sha256": "3bfb971818a1948416d24dc5cc69421407809f5eb08cbd5cc4986ec11e28818d",
     "clips": [
       {
         "name": "Idle",
@@ -191,8 +191,8 @@
     "size": "medium",
     "targetHeight": 0.98,
     "url": "/minis/tokens/monsters/adult-arrowhawk.glb",
-    "bytes": 146348,
-    "sha256": "cc2476934b6b989c71fe0a78fd6707a9828d949890ce50d6039cb6366350d29d",
+    "bytes": 286624,
+    "sha256": "89b364d2950570fe69a45e9dc03bae9df354fd68c7eb59aa27b93a5bdc190b29",
     "clips": [
       {
         "name": "Idle",
@@ -222,8 +222,8 @@
     "size": "large",
     "targetHeight": 1.56,
     "url": "/minis/tokens/monsters/elder-arrowhawk.glb",
-    "bytes": 146452,
-    "sha256": "3dcdfd0efed262364debc4899f06073cfaf6b6249e2d532974f25ae705d04404",
+    "bytes": 315544,
+    "sha256": "18e8f287e6c4ad369ced8b0df37961e864ec6337e7ba985fbacd21272eee14b0",
     "clips": [
       {
         "name": "Idle",

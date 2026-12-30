@@ -137,6 +137,12 @@ async function main() {
   }> = [];
 
   for (const token of BESTIARIO_LOTE27_TOKENS) {
+    if (process.argv.includes("--arrowhawks") && !token.id.endsWith("-arrowhawk")) {
+      const original = JSON.parse(readFileSync(MANIFEST_PATH, "utf8")).find((m: { id: string }) => m.id === token.id);
+      if (!original) throw new Error("Missing manifest entry for " + token.id);
+      manifest.push(original);
+      continue;
+    }
     const builder = BUILDERS[token.id];
     if (!builder) throw new Error(`Missing builder for ${token.id}`);
     const { root, clips } = builder(token.impactCueMs ?? 450);
