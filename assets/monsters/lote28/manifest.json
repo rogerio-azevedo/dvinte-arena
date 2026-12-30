@@ -5,8 +5,8 @@
     "size": "large",
     "targetHeight": 1.44,
     "url": "/minis/tokens/monsters/elder-tojanida.glb",
-    "bytes": 178896,
-    "sha256": "e5eb4a34c6f738a9e4428d31ef3348bf6b57e594953b5e453a9b0eab457dbeb1",
+    "bytes": 550600,
+    "sha256": "95e4ea7de5261b6a4211d115fb8cabcd5768712220a84491a5580b317bfbca76",
     "clips": [
       {
         "name": "Idle",

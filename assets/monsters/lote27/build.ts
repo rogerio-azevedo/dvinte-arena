@@ -136,11 +136,14 @@ async function main() {
     clips: { name: string; duration: number }[];
   }> = [];
 
+  const family = process.argv.includes("--tojanidas") ? "-tojanida"
+    : process.argv.includes("--arrowhawks") ? "-arrowhawk" : undefined;
+  const previous: typeof manifest = family ? JSON.parse(readFileSync(MANIFEST_PATH, "utf8")) : [];
   for (const token of BESTIARIO_LOTE27_TOKENS) {
-    if (process.argv.includes("--arrowhawks") && !token.id.endsWith("-arrowhawk")) {
-      const original = JSON.parse(readFileSync(MANIFEST_PATH, "utf8")).find((m: { id: string }) => m.id === token.id);
-      if (!original) throw new Error("Missing manifest entry for " + token.id);
-      manifest.push(original);
+    if (family && !token.id.endsWith(family)) {
+      const entry = previous.find(m => m.id === token.id);
+      if (!entry) throw new Error("Missing manifest entry for " + token.id);
+      manifest.push(entry);
       continue;
     }
     const builder = BUILDERS[token.id];

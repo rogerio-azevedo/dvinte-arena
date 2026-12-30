@@ -360,11 +360,11 @@ async function main() {
     clips: { name: string; duration: number }[];
   }> = [];
 
-  const previous: typeof manifest = process.argv.includes("--xorns")
-    ? JSON.parse(readFileSync(MANIFEST_PATH, "utf8"))
-    : [];
+  const family = process.argv.includes("--tojanidas") ? "-tojanida"
+    : process.argv.includes("--xorns") ? "-xorn" : undefined;
+  const previous: typeof manifest = family ? JSON.parse(readFileSync(MANIFEST_PATH, "utf8")) : [];
   for (const token of BESTIARIO_LOTE28_TOKENS) {
-    if (process.argv.includes("--xorns") && !token.id.endsWith("-xorn")) {
+    if (family && !token.id.endsWith(family)) {
       const entry = previous.find(m => m.id === token.id);
       if (!entry) throw new Error("Missing manifest entry for " + token.id);
       manifest.push(entry);

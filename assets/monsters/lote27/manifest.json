@@ -253,8 +253,8 @@
     "size": "small",
     "targetHeight": 0.66,
     "url": "/minis/tokens/monsters/juvenile-tojanida.glb",
-    "bytes": 178836,
-    "sha256": "7ce3de1b14332257501959deb2601e008d26d3d6e489348d68b446d1a4741b58",
+    "bytes": 410308,
+    "sha256": "90a7dbc41b3e54817c50a264f6b9024c56c31e1120cb4e1eb0a6c61cf15b2e91",
     "clips": [
       {
         "name": "Idle",
@@ -284,8 +284,8 @@
     "size": "medium",
     "targetHeight": 0.88,
     "url": "/minis/tokens/monsters/adult-tojanida.glb",
-    "bytes": 178864,
-    "sha256": "5209f15d442862ef973eb1db0b6f414fd92f851da6b27c64ac427e52f2a218f5",
+    "bytes": 419132,
+    "sha256": "692aea6aa2b5a6078adf3f9f4acca2a3c8cef1c56c750a2100f782689ca23e35",
     "clips": [
       {
         "name": "Idle",
