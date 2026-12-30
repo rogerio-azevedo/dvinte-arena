@@ -4,8 +4,8 @@
     "size": "diminutive",
     "targetHeight": 0.38,
     "url": "/minis/tokens/monsters/spider-swarm.glb",
-    "bytes": 178092,
-    "sha256": "a382c8b16034339f0b8b2b24ce2ffa1d20065848da6a5dda017c7c707e2f6aab",
+    "bytes": 232852,
+    "sha256": "601b10a564eca90869889ea9c26de4826280cf0aea8acceefc0f8f19cefe67c2",
     "clips": [
       {
         "name": "Idle",

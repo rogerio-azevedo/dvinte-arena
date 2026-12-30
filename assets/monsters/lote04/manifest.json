@@ -145,8 +145,8 @@
       "bat-swarm"
     ],
     "notes": "Enxame de morcegos em voo visual sincronizado com investida em nuvem sobre o alvo.",
-    "bytes": 525744,
-    "sha256": "01b688ef89f521fccc8aa249cb9327f7ec562299d49ce0a982038bbe0d600b1f",
+    "bytes": 186004,
+    "sha256": "d9f47c828ea5260ee0c705762517d800d0ad6da1c76dc721ac529ef400a5a610",
     "seconds": {
       "Idle": 2.8,
       "Walk": 0.84,

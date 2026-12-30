@@ -102,8 +102,8 @@
     "url": "/minis/tokens/monsters/rat-swarm.glb",
     "targetHeight": 0.34,
     "impactCueMs": 410,
-    "bytes": 334796,
-    "sha256": "0aa962293ed22773556026e615b23836a41f865080d52a33bef90bf2bb13bfe8",
+    "bytes": 280688,
+    "sha256": "8c036a4d6dbe6ad37a45b1e922cb6381e4dad72f5bbc95ba93db997bc2e4ba18",
     "clips": [
       {
         "name": "Idle",

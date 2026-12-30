@@ -1,3 +1,4 @@
+import { buildColony } from "../enxames/swarm";
 import { anatomy } from "../wildshape/anatomy";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -413,77 +414,6 @@ function buildOrca(): Lote06Rig {
   };
 }
 
-function buildRatSwarm(): Lote06Rig {
-  const brush = sculpt();
-  const { rock, rod, lit, finish } = brush;
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0, 0]);
-
-  const coats = [0x6e6054, 0x544940, 0x7c6c5d, 0x473f3a, 0x67584c];
-  const pink = 0xb97c84;
-  const pawCol = 0x6e5458;
-  const eyeCol = lit(0xff2c24);
-
-  const placements = [
-    { x: 0.0, z: 0.16, yaw: 0.02, sc: 1.08, front: true },
-    { x: -0.14, z: 0.11, yaw: -0.2, sc: 1.0, front: true },
-    { x: 0.14, z: 0.1, yaw: 0.18, sc: 1.02, front: true },
-    { x: -0.07, z: 0.01, yaw: 0.12, sc: 0.96, front: true },
-    { x: 0.08, z: -0.01, yaw: -0.14, sc: 0.98, front: false },
-    { x: -0.2, z: -0.04, yaw: -0.25, sc: 0.92, front: false },
-    { x: 0.2, z: -0.05, yaw: 0.24, sc: 0.94, front: false },
-    { x: -0.11, z: -0.15, yaw: -0.08, sc: 0.96, front: false },
-    { x: 0.11, z: -0.16, yaw: 0.1, sc: 0.94, front: false },
-  ];
-
-  const rats: RatUnit[] = [];
-  for (let i = 0; i < placements.length; i++) {
-    const p = placements[i];
-    const fur = coats[i % coats.length];
-    const s = p.sc;
-    const g = joint(body, `Rat${i}`, [p.x, 0.055 * s, p.z]);
-    g.rotation.y = p.yaw;
-
-    // Plump arched rodent torso, pointed snout, pink nose, round ears, glowing red eyes (flat low-poly for crisp compact swarm)
-    rock(g, fur, [0, 0.01 * s, 0], [0.046 * s, 0.042 * s, 0.082 * s], [0, 0, 0], false);
-    rock(g, fur, [0, 0.02 * s, 0.078 * s], [0.032 * s, 0.028 * s, 0.048 * s], [0.12, 0, 0], false);
-    rock(g, pink, [0, 0.015 * s, 0.124 * s], [0.012 * s, 0.01 * s, 0.012 * s], [0, 0, 0], false);
-    for (const side of SIDES) {
-      rock(g, pink, [side * 0.024 * s, 0.044 * s, 0.056 * s], [0.01 * s, 0.014 * s, 0.006 * s], [0, 0, side * -0.25], false);
-      rock(g, eyeCol, [side * 0.022 * s, 0.028 * s, 0.095 * s], [0.007 * s, 0.007 * s, 0.007 * s], [0, 0, 0], false);
-      // Subtle muted paws tucked under body
-      rock(g, pawCol, [side * 0.028 * s, -0.028 * s, 0.042 * s], [0.008 * s, 0.011 * s, 0.013 * s], [0, 0, 0], false);
-      rock(g, pawCol, [side * 0.03 * s, -0.028 * s, -0.038 * s], [0.009 * s, 0.012 * s, 0.014 * s], [0, 0, 0], false);
-    }
-    const tail = joint(g, `RatTail${i}`, [0, -0.005 * s, -0.074 * s]);
-    rod(tail, pink, [0, 0, 0], [0, -0.018 * s, -0.11 * s], 0.011 * s, 0.003 * s, 5);
-    if (i === 0) joint(g, "Contact", [0, 0.01 * s, 0.14 * s]);
-
-    rats.push({ group: g, tail, baseX: p.x, baseZ: p.z, baseYaw: p.yaw, phase: i * 1.15, isFront: p.front });
-  }
-
-  finish();
-  optimizeGeometry(root);
-  return {
-    id: "rat-swarm",
-    family: "rats",
-    root,
-    body,
-    neckSegments: [],
-    tail: [],
-    legs: [],
-    tentacles: [],
-    fins: [],
-    wings: [],
-    rats,
-    bodyY: 0,
-    collapseY: 0,
-    collapseRoll: 0,
-  };
-}
-
 function buildRhino(): Lote06Rig {
   const brush = anatomy("rhino");
   const { rock, rod, finish } = brush;
@@ -844,6 +774,7 @@ function buildWolverine(): Lote06Rig {
 export function buildLote06Model(id: string): { root: T.Group; clips: T.AnimationClip[] } {
   const token = BESTIARIO_LOTE06_TOKENS.find((t) => t.id === id);
   const cueMs = token?.impactCueMs ?? 500;
+  if (id === "rat-swarm") return buildColony(id, cueMs);
   if (id === "six-headed-hydra") {
     const rig = buildHydra(id, 6);
     return { root: rig.root, clips: animateHydra(rig, cueMs) };
@@ -855,13 +786,11 @@ export function buildLote06Model(id: string): { root: T.Group; clips: T.Animatio
         ? buildSquid(id)
         : id === "orca"
           ? buildOrca()
-          : id === "rat-swarm"
-            ? buildRatSwarm()
-            : id === "rhinoceros"
-              ? buildRhino()
-              : id === "roc"
-                ? buildRoc()
-                : buildWolverine();
+          : id === "rhinoceros"
+            ? buildRhino()
+            : id === "roc"
+              ? buildRoc()
+              : buildWolverine();
   return { root: rig.root, clips: animateLote06(rig, cueMs) };
 }
 

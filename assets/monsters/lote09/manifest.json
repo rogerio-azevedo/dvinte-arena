@@ -166,8 +166,8 @@
     "url": "/minis/tokens/monsters/hellwasp-swarm.glb",
     "targetHeight": 0.44,
     "impactCueMs": 420,
-    "bytes": 311356,
-    "sha256": "a3057e9ed723c6c3e3de1356ed263ae421611603eac52dc0e6c48e58b917568c",
+    "bytes": 307772,
+    "sha256": "f261f3064fe69decec6faa502268c1e4a3ad5680117a10a30cde3206ae2a99e5",
     "clips": [
       {
         "name": "Idle",

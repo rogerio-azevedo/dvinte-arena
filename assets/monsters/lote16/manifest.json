@@ -274,8 +274,8 @@
     "size": "diminutive",
     "targetHeight": 0.56,
     "url": "/minis/tokens/monsters/locust-swarm.glb",
-    "bytes": 241112,
-    "sha256": "c670172a5aecc35799228ebc988d37040355dee78fae6b990b8d26feacf732fe",
+    "bytes": 245876,
+    "sha256": "52304cddfdbc11a152c49211e0d36c4f992d23aec96ae9c91e0987c2b7c47e1c",
     "clips": [
       {
         "name": "Idle",

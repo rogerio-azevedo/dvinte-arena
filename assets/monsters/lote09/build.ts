@@ -1,3 +1,4 @@
+import { buildColony } from "../enxames/swarm";
 import { buildTitan } from "../vermes/titans";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -350,69 +351,6 @@ function buildQuadLote09(id: "gorgon" | "gray-glutton" | "hippogriff" | "hoary-s
   };
 }
 
-function buildHellwaspSwarm(): Lote09Rig {
-  const brush = sculpt();
-  const { rock, rod, plate, lit, finish } = brush;
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0, 0]);
-
-  const black = 0x1b161a;
-  const ember = lit(0xff6218);
-  const wingCol = 0x5c3e44;
-
-  const placements = [
-    { x: 0.0, y: 0.24, z: 0.14, front: true },
-    { x: -0.14, y: 0.28, z: 0.1, front: true },
-    { x: 0.14, y: 0.22, z: 0.11, front: true },
-    { x: -0.06, y: 0.34, z: 0.04, front: true },
-    { x: 0.07, y: 0.18, z: 0.03, front: true },
-    { x: -0.18, y: 0.2, z: -0.03, front: false },
-    { x: 0.19, y: 0.29, z: -0.04, front: false },
-    { x: 0.0, y: 0.32, z: -0.09, front: false },
-    { x: -0.11, y: 0.16, z: -0.12, front: false },
-    { x: 0.12, y: 0.24, z: -0.13, front: false },
-    { x: 0.0, y: 0.2, z: -0.18, front: false },
-  ];
-
-  const wasps: WaspUnit[] = [];
-  for (let i = 0; i < placements.length; i++) {
-    const p = placements[i];
-    const g = joint(body, `Wasp${i}`, [p.x, p.y, p.z]);
-    // Striped hellfire-orange & obsidian wasp thorax + pointed stinger abdomen
-    rock(g, black, [0, 0, 0.02], [0.022, 0.022, 0.03], [0, 0, 0], false);
-    rock(g, ember, [0, 0.004, 0.052], [0.016, 0.016, 0.016], [0, 0, 0], false);
-    rod(g, ember, [0, 0, -0.005], [0, -0.012, -0.068], 0.022, 0.003, 5);
-    rock(g, black, [0, -0.004, -0.032], [0.023, 0.02, 0.012], [0, 0, 0], false);
-    const wingL = joint(g, `WWingL${i}`, [0.015, 0.018, 0.01]);
-    const wingR = joint(g, `WWingR${i}`, [-0.015, 0.018, 0.01]);
-    plate(wingL, wingCol, [0, 0, 0], [[0, 0], [0.065, 0.02], [0.05, -0.02]], 0.004, [Math.PI / 2, 0, 0]);
-    plate(wingR, wingCol, [0, 0, 0], [[0, 0], [-0.065, 0.02], [-0.05, -0.02]], 0.004, [Math.PI / 2, 0, 0]);
-    if (i === 0) joint(g, "Contact", [0, 0, 0.07]);
-    wasps.push({ group: g, wingL, wingR, baseX: p.x, baseY: p.y, baseZ: p.z, phase: i * 1.1, isFront: p.front });
-  }
-
-  finish();
-  optimizeGeometry(root);
-  return {
-    id: "hellwasp-swarm",
-    family: "wasps",
-    root,
-    body,
-    tail: [],
-    quadLegs: [],
-    arms: [],
-    bipedLegs: [],
-    wings: [],
-    tentacles: [],
-    wasps,
-    bodyY: 0,
-    collapseY: 0,
-    collapseRoll: 0,
-  };
-}
-
 function buildKraken(): Lote09Rig {
   const brush = sculpt();
   const { rock, rod, plate, lit, finish } = brush;
@@ -497,15 +435,14 @@ function buildKraken(): Lote09Rig {
 export function buildLote09Model(id: string): { root: T.Group; clips: T.AnimationClip[] } {
   const token = BESTIARIO_LOTE09_TOKENS.find((t) => t.id === id);
   const cueMs = token?.impactCueMs ?? 500;
+  if (id === "hellwasp-swarm") return buildColony(id, cueMs);
   if (id === "frost-worm") return buildTitan(id, cueMs);
   const rig: Lote09Rig =
     id === "girallon" || id === "gray-render"
       ? buildBrute(id)
-      : id === "hellwasp-swarm"
-        ? buildHellwaspSwarm()
-        : id === "kraken"
-          ? buildKraken()
-          : buildQuadLote09(id as "gorgon" | "gray-glutton" | "hippogriff" | "hoary-steed" | "krenshar");
+      : id === "kraken"
+        ? buildKraken()
+        : buildQuadLote09(id as "gorgon" | "gray-glutton" | "hippogriff" | "hoary-steed" | "krenshar");
   return { root: rig.root, clips: animateLote09(rig, cueMs) };
 }
 

@@ -5,8 +5,8 @@
     "size": "tiny",
     "targetHeight": 0.58,
     "url": "/minis/tokens/monsters/ruin-swarm.glb",
-    "bytes": 156724,
-    "sha256": "4da25b58503cc949fb9bfd3eb5dd0cd7e3549b22f741772fbeb8a61fc72ec56c",
+    "bytes": 617284,
+    "sha256": "302f27b69faaaad898de57f68c07258eb7ce101e35abad763569df8174ac7d91",
     "clips": [
       {
         "name": "Idle",
@@ -18,7 +18,7 @@
       },
       {
         "name": "Attack",
-        "duration": 0.86
+        "duration": 0.84
       },
       {
         "name": "Hit",

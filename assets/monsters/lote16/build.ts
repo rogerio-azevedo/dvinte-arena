@@ -1,3 +1,4 @@
+import { buildColony } from "../enxames/swarm";
 import { crawler, stinger } from "../artropodes/insects";
 import * as T from "three";
 import { createHash } from "node:crypto";
@@ -159,34 +160,22 @@ function buildMantis(impactCueMs: number) {
   return { root, clips: bakeClips(root, pose, { Idle: 2.6, Walk: 1.06, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
 }
 
-function buildSwarm(kind: "centipede" | "locust", impactCueMs: number) {
-  const { rock, rod, plate, lit, finish } = sculpt();
-  const isLocust = kind === "locust";
+function buildCentipedeSwarm(impactCueMs: number) {
+  const { rock, rod, lit, finish } = sculpt();
   const root = new T.Group();
   root.name = "Root";
   const body = joint(root, "Body", [0, 0, 0]);
-  const units: { grp: T.Group; bx: number; by: number; bz: number; ph: number; face?: T.Group; wings?: T.Group[] }[] = [];
+  const units: { grp: T.Group; bx: number; by: number; bz: number; ph: number; face: T.Group }[] = [];
 
-  const count = isLocust ? 8 : 7;
+  const count = 7;
   for (let i = 0; i < count; i++) {
     const ang = (i / count) * 2 * PI + (i % 2) * 0.25;
     const rad = i === 0 ? 0.04 : 0.24 + (i % 2) * 0.1;
     const bx = Math.cos(ang) * rad;
     const bz = Math.sin(ang) * rad;
-    const by = isLocust ? 0.22 + (i % 3) * 0.14 : 0.08 + (i % 2) * 0.04;
+    const by = 0.08 + (i % 2) * 0.04;
     const grp = joint(body, `SwarmUnit${i}`, [bx, by, bz]);
-    if (isLocust) {
-      rock(grp, 0x6c8832, [0, 0, 0], [0.055, 0.048, 0.13], [0, 0, 0], false);
-      rock(grp, 0xc8a436, [0, 0.02, 0.09], [0.045, 0.042, 0.05], [0, 0, 0], false);
-      rock(grp, lit(0xffe044), [0, 0.03, 0.13], [0.03, 0.02, 0.016], [0, 0, 0], false);
-      const wList: T.Group[] = [];
-      for (const s of SIDES) {
-        const w = joint(grp, `W${i}${s > 0 ? "L" : "R"}`, [s * 0.04, 0.04, 0.02]);
-        plate(w, 0xd8dca6, [0, 0, 0], [[0, 0], [s * 0.14, 0.04], [s * 0.1, -0.05], [0, -0.04]], 0.008, [0.1, 0, 0]);
-        wList.push(w);
-      }
-      units.push({ grp, bx, by, bz, ph: i * 0.9, wings: wList });
-    } else {
+    {
       // A raised lookout and six smaller bodies sharing the ground plane.
       const carapace = i%2 ? 0xd64621 : 0xe48223;
       const high = i===0 ? .295 : .069 + .025*(i%3);
@@ -223,37 +212,21 @@ function buildSwarm(kind: "centipede" | "locust", impactCueMs: number) {
     const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
     const flinch = hit ? bell(0, 0.28, 1.0) : 0;
     const fall = death ? smooth((t - 0.12) / 0.76) : 0;
-    const flight = isLocust && walk ? smooth(t * 5) * smooth((1 - t) * 5) : 0;
 
-    body.position.set(0, flight * 0.32, 0.34 * strike - 0.1 * load - 0.08 * flinch);
+    body.position.set(0, 0, 0.34 * strike - 0.1 * load - 0.08 * flinch);
     body.scale.set(1 + fall * 0.14, 1 - fall * 0.62, 1 + fall * 0.1);
     for (const un of units) {
-      const orb = (walk ? 0.1 : 0.05) * (1 - fall);
-      un.grp.position.set(
-        un.bx + cos(u + un.ph) * orb,
-        un.by * (1 - fall * 0.78) + sin(u * 2 + un.ph) * (isLocust ? 0.05 : 0.02) * (1 - fall),
-        un.bz + sin(u + un.ph) * orb + strike * 0.12,
-      );
-      un.grp.rotation.set(0.14 * strike + 0.15 * fall, sin(u + un.ph) * 0.35 * (1 - fall), flinch * 0.2 + 0.3 * fall);
-      if (un.face) {
-        const pace=walk?.042:.012;
-        un.grp.position.set(.78*un.bx+pace*cos(u+un.ph),.015, .81*un.bz+pace*sin(u+un.ph)+strike*.119);
-        un.grp.rotation.y=.35*sin(u+un.ph)+.28*sin(un.ph);
-        un.face.rotation.x=.22*sin(u+un.ph)+.32*strike;
-      }
-      if (un.wings) {
-        for (let wi = 0; wi < un.wings.length; wi++) {
-          const s = wi === 0 ? -1 : 1;
-          un.wings[wi].rotation.set(0, s * 0.2, s * (0.3 * sin(u * 4 + un.ph) * (1 - fall) - 0.3 * fall));
-        }
-      }
+      const pace = walk ? 0.042 : 0.012;
+      un.grp.position.set(0.78 * un.bx + pace * cos(u + un.ph), 0.015, 0.81 * un.bz + pace * sin(u + un.ph) + strike * 0.119);
+      un.grp.rotation.set(0.14 * strike + 0.15 * fall, 0.35 * sin(u + un.ph) + 0.28 * sin(un.ph), flinch * 0.2 + 0.3 * fall);
+      un.face.rotation.x = 0.22 * sin(u + un.ph) + 0.32 * strike;
     }
     root.updateMatrixWorld(true);
     const box = new T.Box3().setFromObject(root, true);
     if (Number.isFinite(box.min.y)) for (const c of root.children) c.position.y -= box.min.y;
   }
 
-  return { root, clips: bakeClips(root, pose, { Idle: 2.6, Walk: isLocust ? 1.48 : 1.08, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
+  return { root, clips: bakeClips(root, pose, { Idle: 2.6, Walk: 1.08, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
 }
 
 async function main() {
@@ -278,7 +251,7 @@ async function main() {
           : token.id === "giant-ant-soldier"
             ? crawler("soldier", cue)
             : token.id === "centipede-swarm"
-              ? buildSwarm("centipede", cue)
+              ? buildCentipedeSwarm(cue)
               : token.id === "giant-bee"
                 ? stinger("bee", cue)
                 : token.id === "giant-wasp"
@@ -289,7 +262,7 @@ async function main() {
                       ? crawler("stag", cue)
                       : token.id === "giant-praying-mantis"
                         ? buildMantis(cue)
-                        : buildSwarm("locust", cue);
+                        : buildColony("locust-swarm", cue);
 
     const outPath = resolve(outDir, `${token.id}.glb`);
     await exportGlb(built.root, built.clips, outPath);

@@ -1,3 +1,4 @@
+import { buildColony } from "../enxames/swarm";
 import { coil } from "../wildshape/coil";
 import { anatomy } from "../wildshape/anatomy";
 import * as T from "three";
@@ -758,14 +759,20 @@ export function buildLote04Creature(id: string): Lote04Rig {
   }
 }
 
+function buildModel(id: string, cue: number) {
+  const rig = buildLote04Creature(id);
+  return { root: rig.root, clips: animateLote04(rig, cue) };
+}
+
 async function main() {
   const manifest = [];
   for (const token of BESTIARIO_LOTE04_TOKENS) {
-    const rig = buildLote04Creature(token.id);
-    const clips = animateLote04(rig, token.impactCueMs!);
+    const { root, clips } = token.id === "bat-swarm"
+      ? buildColony(token.id, token.impactCueMs!)
+      : buildModel(token.id, token.impactCueMs!);
     const outPath = "public" + token.url;
     mkdirSync(dirname(outPath), { recursive: true });
-    const bytes = await exportGlb(rig.root, clips, outPath);
+    const bytes = await exportGlb(root, clips, outPath);
     const sha256 = createHash("sha256")
       .update(readFileSync(outPath))
       .digest("hex");

@@ -1,3 +1,4 @@
+import { buildColony } from "../enxames/swarm";
 import * as T from "three";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -18,62 +19,6 @@ function linkLimb(n: T.Group, a: T.Vector3, b: T.Vector3) {
   const v = b.clone().sub(a);
   n.scale.set(1, Math.max(0.001, v.length()), 1);
   n.quaternion.setFromUnitVectors(UP, v.normalize());
-}
-
-function buildSpiderSwarm(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0, 0]);
-  const units: { grp: T.Group; bx: number; bz: number; ph: number }[] = [];
-  const eyeCol = lit(0xff2c22);
-
-  for (let i = 0; i < 8; i++) {
-    const ang = (i / 8) * 2 * PI + (i % 2) * 0.22;
-    const rad = i === 0 ? 0.04 : 0.24 + (i % 2) * 0.1;
-    const bx = Math.cos(ang) * rad;
-    const bz = Math.sin(ang) * rad;
-    const grp = joint(body, `Spider${i}`, [bx, 0.09, bz]);
-    rock(grp, 0x1c1a22, [0, 0.02, -0.04], [0.055, 0.045, 0.065], [0, 0, 0], false);
-    rock(grp, 0x26242c, [0, 0.01, 0.04], [0.036, 0.03, 0.04], [0, 0, 0], false);
-    rock(grp, 0xb82220, [0, 0.055, -0.04], [0.026, 0.014, 0.034], [0, 0, 0], false);
-    rock(grp, eyeCol, [0, 0.02, 0.075], [0.024, 0.014, 0.014], [0, 0, 0], false);
-    for (const s of SIDES) {
-      for (const lz of [0.03, -0.02, -0.06]) {
-        rod(grp, 0x18161e, [s * 0.03, 0.01, lz], [s * 0.11, -0.06, lz], 0.008, 0.004, 3);
-      }
-    }
-    units.push({ grp, bx, bz, ph: i * 0.9 });
-  }
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const bell = (a: number, b: number, c: number) => smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));
-    const load = attack ? bell(0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
-    const flinch = hit ? bell(0, 0.28, 1.0) : 0;
-    const fall = death ? smooth((t - 0.12) / 0.76) : 0;
-
-    body.position.set(0, 0, 0.34 * strike - 0.1 * load - 0.08 * flinch);
-    body.scale.set(1 + fall * 0.14, 1 - fall * 0.62, 1 + fall * 0.1);
-    for (const un of units) {
-      const orb = (walk ? 0.08 : 0.04) * (1 - fall);
-      un.grp.position.set(un.bx + cos(u + un.ph) * orb, 0.09 * (1 - fall * 0.72) + Math.abs(sin(u * 2 + un.ph)) * 0.03 * (1 - fall), un.bz + sin(u + un.ph) * orb + strike * 0.1);
-      un.grp.rotation.set(0.14 * strike, sin(u + un.ph) * 0.4 * (1 - fall), flinch * 0.2 + 0.3 * fall);
-    }
-    root.updateMatrixWorld(true);
-    const box = new T.Box3().setFromObject(root, true);
-    if (Number.isFinite(box.min.y)) for (const c of root.children) c.position.y -= box.min.y;
-  }
-
-  return { root, clips: bakeUndeadClips(root, pose, { Idle: 2.6, Walk: 1.04, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
 }
 
 function buildMegaraptorSkeleton(impactCueMs: number) {
@@ -350,7 +295,7 @@ async function main() {
     const cue = token.impactCueMs ?? 500;
     const built =
       token.id === "spider-swarm"
-        ? buildSpiderSwarm(cue)
+        ? buildColony("spider-swarm", cue)
         : token.id === "advanced-megaraptor-skeleton"
           ? buildMegaraptorSkeleton(cue)
           : token.id === "chimera-skeleton"
