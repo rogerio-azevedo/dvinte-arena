@@ -360,7 +360,16 @@ async function main() {
     clips: { name: string; duration: number }[];
   }> = [];
 
+  const previous: typeof manifest = process.argv.includes("--xorns")
+    ? JSON.parse(readFileSync(MANIFEST_PATH, "utf8"))
+    : [];
   for (const token of BESTIARIO_LOTE28_TOKENS) {
+    if (process.argv.includes("--xorns") && !token.id.endsWith("-xorn")) {
+      const entry = previous.find(m => m.id === token.id);
+      if (!entry) throw new Error("Missing manifest entry for " + token.id);
+      manifest.push(entry);
+      continue;
+    }
     const builder = BUILDERS[token.id];
     if (!builder) throw new Error(`Missing builder for ${token.id}`);
     const { root, clips } = builder(token.impactCueMs ?? 450);

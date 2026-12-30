@@ -36,8 +36,8 @@
     "size": "small",
     "targetHeight": 0.72,
     "url": "/minis/tokens/monsters/minor-xorn.glb",
-    "bytes": 164792,
-    "sha256": "c1fc05ec0ad0b94dca511049b0109ecd9191709da46aaedaa795d1f2172b5e0b",
+    "bytes": 439196,
+    "sha256": "1a5038ccac6934f08390346e2b1efed884e2d8e116626398c75eeb5b8b967a2b",
     "clips": [
       {
         "name": "Idle",
@@ -67,8 +67,8 @@
     "size": "medium",
     "targetHeight": 0.96,
     "url": "/minis/tokens/monsters/average-xorn.glb",
-    "bytes": 164776,
-    "sha256": "cbb6c54ee4381feab0351bd42cfd7e8c884d1212da8a390d8a3448a4c8f6d0b9",
+    "bytes": 450472,
+    "sha256": "f70d35a2c6cdc9b31ed22bfd47f4f8d2a5b23ccd5a76e0a52eed67d6ad392004",
     "clips": [
       {
         "name": "Idle",
@@ -98,8 +98,8 @@
     "size": "large",
     "targetHeight": 1.52,
     "url": "/minis/tokens/monsters/elder-xorn.glb",
-    "bytes": 164844,
-    "sha256": "f0ba3a42d2c74aa7f5c6664ed163ec3899fd4da4f3dc6ab204edb9586fbdaf08",
+    "bytes": 472460,
+    "sha256": "9f55c2f554f9ed70525dbc6cd1f2534ef45c9b65e965322e895aca7dcbb72008",
     "clips": [
       {
         "name": "Idle",

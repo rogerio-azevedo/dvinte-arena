@@ -43,7 +43,7 @@ const SPECS: readonly Lote28Spec[] = [
     footprintLabel: "Pequeno · 1×1",
     targetHeight: 0.72,
     impactCueMs: 430,
-    previewYaw: -0.68,
+    previewYaw: 0.32,
     notes: "Extraplanar pétreo trilateral menor com três braços, três pernas, três olhos e bocarra no topo (~0,43 s).",
   },
   {
@@ -53,7 +53,7 @@ const SPECS: readonly Lote28Spec[] = [
     footprintLabel: "Médio · 1×1",
     targetHeight: 0.96,
     impactCueMs: 455,
-    previewYaw: -0.68,
+    previewYaw: 0.32,
     notes: "Extraplanar da terra de simetria tripla em granito ocre-cinza com veios de topázio e garras escavadoras (~0,455 s).",
   },
   {
@@ -63,7 +63,7 @@ const SPECS: readonly Lote28Spec[] = [
     footprintLabel: "Grande · 2×2",
     targetHeight: 1.52,
     impactCueMs: 515,
-    previewYaw: -0.68,
+    previewYaw: 0.32,
     notes: "Grande xorn ancião de basalto escuro incrustado de cristais esmeralda com três garras maciças e bocarra dentada (~0,515 s).",
   },
   {
