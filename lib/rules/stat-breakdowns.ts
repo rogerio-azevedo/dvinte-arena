@@ -10,6 +10,7 @@ import {
   abilityModifier,
   armorClass,
   iterativePenalties,
+  sizeFootprintSquares,
 } from "./character";
 import {
   BONUS_TYPE_LABEL_PT,
@@ -66,14 +67,33 @@ function effectLabel(eff: ActiveEffect, fallback: string): string {
   return eff.label?.trim() || fallback;
 }
 
+function hasAlignmentSubtype(
+  creatureType: string | undefined,
+  positivePattern: RegExp,
+  negatedPattern: RegExp,
+): boolean {
+  if (!creatureType) return false;
+  return positivePattern.test(creatureType) && !negatedPattern.test(creatureType);
+}
+
+function bearerFitsInEmanation(
+  unit: Pick<Combatant, "size">,
+  radiusFeet: number,
+): boolean {
+  return sizeFootprintSquares(unit.size) * 5 <= radiusFeet * 2;
+}
+
 function isEvilTarget(
   c: Pick<Combatant, "alignment" | "undead" | "creatureType"> | null | undefined,
 ): boolean {
   if (!c) return false;
-  if (c.alignment) return c.alignment.endsWith("M");
-  if (c.undead) return true;
-  if (c.creatureType && /\bevil\b|malign/i.test(c.creatureType)) return true;
-  return false;
+  if (c.alignment?.endsWith("M")) return true;
+  if (!c.alignment && c.undead) return true;
+  return hasAlignmentSubtype(
+    c.creatureType,
+    /\bevil\b|malign/i,
+    /\b(?:non|not|n[aã]o)[-\s]*(?:evil|malign)/i,
+  );
 }
 
 /**
@@ -111,6 +131,7 @@ export function findActiveMagicCircleAgainstEvil(
     for (const eff of unit.activeEffects ?? []) {
       const radius = eff.magicCircleAgainstEvilRadiusFeet;
       if (!radius || radius <= 0 || !isVisionEffectActive(eff)) continue;
+      if (!bearerFitsInEmanation(unit, radius)) continue;
       if (combatDistanceFeet(state, unit, target) <= radius && hasCombatantLineOfEffect(state, unit, target)) {
         return {
           active: true,
@@ -132,14 +153,26 @@ function matchesAlignmentPole(
     case "evil":
       return isEvilTarget(c);
     case "good":
-      if (c.alignment) return c.alignment.endsWith("B");
-      return Boolean(c.creatureType && /\bgood\b|bondos/i.test(c.creatureType));
+      if (c.alignment?.endsWith("B")) return true;
+      return hasAlignmentSubtype(
+        c.creatureType,
+        /\bgood\b|bondos/i,
+        /\b(?:non|not|n[aã]o)[-\s]*(?:good|bondos)/i,
+      );
     case "chaos":
-      if (c.alignment) return c.alignment.startsWith("C");
-      return Boolean(c.creatureType && /\bchaotic\b|ca[oó]tic/i.test(c.creatureType));
+      if (c.alignment?.startsWith("C")) return true;
+      return hasAlignmentSubtype(
+        c.creatureType,
+        /\bchaotic\b|ca[oó]tic/i,
+        /\b(?:non|not|n[aã]o)[-\s]*(?:chaotic|ca[oó]tic)/i,
+      );
     case "law":
-      if (c.alignment) return c.alignment.startsWith("L");
-      return Boolean(c.creatureType && /\blawful\b|leal|ordeir/i.test(c.creatureType));
+      if (c.alignment?.startsWith("L")) return true;
+      return hasAlignmentSubtype(
+        c.creatureType,
+        /\blawful\b|leal|ordeir/i,
+        /\b(?:non|not|n[aã]o)[-\s]*(?:lawful|leal|ordeir)/i,
+      );
   }
 }
 
@@ -168,6 +201,7 @@ export function findActiveAlignmentWardForPole(
     if (visionMagicSuppressedAt(state, unit)) continue;
     for (const eff of unit.activeEffects ?? []) {
       if (!isVisionEffectActive(eff) || eff.alignmentWard?.pole !== pole || eff.alignmentWard.radiusFeet <= 0) continue;
+      if (!bearerFitsInEmanation(unit, eff.alignmentWard.radiusFeet)) continue;
       if (
         combatDistanceFeet(state, unit, target) <= eff.alignmentWard.radiusFeet &&
         hasCombatantLineOfEffect(state, unit, target)
@@ -183,18 +217,41 @@ export function findActiveAlignmentWardForPole(
   return { active: false };
 }
 
+export function findMatchingAlignmentWardForCombatant(
+  state: CombatState | undefined,
+  target: Combatant,
+  source: Combatant | null | undefined,
+): {
+  active: boolean;
+  bonus: 0 | 2;
+  pole?: "chaos" | "evil" | "good" | "law";
+  sourceLabelPt?: string;
+  sourceEffectId?: string;
+} {
+  if (!source) return { active: false, bonus: 0 };
+  for (const pole of ["evil", "chaos", "good", "law"] as const) {
+    if (matchesAlignmentPole(source, pole)) {
+      const ward = findActiveAlignmentWardForPole(state, target, pole);
+      if (ward.active) {
+        return {
+          active: true,
+          bonus: 2,
+          pole,
+          sourceLabelPt: ward.sourceLabelPt,
+          sourceEffectId: ward.sourceEffectId,
+        };
+      }
+    }
+  }
+  return { active: false, bonus: 0 };
+}
+
 export function magicCircleEvilBonusForCombatant(
   state: CombatState | undefined,
   target: Combatant,
   source: Combatant | null | undefined,
 ): number {
-  if (!state || !source) return 0;
-  for (const pole of ["evil", "chaos", "good", "law"] as const) {
-    if (matchesAlignmentPole(source, pole) && findActiveAlignmentWardForPole(state, target, pole).active) {
-      return 2;
-    }
-  }
-  return 0;
+  return findMatchingAlignmentWardForCombatant(state, target, source).bonus;
 }
 
 export interface ActiveEffectAcDelta {
@@ -904,10 +961,11 @@ export function combatantAcBreakdown(
     }
   }
 
-  // 6. Deflexão (equipamento vs Escudo da Fé vs Círculo Mágico contra o Mal)
+  // 6. Deflexão (equipamento vs Escudo da Fé vs Círculo Mágico / Proteção de tendência)
   const wornDefl = resolveWornDeflection(target);
   const wornDeflLabel = wsEq?.preservedDeflectionLabelPt ?? "Deflexão (equipamento)";
-  const circleDeflection = magicCircleEvilBonusForCombatant(opts.state, target, attacker);
+  const matchingWard = findMatchingAlignmentWardForCombatant(opts.state, target, attacker);
+  const circleDeflection = matchingWard.bonus;
   const deflEffects = (target.activeEffects ?? []).filter((e) => (e.deflectionBonus ?? 0) > 0);
   const rawTargetDefl = target.meldedEquipment && wsEq ? wsEq.preservedDeflection : target.deflection;
   const effDeflection = Math.max(rawTargetDefl, wornDefl, effDelta.deflectionBonus, circleDeflection);
@@ -927,7 +985,11 @@ export function combatantAcBreakdown(
       });
     }
     if (circleDeflection > 0) {
-      candidates.push({ label: "Círculo Mágico contra o Mal", value: circleDeflection });
+      candidates.push({
+        label: matchingWard.sourceLabelPt ?? "Círculo Mágico contra o Mal",
+        value: circleDeflection,
+        ...(matchingWard.sourceEffectId ? { sourceEffectId: matchingWard.sourceEffectId } : {}),
+      });
     }
     if (candidates.length === 0 && target.deflection > 0) {
       candidates.push({ label: "Deflexão", value: target.deflection });
@@ -972,23 +1034,34 @@ export function combatantAcBreakdown(
     }
   }
 
-  // Contextual: aura Círculo Mágico contra o Mal quando o atacante é desconhecido (ex.: ficha)
+  // Contextual: auras/proteções de tendência quando o atacante é desconhecido (ex.: ficha)
   if (!attacker) {
-    const circleAura = findActiveMagicCircleAgainstEvil(opts.state, target);
-    if (circleAura.active) {
-      const netVsEvil = Math.max(0, 2 - unconditionalDefl);
+    const poleMeta: Record<
+      "evil" | "chaos" | "good" | "law",
+      { creatures: string; short: string; fallback: string }
+    > = {
+      evil: { creatures: "Malignas", short: "Mal", fallback: "Círculo Mágico contra o Mal" },
+      chaos: { creatures: "Caóticas", short: "Caos", fallback: "Círculo Mágico contra o Caos" },
+      good: { creatures: "Bondosas", short: "Bem", fallback: "Círculo Mágico contra o Bem" },
+      law: { creatures: "Ordeiras", short: "Ordem", fallback: "Círculo Mágico contra a Ordem" },
+    };
+    for (const pole of ["evil", "chaos", "good", "law"] as const) {
+      const circleAura = findActiveAlignmentWardForPole(opts.state, target, pole);
+      if (!circleAura.active) continue;
+      const meta = poleMeta[pole];
+      const netVsPole = Math.max(0, 2 - unconditionalDefl);
       contextual.push({
-        label: circleAura.sourceLabelPt ?? "Círculo Mágico contra o Mal",
+        label: circleAura.sourceLabelPt ?? meta.fallback,
         value: 2,
-        effectiveValue: netVsEvil,
+        effectiveValue: netVsPole,
         bonusType: "deflection",
         status: "contextual",
         ...(circleAura.sourceEffectId ? { sourceEffectId: circleAura.sourceEffectId } : {}),
         reasonPt:
-          netVsEvil > 0
-            ? `+${netVsEvil} líquido na CA contra criaturas Malignas (deflexão +2).`
-            : `Deflexão +2 vs Mal suprimida por deflexão ativa (+${unconditionalDefl}).`,
-        ruleNotePt: "Bônus condicional contra criaturas Malignas; não somado na CA geral.",
+          netVsPole > 0
+            ? `+${netVsPole} líquido na CA contra criaturas ${meta.creatures} (deflexão +2).`
+            : `Deflexão +2 vs ${meta.short} suprimida por deflexão ativa (+${unconditionalDefl}).`,
+        ruleNotePt: `Bônus condicional contra criaturas ${meta.creatures}; não somado na CA geral.`,
       });
     }
   }
