@@ -1,10 +1,10 @@
-import { effectiveAbilityBreakdown } from "../../ability-breakdown";
 import { combatantHasNoConScore } from "../../ability-damage";
 import { effectiveSaveBreakdown, immunityReasonForSave, type SaveContext } from "../../checks";
-import { applyActiveEffect, hasCondition } from "../../conditions";
+import { applyActiveEffect } from "../../conditions";
 import { type Rng } from "../../dice";
 import { hasAntimagicSuppressionAt } from "../../flight";
-import { isInstantaneousOrExpiredEffect } from "../../effect-duration";
+import { isInstantaneousOrExpiredEffect, P6_MASS_CON_EFFECT_ID } from "../../effect-duration";
+import { reconcileMassConHp } from "./con-hp-ledger";
 import {
   enqueuePendingRoll,
   shouldPromptInteractiveRollForCombatant,
@@ -509,49 +509,36 @@ export function resolveP6MassBuffEffect(input: {
     const ability = MASS_ABILITY_BY_SPELL_ID[mechanic];
     const labelPt = MASS_LABEL_PT_BY_SPELL_ID[mechanic];
     const noCon = ability === "con" && combatantHasNoConScore(target);
-    const prevConMod =
-      ability === "con" && !noCon ? effectiveAbilityBreakdown(target, "con").modifier : 0;
-
-    // A repeated same-source CON buff must not remove its own real HP
-    // receipt or shorten a still-valid longer (e.g. Extended) duration.
-    // The cast is already paid; equal enhancement does not stack. Cross-
-    // source receipt ownership/expiry remains a separate ledger problem.
-    const ownConReceipt = ability === "con" && !noCon
-      ? (target.activeEffects ?? []).find(e=>e.effectSpecId===`spell:${mechanic}` && e.sourceActorId===actor.id && (e.conBonusHpGranted??0)>0 && !isInstantaneousOrExpiredEffect(e))
-      : undefined;
-    if (ownConReceipt) {
-      const oldSeconds=ownConReceipt.remainingSeconds ?? (ownConReceipt.remainingRounds===null?Infinity:(ownConReceipt.remainingRounds??0)*6);
-      const newSeconds=durMeta.remainingRounds===null?Infinity:(durMeta.remainingRounds??0)*6;
-      if(oldSeconds>=newSeconds){
+    // Preserve independent sources; same-caster recasts never shorten the
+    // existing clock even when equipment previously suppressed the HP gain.
+    const massCon = ability === "con" && !noCon;
+    const prior = massCon ? (target.activeEffects ?? []).find(e => e.effectSpecId === P6_MASS_CON_EFFECT_ID && e.sourceActorId === actor.id && !isInstantaneousOrExpiredEffect(e)) : undefined;
+    if (prior) {
+      const oldSeconds = prior.remainingSeconds ?? (prior.remainingRounds === null ? Infinity : (prior.remainingRounds ?? 0) * 6);
+      const newSeconds = durMeta.remainingRounds === null ? Infinity : (durMeta.remainingRounds ?? 0) * 6;
+      if (oldSeconds >= newSeconds) {
+        reconcileMassConHp(target);
         hooks.logFn({type:"buff",actorId:actor.id,targetId:target.id,message:`${target.name} mantém ${labelPt} de duração maior ou igual; melhoria não acumula.`});
         continue;
       }
-      const replacementId=`eff-${mechanic}-${target.id}-${state.round}-${state.log.length}`;
-      // Same canonical source, greater remaining duration. Transfer the
-      // existing receipt to the refreshed occurrence, without changing HP.
-      target.activeEffects=(target.activeEffects??[]).map(e=>e.id===ownConReceipt.id
-        ? {...ownConReceipt,id:replacementId,rulesVersion,appliedRound:state.round,durationSeconds:undefined,remainingSeconds:undefined,...durMeta,metamagic:durMeta.metamagic,isPersistentSpell:durMeta.isPersistentSpell,casterLevel:cl}
+      const replacementId = `eff-${mechanic}-${target.id}-${state.round}-${state.log.length}`;
+      target.activeEffects = (target.activeEffects ?? []).map(e => e.id === prior.id
+        ? { ...prior,id:replacementId,rulesVersion,appliedRound:state.round,durationSeconds:undefined,remainingSeconds:undefined,...durMeta,metamagic:durMeta.metamagic,isPersistentSpell:durMeta.isPersistentSpell,casterLevel:cl }
         : e);
-      hooks.logFn({type:"buff",actorId:actor.id,targetId:target.id,message:`${target.name} renova ${labelPt} (+4 melhoria em CON, sem novos PV).`});
+      reconcileMassConHp(target);
+      hooks.logFn({type:"buff",actorId:actor.id,targetId:target.id,message:`${target.name} renova ${labelPt} (+4 melhoria em CON, sem acumular bônus).`});
       continue;
     }
 
-    // Remove instância anterior desta mesma magia para atualizar duração limpa sem duplicar PV de CON
-    const prevSame = (target.activeEffects ?? []).find((e) => e.effectSpecId === `spell:${mechanic}`);
-    if (prevSame && prevSame.conBonusHpGranted) {
-      target.maxHp = Math.max(1, target.maxHp - prevSame.conBonusHpGranted);
-      if (!hasCondition(target, "dead")) {
-        target.hp = Math.min(target.maxHp, target.hp - prevSame.conBonusHpGranted);
-      }
-      target.activeEffects = (target.activeEffects ?? []).filter((e) => e.id !== prevSame.id);
-    }
-
-    const modBeforeApply =
-      ability === "con" && !noCon
-        ? effectiveAbilityBreakdown(target, "con").modifier
-        : prevConMod;
-
     const effId = `eff-${mechanic}-${target.id}-${state.round}-${state.log.length}`;
+    // Inactive stale same-source occurrences must not bleed into a fresh cast
+    // via applyActiveEffect's generic coalescer. Their accounted HP, if any,
+    // is retired in the same reconciliation, not silently discarded.
+    const stale = massCon ? (target.activeEffects ?? []).filter(e => e.effectSpecId === P6_MASS_CON_EFFECT_ID && e.sourceActorId === actor.id && isInstantaneousOrExpiredEffect(e)) : [];
+    if (stale.length) {
+      const ids = new Set(stale.map(e => e.id));
+      target.activeEffects = (target.activeEffects ?? []).filter(e => !ids.has(e.id));
+    }
     applyActiveEffect(target, {
       id: effId,
       effectSpecId: `spell:${mechanic}`,
@@ -568,23 +555,8 @@ export function resolveP6MassBuffEffect(input: {
       bonusType: "enhancement",
       abilityBonus: { [ability]: 4 },
     });
-
-    let conHpNote = "";
-    if (ability === "con" && !noCon) {
-      const modAfterApply = effectiveAbilityBreakdown(target, "con").modifier;
-      const netModGain = Math.max(0, modAfterApply - modBeforeApply);
-      if (netModGain > 0) {
-        const hd = Math.max(1, Math.floor(target.hitDiceCount ?? target.level ?? 1));
-        const bonusHp = netModGain * hd;
-        target.maxHp += bonusHp;
-        if (!hasCondition(target, "dead")) {
-          target.hp += bonusHp;
-        }
-        const appliedEff = (target.activeEffects ?? []).find((e) => e.id === effId);
-        if (appliedEff) appliedEff.conBonusHpGranted = bonusHp;
-        conHpNote = ` (+${bonusHp} PV reais reversíveis)`;
-      }
-    }
+    const hpDelta = massCon ? reconcileMassConHp(target, stale) : 0;
+    const conHpNote = hpDelta > 0 ? ` (+${hpDelta} PV reais reversíveis)` : "";
 
     hooks.logFn({
       type: "buff",

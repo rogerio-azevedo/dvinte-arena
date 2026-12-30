@@ -41,12 +41,14 @@ export function isInstantaneousOrExpiredEffect(eff: ActiveEffect): boolean {
 /** PV reais já concedidos por Vigor do Urso em Massa. O recibo é por
  * instância (sem duplicar IDs); não confundir com PV temporários nem recalcular
  * pela CON atual, que pode ter sido alterada depois da conjuração. */
+export const P6_MASS_CON_EFFECT_ID = "spell:bears-endurance-mass";
+
 export function p6ConHpReceipts(effects: readonly ActiveEffect[] | undefined): number {
   const seen = new Set<string>();
   let bonus = 0;
   for (const effect of effects ?? []) {
     const amount = effect.conBonusHpGranted;
-    if (effect.effectSpecId !== "spell:bears-endurance-mass" || seen.has(effect.id) ||
+    if (effect.effectSpecId !== P6_MASS_CON_EFFECT_ID || seen.has(effect.id) ||
         typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) continue;
     seen.add(effect.id);
     bonus += Math.floor(amount);
@@ -246,6 +248,19 @@ export function tickActiveEffectsGameTime(
       remainingSeconds: rem,
       remainingRounds: Math.ceil(rem / EFFECT_ROUND_SECONDS),
     });
+  }
+
+  // Overlapping Mass Bear's Endurance sources are independent clocks with
+  // one real-HP receipt. Preserve the already-paid receipt on a surviving
+  // occurrence rather than removing HP while a same-strength cast is active.
+  const survivingMass = next.find(e => e.effectSpecId === P6_MASS_CON_EFFECT_ID);
+  const transferred = p6ConHpReceipts(expired);
+  if (survivingMass && transferred > 0) {
+    const paid = p6ConHpReceipts(next) + transferred;
+    for (const eff of [...next, ...expired]) {
+      if (eff.effectSpecId === P6_MASS_CON_EFFECT_ID) delete eff.conBonusHpGranted;
+    }
+    survivingMass.conBonusHpGranted = paid;
   }
 
   const survivingConditions = new Set<Condition>();

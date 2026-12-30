@@ -18,6 +18,9 @@ import {
   activeEffectMeleeDamageBreakdown,
 } from "@/lib/rules/stat-breakdowns";
 import { effectiveAbilityBreakdown } from "@/lib/rules/ability-breakdown";
+import { p6ConHpReceipts } from "@/lib/rules/effect-duration";
+import { advanceHeroVitalsGameTime, applyHeroVitalsToCombatant, extractHeroVitals } from "@/lib/game/gm-campaign/engine";
+import { reconcileMassConHp } from "./con-hp-ledger";
 import type { ArenaMap, CharacterBuild, CombatState, Combatant } from "@/lib/rules/types";
 import { getSpell } from "../catalog";
 import { P6_BUFFS_SPELL_COVERAGE_MATRIX, getSpellCoverage } from "../coverage-matrix";
@@ -336,6 +339,92 @@ describe("P6-BUFFS — Integração serial runtime (10 IDs reais + Ficha Viva + 
     after.remainingRounds=1;
     for(let i=0;i<state.initiative.length+1&&get(ally.id).activeEffects!.some(e=>e.effectSpecId==="spell:bears-endurance-mass");i++)state=applyAction(state,{type:"end-turn",actorId:state.initiative[state.turnIndex]!.id});
     expect(get(ally.id).activeEffects!.some(e=>e.effectSpecId==="spell:bears-endurance-mass")).toBe(false);expect(get(ally.id).maxHp).toBe(80);expect(get(ally.id).hp).toBe(-5);
+  });
+
+  test.each([false,true])("Mass Bear: independent sources, individual dispel order=%s, no doubled HP",reverse=>{
+    const makeCaster=(suffix:string,x:number)=>combatantFromBuild(makeCasterBuild({
+      id:`qa-cleric-${suffix}`,name:`QA ${suffix}`,classId:"cleric",level:14,feats:["extend-spell","divine-metamagic"],
+      divineMetamagicFeatId:"extend-spell",preparedSpells:{"cleric:6":["bears-endurance-mass"],"cleric:3":["dispel-magic"]},
+    }),{x,y:4});
+    const a=makeCaster("a",3),b=makeCaster("b",5);
+    const ally=makeUnit({id:"qa-con-ally",name:"Ally",team:"party",position:{x:4,y:4},hp:80}),foe=makeUnit({id:"qa-con-foe",name:"Foe",team:"monsters",position:{x:15,y:10},hp:80});
+    let state=startCombat({seed:103,party:[a,b,ally],monsters:[foe],map:OPEN_MAP});
+    const get=(id:string)=>state.combatants.find(c=>c.id===id)!;
+    const effects=()=>get(ally.id).activeEffects!.filter(e=>e.effectSpecId==="spell:bears-endurance-mass");
+    const cast=(actor:Combatant,extend:boolean)=>{
+      const entry=get(actor.id).preparedEntries!.find(e=>e.spellId==="bears-endurance-mass")!;
+      state=applyAction(forceTurn(state,actor.id),{type:"cast",actorId:actor.id,spellId:entry.spellId,targetId:ally.id,targetIds:[ally.id],preparedEntryId:entry.entryId,...(extend?{metamagic:{featId:"extend-spell" as const,paidWithDmm:true}}:{})});
+      expect(get(actor.id).preparedEntries!.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
+    };
+    cast(a,!reverse);expect(effects()).toHaveLength(1);const aId=effects()[0]!.id;get(ally.id).hp=30;
+    cast(b,reverse);
+    expect(effects()).toHaveLength(2);expect(effects().find(e=>e.id===aId)).toMatchObject({remainingRounds:reverse?140:280,sourceActorId:a.id});
+    expect(effects().find(e=>e.sourceActorId===b.id)).toMatchObject({remainingRounds:reverse?280:140});
+    expect(p6ConHpReceipts(effects())).toBe(20);expect(effectiveAbilityBreakdown(get(ally.id),"con").score).toBe(16);
+    expect(get(ally.id)).toMatchObject({hp:30,maxHp:100});
+    // Two narratively elapsed clocks, real extraction/advance. The short cast expires;
+    // the long source still sustains +20 HP, regardless of receipt owner.
+    const raw=extractHeroVitals(get(ally.id),"2026-12-30T12:00:00Z");
+    const elapsed=advanceHeroVitalsGameTime(JSON.parse(JSON.stringify(raw)),840,"2026-12-30T12:14:00Z",{effectiveMaxHpSnapshot:true});
+    expect(elapsed.currentHp).toBe(30);expect(elapsed.maxHpSnapshot).toBe(100);expect(p6ConHpReceipts(elapsed.activeEffects)).toBe(20);
+    expect(elapsed.activeEffects?.filter(e=>e.effectSpecId==="spell:bears-endurance-mass")).toMatchObject([{sourceActorId:reverse?b.id:a.id,remainingRounds:140,conBonusHpGranted:20}]);
+    const done=advanceHeroVitalsGameTime(elapsed,840,"2026-12-30T12:28:00Z",{effectiveMaxHpSnapshot:true});
+    expect(done.currentHp).toBe(10);expect(done.maxHpSnapshot).toBe(80);expect(p6ConHpReceipts(done.activeEffects)).toBe(0);
+    const dispel=(actor:Combatant)=>{
+      // Let the caster's next action use the normal legal turn path.
+      get(actor.id).usedStandard=false;get(actor.id).usedFullRound=false;
+      const e=effects().find(e=>e.sourceActorId===actor.id)!;
+      const entry=get(actor.id).preparedEntries!.find(e=>e.spellId==="dispel-magic")!;
+      state=applyAction(forceTurn(state,actor.id),{type:"cast",actorId:actor.id,targetId:ally.id,spellId:entry.spellId,preparedEntryId:entry.entryId,dispelMode:"targeted",dispelEffectId:e.id});
+    };
+    dispel(reverse?b:a);expect(effects()).toHaveLength(1);expect(p6ConHpReceipts(effects())).toBe(20);expect(get(ally.id)).toMatchObject({hp:30,maxHp:100});
+    dispel(reverse?a:b);expect(effects()).toHaveLength(0);expect(get(ally.id)).toMatchObject({hp:10,maxHp:80});
+  });
+
+  test("Mass Bear ledger recalculation respects lesser/equal/stronger enhancement gear without treating real HP as temporary",()=>{
+    const ally=makeUnit({id:"qa-gear-ally",name:"Gear",team:"party",position:{x:4,y:4},hp:80});
+    ally.activeEffects=[{id:"mass-a",sourceActorId:"a",effectSpecId:"spell:bears-endurance-mass",appliedRound:1,remainingRounds:2,conditions:[],abilityBonus:{con:4}},
+      {id:"mass-b",sourceActorId:"b",effectSpecId:"spell:bears-endurance-mass",appliedRound:1,remainingRounds:4,conditions:[],abilityBonus:{con:4}}];
+    // Fixture of a net +2 gear bonus already in the ability/maxHP base.
+    ally.abilities.con=14;ally.equipmentAbilityBonuses={con:2};
+    expect(reconcileMassConHp(ally)).toBe(10);expect(ally).toMatchObject({hp:90,maxHp:90});
+    expect(reconcileMassConHp(ally)).toBe(0);expect(p6ConHpReceipts(ally.activeEffects)).toBe(10);
+    // Equip +4 enhancement: intrinsic HP adjusted by the equipment host. Only
+    // the magical receipt is removed, preserving the same actual effective CON.
+    ally.abilities.con=16;ally.equipmentAbilityBonuses={con:4};ally.hp+=10;ally.maxHp+=10;
+    expect(reconcileMassConHp(ally)).toBe(-10);expect(ally).toMatchObject({hp:90,maxHp:90});
+    expect(p6ConHpReceipts(ally.activeEffects)).toBe(0);expect(ally.tempHp??0).toBe(0);
+    // A stronger item continues to win rather than stacking the +4 cast.
+    ally.abilities.con=18;ally.equipmentAbilityBonuses={con:6};ally.hp+=10;ally.maxHp+=10;
+    expect(reconcileMassConHp(ally)).toBe(0);expect(effectiveAbilityBreakdown(ally,"con").score).toBe(18);
+    expect(ally).toMatchObject({hp:100,maxHp:100});
+  });
+
+  test("Mass Bear cast into antimagic leaves recipient unchanged, does not invent an HP receipt",()=>{
+    const caster=combatantFromBuild(makeCasterBuild({id:"qa-bear-amf-caster",name:"QA Cleric",classId:"cleric",preparedSpells:{"cleric:6":["bears-endurance-mass"]}}),{x:1,y:4});
+    const ally=makeUnit({id:"qa-bear-amf-ally",name:"Ally",team:"party",position:{x:4,y:4},hp:80});
+    const fieldUnit=makeUnit({id:"qa-bear-amf-field",name:"Field",team:"monsters",position:{x:5,y:4},hp:80,activeEffects:[{id:"amf",effectSpecId:"spell:antimagic-field",appliedRound:1,remainingRounds:20,conditions:[],antimagicFieldRadiusFeet:10}]});
+    let state=forceTurn(startCombat({seed:103,party:[caster,ally],monsters:[fieldUnit],map:OPEN_MAP}),caster.id);
+    const get=(id:string)=>state.combatants.find(c=>c.id===id)!;
+    const entry=get(caster.id).preparedEntries!.find(e=>e.spellId==="bears-endurance-mass")!;
+    const casterBase=get(caster.id).maxHp;
+    state=applyAction(state,{type:"cast",actorId:caster.id,spellId:entry.spellId,targetId:caster.id,targetIds:[caster.id,ally.id],preparedEntryId:entry.entryId});
+    expect(get(caster.id).preparedEntries!.find(e=>e.entryId===entry.entryId)?.spent).toBe(true);
+    expect(get(caster.id).maxHp).toBe(casterBase+28);
+    expect(get(ally.id)).toMatchObject({hp:80,maxHp:80});expect(p6ConHpReceipts(get(ally.id).activeEffects)).toBe(0);
+    expect(get(ally.id).activeEffects?.some(e=>e.effectSpecId==="spell:bears-endurance-mass")??false).toBe(false);
+  });
+
+  test("hydrating expiry of a zero-receipt Mass Bear removes its dormant effect even with equally strong gear",()=>{
+    const ally=makeUnit({id:"qa-con-vitals",name:"Ally",team:"party",position:{x:4,y:4},hp:80});
+    ally.abilities.con=16;ally.equipmentAbilityBonuses={con:4};
+    ally.activeEffects=[{id:"mass-gear",sourceActorId:"a",effectSpecId:"spell:bears-endurance-mass",appliedRound:1,remainingRounds:1,conditions:[],abilityBonus:{con:4}}];
+    expect(reconcileMassConHp(ally)).toBe(0);
+    const vitals=extractHeroVitals(ally,"2026-12-30T12:00:00Z");
+    const expired=advanceHeroVitalsGameTime(vitals,6,"2026-12-30T12:00:06Z",{effectiveMaxHpSnapshot:true});
+    expect(expired.activeEffects??[]).toHaveLength(0);expect(expired.currentHp).toBe(80);
+    applyHeroVitalsToCombatant(ally,expired);
+    expect(ally.activeEffects??[]).toHaveLength(0);expect(ally).toMatchObject({hp:80,maxHp:80});
   });
 
   test("good-hope e crushing-despair: cone 3D atinge aliados, TR humano + RM P3, deduplicação cross-caster e cancelamento mútuo", () => {
