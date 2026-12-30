@@ -70,6 +70,10 @@ const action = z.strictObject({
     "stabilize",
     "wake-ally",
     "extinguish-brimstone",
+    "eldritch-blast",
+    "eldritch-glaive",
+    "warlock-invocation",
+    "fiendish-resilience",
     "stand-up",
     "face",
     "swap-weapon",
@@ -107,6 +111,11 @@ const action = z.strictObject({
   itemId: token.optional(),
   abilityId: token.optional(),
   armed: z.boolean().optional(),
+  // Only choose a known executable essence/shape. The combat engine matches
+  // this intent against its canonical legal actions; no client damage/DC/CON.
+  essenceId: z.enum(["brimstone-blast", "hellrime-blast", "frightful-blast", "vitriolic-blast"]).optional(),
+  shapeId: z.literal("eldritch-spear").optional(),
+  hellfire: z.boolean().optional(),
   drop: z.boolean().optional(),
   destination: pos.optional(),
   facing: z.number().min(-360).max(360).optional(),
@@ -151,7 +160,11 @@ const action = z.strictObject({
   rollRequestId: revisionToken.optional(),
   rollRequestIds: z.array(revisionToken).min(1).max(16).optional(),
   expectedRollVersion: z.int().min(1).max(10000).optional(),
-});
+}).refine((a) => {
+  const blast = a.type === "eldritch-blast" || a.type === "eldritch-glaive";
+  return ((a.essenceId === undefined && a.hellfire === undefined) || blast) &&
+    (a.shapeId === undefined || a.type === "eldritch-blast");
+}, { message: "Essência e forma só pertencem à Rajada/Glaive correspondente." });
 export const createInput = z
   .strictObject({
     key,
