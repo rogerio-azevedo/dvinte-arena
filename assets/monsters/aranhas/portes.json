@@ -1,0 +1,218 @@
+[
+  {
+    "id": "monstrous-spider-tiny",
+    "label": "Aranha monstruosa minúscula",
+    "monsterIds": [
+      "monstrous-spider-tiny"
+    ],
+    "bytes": 604272,
+    "sha256": "e6df638d44e0d1dd7574305b020e37c30b26f316f52dd50774abfc953d674830",
+    "clips": [
+      [
+        "Idle",
+        1.482
+      ],
+      [
+        "Walk",
+        0.78
+      ],
+      [
+        "Attack",
+        0.82
+      ],
+      [
+        "Hit",
+        0.52
+      ],
+      [
+        "Death",
+        1.3
+      ]
+    ],
+    "cue": 410,
+    "footprint": "Miúdo ½ casa",
+    "rawIdle": [
+      1.576402198768299,
+      1.0073000572005804,
+      1.3289022326343605
+    ],
+    "minY": 0.000999964350968982,
+    "targetHeight": 0.32,
+    "maxSpan": 0.5323148321381899,
+    "scale": 0.6153846153846154,
+    "walkLegMotion": [
+      0.4499240078694937,
+      0.42235491808892867,
+      0.4656338084752502,
+      0.3593429235320376,
+      0.5798768900552916,
+      0.37805649919684303,
+      0.4720464193897918,
+      0.4093364702419027
+    ],
+    "biteLocalLunge": 0.3323476598004013,
+    "file": "public/minis/tokens/monsters/monstrous-spider-tiny.glb"
+  },
+  {
+    "id": "monstrous-spider-huge",
+    "label": "Aranha monstruosa enorme",
+    "monsterIds": [
+      "monstrous-spider-huge"
+    ],
+    "bytes": 650256,
+    "sha256": "e0fec8db9e8faaabb8068a70a88926a2ea462dd334ff06cbf788265510f12776",
+    "clips": [
+      [
+        "Idle",
+        2.052
+      ],
+      [
+        "Walk",
+        1.08
+      ],
+      [
+        "Attack",
+        1.06
+      ],
+      [
+        "Hit",
+        0.52
+      ],
+      [
+        "Death",
+        1.3
+      ]
+    ],
+    "cue": 530,
+    "footprint": "Enorme 3×3",
+    "rawIdle": [
+      1.7988803614750255,
+      1.0492761649809355,
+      1.7095255462629644
+    ],
+    "minY": 0.000999949624431791,
+    "targetHeight": 1.38,
+    "maxSpan": 2.619281587322387,
+    "scale": 0.641860465116279,
+    "walkLegMotion": [
+      0.3241798153088448,
+      0.3355569548473468,
+      0.28912927754586526,
+      0.3533134741002354,
+      0.4079244326220154,
+      0.2574369057505233,
+      0.35104560511062677,
+      0.29017889837197935
+    ],
+    "biteLocalLunge": 0.2773476459636914,
+    "file": "public/minis/tokens/monsters/monstrous-spider-huge.glb"
+  },
+  {
+    "id": "monstrous-spider-gargantuan",
+    "label": "Aranha monstruosa imensa",
+    "monsterIds": [
+      "monstrous-spider-gargantuan"
+    ],
+    "bytes": 655660,
+    "sha256": "44a9d37211676a717661c2a05e2358e64867db1dd3c379b45efdab94c9bac7bb",
+    "clips": [
+      [
+        "Idle",
+        2.242
+      ],
+      [
+        "Walk",
+        1.18
+      ],
+      [
+        "Attack",
+        1.15
+      ],
+      [
+        "Hit",
+        0.52
+      ],
+      [
+        "Death",
+        1.3
+      ]
+    ],
+    "cue": 575,
+    "footprint": "Imenso 4×4",
+    "rawIdle": [
+      1.8522803031809947,
+      1.1434124944281867,
+      1.8278061836888742
+    ],
+    "minY": 0.0009999977501938748,
+    "targetHeight": 1.86,
+    "maxSpan": 3.336047356841717,
+    "scale": 0.6526315789473685,
+    "walkLegMotion": [
+      0.344006640479121,
+      0.3122197333507042,
+      0.3051324134485988,
+      0.3322611386567845,
+      0.3612983465894889,
+      0.2972108884125922,
+      0.3170261512097195,
+      0.3202642970543642
+    ],
+    "biteLocalLunge": 0.3023476567858986,
+    "file": "public/minis/tokens/monsters/monstrous-spider-gargantuan.glb"
+  },
+  {
+    "id": "monstrous-spider-colossal",
+    "label": "Aranha monstruosa colossal",
+    "monsterIds": [
+      "monstrous-spider-colossal"
+    ],
+    "bytes": 690808,
+    "sha256": "2a66beac07f9d3099fdb6a1815c0360e2c768889b4129e93f9b89a2238384325",
+    "clips": [
+      [
+        "Idle",
+        2.508
+      ],
+      [
+        "Walk",
+        1.32
+      ],
+      [
+        "Attack",
+        1.24
+      ],
+      [
+        "Hit",
+        0.52
+      ],
+      [
+        "Death",
+        1.3
+      ]
+    ],
+    "cue": 620,
+    "footprint": "Colossal 6×6",
+    "rawIdle": [
+      1.959080248687456,
+      1.185289364132801,
+      1.8466875736208288
+    ],
+    "minY": 0.0009999412188735485,
+    "targetHeight": 2.46,
+    "maxSpan": 4.594905933395662,
+    "scale": 0.6227848101265823,
+    "walkLegMotion": [
+      0.24884672660001586,
+      0.29221915200276133,
+      0.28634608771487025,
+      0.30917504443827987,
+      0.32958648716374317,
+      0.25938511778202844,
+      0.27241401030422613,
+      0.35870154042334335
+    ],
+    "biteLocalLunge": 0.3223476666848302,
+    "file": "public/minis/tokens/monsters/monstrous-spider-colossal.glb"
+  }
+]

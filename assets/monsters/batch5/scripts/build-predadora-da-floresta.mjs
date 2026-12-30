@@ -1,8 +1,9 @@
 /* Original DVinte art: Predadora da Floresta; geometry & animation authored procedurally.
- * Build the four variants via node assets/monsters/aranhas/build.mjs.
+ * Build the forest variants via node assets/monsters/aranhas/build.mjs.
  * The existing Aranha Gigante is a reference for fantasy proportions only. No copied mesh/rig/texture.
  */
 
+import { morphs, sculptMorph } from "../../aranhas/morphs.mjs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,7 +14,9 @@ const T = await import(pathToFileURL(path.join(threeRoot, "build/three.module.js
 const { GLTFExporter } = await import(
   pathToFileURL(path.join(threeRoot, "examples/jsm/exporters/GLTFExporter.js"))
 );
-const { GLTFLoader } = await import(pathToFileURL(path.join(threeRoot, "examples/jsm/loaders/GLTFLoader.js")));
+const { GLTFLoader } = await import(
+  pathToFileURL(path.join(threeRoot, "examples/jsm/loaders/GLTFLoader.js"))
+);
 globalThis.FileReader ??= class {
   readAsArrayBuffer(blob) {
     blob.arrayBuffer().then((x) => {
@@ -29,6 +32,9 @@ const { mergeGeometries, mergeVertices } = await import(
   pathToFileURL(path.join(threeRoot, "examples/jsm/utils/BufferGeometryUtils.js"))
 );
 export async function buildSpider({ id, label, monsterIds, targetHeight, cue, large }) {
+  const size = id.replace("monstrous-spider-", "");
+  const morph = morphs[size];
+  const tiny = size === "tiny";
   const tracker = id === "monstrous-spider-small",
     queen = id === "tecela-das-raizes",
     scout = !large;
@@ -42,13 +48,15 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
     eye = M("Olhos safira dourada", 0xffd469, { emissive: 0xeba23a, emissiveIntensity: 0.42 }),
     fang = M("Presas osso pálido", 0xe3d2a5),
     fangTip = M("Ponta de quitina", 0xa1be58);
-  const colors = tracker
-    ? [0x192740, 0x11131f, 0x3f7786, 0x30506b, 0x902039, 0xffc08a, 0xe72b3b, 0xff6853]
-    : queen
-      ? [0x372035, 0x1b1126, 0xc13938, 0x75243d, 0xf2aa46, 0xffdfab, 0xffbc51, 0x6cfff4]
-      : scout
-        ? [0x373254, 0x1b172e, 0x79406a, 0x544475, 0xee7735, 0xffca67, 0xff872b, 0xff4325]
-        : [0x1f4147, 0x11232e, 0x789b46, 0x417468, 0xc57e38, 0xffe1a4, 0xffdf80, 0xffbd2d];
+  const colors = morph
+    ? morph.colors
+    : tracker
+      ? [0x192740, 0x11131f, 0x3f7786, 0x30506b, 0x902039, 0xffc08a, 0xe72b3b, 0xff6853]
+      : queen
+        ? [0x372035, 0x1b1126, 0xc13938, 0x75243d, 0xf2aa46, 0xffdfab, 0xffbc51, 0x6cfff4]
+        : scout
+          ? [0x373254, 0x1b172e, 0x79406a, 0x544475, 0xee7735, 0xffca67, 0xff872b, 0xff4325]
+          : [0x1f4147, 0x11232e, 0x789b46, 0x417468, 0xc57e38, 0xffe1a4, 0xffdf80, 0xffbd2d];
   [bark, shadow, moss, olive, brass, thorn, web, eye].forEach((m, i) => m.color.setHex(colors[i]));
   eye.emissive.copy(eye.color);
   eye.emissiveIntensity = 0.7;
@@ -77,7 +85,13 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
     const av = V(...a),
       bv = V(...b),
       d = bv.clone().sub(av);
-    const o = mesh(p, n, new T.CylinderGeometry(r2, r1, d.length(), k), m, av.addScaledVector(d, 0.5).toArray());
+    const o = mesh(
+      p,
+      n,
+      new T.CylinderGeometry(r2, r1, d.length(), k),
+      m,
+      av.addScaledVector(d, 0.5).toArray(),
+    );
     o.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
     return o;
   }
@@ -125,11 +139,17 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
   ell(belly, "Membrana ventral", [0, -0.063, -0.25], [0.31, 0.16, 0.385], shadow, 10);
   ell(belly, "Placa dorsal central", [0, 0.29, -0.25], [0.32, 0.205, 0.425], olive, 10, [0.13, 0, 0]);
   // Three shoulder-like pairs of interlocked, bevelled shell scales and forward swept thorns.
-  if (tracker) {
+  if (morph) {
+    sculptMorph(size, { belly, core, ell, horn, bark, shadow, olive, moss, thorn, brass, web });
+  } else if (tracker) {
     // Smaller, compact silhouette with a pair of scarlet markings.
     belly.scale.set(0.88, 1, 0.71);
     for (const side of [-1, 1]) {
-      ell(belly, "Casco", [side * 0.122, 0.368, -0.29], [0.22, 0.255, 0.343], bark, 10, [0.18, 0, -side * 0.22]);
+      ell(belly, "Casco", [side * 0.122, 0.368, -0.29], [0.22, 0.255, 0.343], bark, 10, [
+        0.18,
+        0,
+        -side * 0.22,
+      ]);
       ell(belly, "Sinal rubro", [side * 0.095, 0.566, -0.31], [0.088, 0.061, 0.215], web, 8, [
         0.18,
         side * 0.28,
@@ -277,8 +297,17 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
         thorn,
       );
     ell(core, "Máscara", [s * 0.11, 0.082, 0.293], [0.14, 0.104, 0.107], shadow, 9, [0, s * 0.33, 0]);
-    ell(core, "Olho", [s * 0.093, 0.092, 0.38], [0.061, 0.05, 0.041], eye, 10, [0, s * 0.2, s * 0.32]);
-    ell(core, "Brilho", [s * 0.087, 0.106, 0.419], [0.014, 0.014, 0.01], glint, 7);
+    ell(
+      core,
+      "Olho",
+      [s * 0.093, 0.092, 0.38],
+      tiny ? [0.084, 0.085, 0.091] : [0.061, 0.05, 0.041],
+      eye,
+      10,
+      [0, s * 0.2, s * 0.32],
+    );
+    if (tiny) ell(core, "Pupila", [s * 0.087, 0.092, 0.446], [0.053, 0.063, 0.034], shadow, 12);
+    ell(core, "Brilho", [s * 0.087, 0.106, tiny ? 0.481 : 0.419], [0.014, 0.014, 0.01], glint, 7);
     horn(
       core,
       "Sobrancelha",
@@ -348,7 +377,7 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
       bark,
     );
     ell(p, "Articulacao do palpo", [s * 0.075, -0.035, 0.1], [0.048, 0.048, 0.05], moss, 7);
-    f.scale.setScalar(queen ? 1.38 : 1.19);
+    f.scale.setScalar(morph?.fang ?? (queen ? 1.38 : 1.19));
     group(f, "Contact_" + (s < 0 ? "R" : "L"), s * 0.035, -0.153, 0.18);
     fangs.push([s, f]);
     palps.push([s, p]);
@@ -363,6 +392,11 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
     [0.24, -0.07, 0.88, -0.28, 0.52, 0.6],
     [0.19, -0.2, 0.65, -0.78, 0.51, 0.6],
   ];
+  if (morph)
+    for (const row of rest) {
+      row[2] *= morph.stance;
+      row[3] *= morph.stance;
+    }
   for (const s of [-1, 1])
     for (let i = 0; i < 4; i++) {
       const [hx, hz, fx, fz, L, Mlen] = rest[i],
@@ -418,6 +452,36 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
           thorn,
         );
         ell(hip, "Guarda " + tag, [0, L * 0.69, 0], [0.095, 0.133, 0.092], olive, 7);
+      }
+      if (morph) {
+        const heavy = size === "colossal";
+        if (heavy || size === "huge")
+          ell(hip, "Fêmur segmentado", [0, L * 0.68, 0], [heavy ? 0.102 : 0.081, 0.126, 0.085], olive, 9);
+        if (heavy || size === "gargantuan")
+          horn(
+            knee,
+            "Ponta serrilhada",
+            [
+              [0, 0.031, 0.021],
+              [0, 0.098, 0.084],
+              [0, 0.185, 0.117],
+            ],
+            [0.051, 0.035, 0.001],
+            heavy ? brass : moss,
+          );
+        for (let j = 0; j < (tiny ? 1 : 2); j++) {
+          const y = Mlen * (0.36 + 0.115 * j);
+          shaft(
+            knee,
+            "Anel",
+            [0, y, 0],
+            [0, y + 0.035, 0],
+            0.054 - j * 0.005,
+            0.051 - j * 0.005,
+            j === 0 ? brass : thorn,
+            8,
+          );
+        }
       }
       legs.push({ s, i, hx, hz, fx, fz, L, Mlen, hip, knee, foot });
     }
@@ -518,12 +582,12 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
       0.48 +
         (idle ? 0.012 * Math.sin(p) : 0) +
         (walk ? 0.02 * Math.cos(p * 2) : 0) +
-        (queen ? 0.205 : 0.115) * rear -
+        (morph?.lift ?? (queen ? 0.205 : 0.115)) * rear -
         0.055 * lunge -
         0.085 * recoil -
         (tracker ? 0.189 : 0.22) * curl,
       -(queen ? 0.146 : 0.085) * rear +
-        (queen ? 0.32 : 0.23) * lunge -
+        (morph?.advance ?? (queen ? 0.32 : 0.23)) * lunge -
         0.12 * recoil +
         (atk ? 0.016 * Math.max(0, 1 - Math.abs(u - 0.44) / 0.04) : 0),
     );
@@ -549,6 +613,7 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
         s * (0.1 * rear - 0.17 * curl),
         0,
       );
+    if (morph) belly.scale.y = morph.abdomen[1] * (1 - 0.21 * curl);
     core.updateMatrixWorld(true);
     const invCore = core.matrixWorld.clone().invert();
     for (const l of legs) {
@@ -559,17 +624,17 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
           ? T.MathUtils.lerp(-0.14, 0.14, (phase - 0.6) / 0.4)
           : T.MathUtils.lerp(0.14, -0.14, phase / 0.6)
         : 0;
-      const rise = walk && airborne ? 0.13 * Math.sin((PI * (phase - 0.6)) / 0.4) : 0;
+      const rise = walk && airborne ? (morph?.step ?? 0.13) * Math.sin((PI * (phase - 0.6)) / 0.4) : 0;
       const front = l.i === 0;
       const rearish = l.i === 3;
       const footWorld = V(
-        l.s * (l.fx * (1 - (tracker ? 0.31 : 0.6) * curl) - 0.1 * rear * (front ? 1 : 0)),
+        l.s * (l.fx * (1 - (morph ? 0.52 : tracker ? 0.31 : 0.6) * curl) - 0.1 * rear * (front ? 1 : 0)),
         0.038 + rise + (front ? (queen ? 0.49 : 0.3) * rear : 0),
         l.fz + stride + (front ? 0.2 * lunge - 0.08 * rear : rearish ? -0.03 * lunge : 0.06 * lunge),
       );
       if (death) {
-        footWorld.z *= 1 - (tracker ? 0.31 : 0.6) * curl;
-        footWorld.y = 0.038 + (tracker ? 0 : 0.075) * T.MathUtils.smoothstep(curl, 0.96, 1);
+        footWorld.z *= 1 - (morph ? 0.52 : tracker ? 0.31 : 0.6) * curl;
+        footWorld.y = 0.038 + (tracker || morph ? 0 : 0.075) * T.MathUtils.smoothstep(curl, 0.96, 1);
       }
       const target = footWorld.applyMatrix4(invCore),
         start = l.hip.position.clone(),
@@ -590,18 +655,25 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
       const total = l.hip.quaternion.clone().multiply(l.knee.quaternion);
       l.foot.quaternion.copy(total.invert()).multiply(core.quaternion.clone().invert());
     }
+    if (morph) {
+      core.updateMatrixWorld(true);
+      core.position.y += 0.001 - new T.Box3().setFromObject(core, true).min.y;
+    }
   }
   function bake(name, seconds) {
-    const count = name === "Attack" ? 50 : Math.ceil(seconds * 36),
+    const density = morph ? 2 : 1;
+    const count = name === "Attack" ? 50 * density : Math.ceil(seconds * 36),
       times = [],
+      bellyScales = [],
       values = tracked.map(() => ({ p: [], q: [] }));
     for (let i = 0; i <= count; i++) {
       pose(name, i / count);
+      if (morph) bellyScales.push(...belly.scale.toArray());
       times.push(
         name === "Attack"
-          ? i <= 22
-            ? ((i / 22) * cue) / 1000
-            : cue / 1000 + ((seconds - cue / 1000) * (i - 22)) / 28
+          ? i <= 22 * density
+            ? ((i / (22 * density)) * cue) / 1000
+            : cue / 1000 + ((seconds - cue / 1000) * (i - 22 * density)) / (28 * density)
           : (i * seconds) / count,
       );
       tracked.forEach((o, j) => {
@@ -612,36 +684,50 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
     return new T.AnimationClip(
       name,
       seconds,
-      tracked.flatMap((o, j) => [
-        new T.VectorKeyframeTrack(o.name + ".position", times, values[j].p),
-        new T.QuaternionKeyframeTrack(o.name + ".quaternion", times, values[j].q),
-      ]),
+      tracked
+        .flatMap((o, j) => [
+          new T.VectorKeyframeTrack(o.name + ".position", times, values[j].p),
+          new T.QuaternionKeyframeTrack(o.name + ".quaternion", times, values[j].q),
+        ])
+        .concat(
+          morph && name === "Death"
+            ? [new T.VectorKeyframeTrack(belly.name + ".scale", times, bellyScales)]
+            : [],
+        ),
     );
   }
   const clips = (
-    tracker
+    morph
       ? [
-          ["Idle", 2],
-          ["Walk", 0.9],
-          ["Attack", 0.86],
-          ["Hit", 0.54],
-          ["Death", 1.02],
+          ["Idle", morph.walk * 1.9],
+          ["Walk", morph.walk],
+          ["Attack", cue * 0.002],
+          ["Hit", 0.52],
+          ["Death", 1.3],
         ]
-      : scout
+      : tracker
         ? [
-            ["Idle", 1.6],
-            ["Walk", 0.88],
-            ["Attack", 1.05],
-            ["Hit", 0.5],
-            ["Death", 1.1],
+            ["Idle", 2],
+            ["Walk", 0.9],
+            ["Attack", 0.86],
+            ["Hit", 0.54],
+            ["Death", 1.02],
           ]
-        : [
-            ["Idle", 2.0],
-            ["Walk", 1.08],
-            ["Attack", 1.24],
-            ["Hit", 0.5],
-            ["Death", 1.3],
-          ]
+        : scout
+          ? [
+              ["Idle", 1.6],
+              ["Walk", 0.88],
+              ["Attack", 1.05],
+              ["Hit", 0.5],
+              ["Death", 1.1],
+            ]
+          : [
+              ["Idle", 2.0],
+              ["Walk", 1.08],
+              ["Attack", 1.24],
+              ["Hit", 0.5],
+              ["Death", 1.3],
+            ]
   ).map(([n, d]) => bake(n, d));
   pose("Idle", 0);
   const binary = await new GLTFExporter().parseAsync(scene, { binary: true, animations: clips, trs: true });
@@ -688,9 +774,9 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
   assert(bite.core.z - atk0.core.z > 0.18, "Forward bite lunge");
   assert(end.core.distanceTo(atk0.core) < 1e-3, "Attack drift");
   const idle = sample("Idle", 0),
-    size = idle.box.getSize(V());
+    idleSize = idle.box.getSize(V());
 
-  const ratio = targetHeight / size.y;
+  const ratio = targetHeight / idleSize.y;
   let maxSpan = 0;
   for (let k = 0; k < 36; k++) {
     model.scene.rotation.y = (k * Math.PI) / 18;
@@ -698,7 +784,7 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
     const s = new T.Box3().setFromObject(model.scene, true).getSize(V());
     maxSpan = Math.max(maxSpan, s.x * ratio, s.z * ratio);
   }
-  assert(maxSpan <= (large ? 2 : 1), "Rest footprint too large: " + maxSpan);
+  assert(maxSpan <= (morph?.cells ?? (large ? 2 : 1)), "Rest footprint too large: " + maxSpan);
   model.scene.rotation.y = 0;
   const verts = Uint8Array.from(new Uint8Array(binary));
   const meta = {
@@ -709,12 +795,12 @@ export async function buildSpider({ id, label, monsterIds, targetHeight, cue, la
     sha256: createHash("sha256").update(verts).digest("hex"),
     clips: model.animations.map((c) => [c.name, +c.duration.toFixed(3)]),
     cue,
-    footprint: large ? "Grande 2×2" : tracker ? "Pequeno 1×1" : "Médio 1×1",
-    rawIdle: size.toArray(),
+    footprint: morph ? morph.footprint : large ? "Grande 2×2" : tracker ? "Pequeno 1×1" : "Médio 1×1",
+    rawIdle: idleSize.toArray(),
     minY: idle.box.min.y,
     targetHeight,
     maxSpan,
-    scale: targetHeight / (large ? 1.5 : tracker ? 0.72 : 0.9),
+    scale: targetHeight / (morph?.height ?? (large ? 1.5 : tracker ? 0.72 : 0.9)),
     walkLegMotion: a.legs.map((q, i) => Math.max(q.angleTo(b.legs[i]), q.angleTo(c.legs[i]))),
     biteLocalLunge: bite.core.z - atk0.core.z,
   };

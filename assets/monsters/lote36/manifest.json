@@ -253,16 +253,16 @@
     "size": "tiny",
     "targetHeight": 0.32,
     "url": "/minis/tokens/monsters/monstrous-spider-tiny.glb",
-    "bytes": 119328,
-    "sha256": "ec0c23375e044b85903c2f23d91e8dda18e7229c85d545bee07ac4ae71810204",
+    "bytes": 604272,
+    "sha256": "e6df638d44e0d1dd7574305b020e37c30b26f316f52dd50774abfc953d674830",
     "clips": [
       {
         "name": "Idle",
-        "duration": 2
+        "duration": 1.482
       },
       {
         "name": "Walk",
-        "duration": 0.9
+        "duration": 0.78
       },
       {
         "name": "Attack",
@@ -270,11 +270,11 @@
       },
       {
         "name": "Hit",
-        "duration": 0.54
+        "duration": 0.52
       },
       {
         "name": "Death",
-        "duration": 1.02
+        "duration": 1.3
       }
     ]
   },

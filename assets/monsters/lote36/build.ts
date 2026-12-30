@@ -125,90 +125,6 @@ function buildScorpion(tiny: boolean, cue: number) {
     : {id:"monstrous-scorpion-small",scale:.65,chitin:0xa96330,plate:0x6e3124,claws:0x66301e,eye:0x98ff66,stinger:0x7cff38},cue);
 }
 
-// 8 & 9. MONSTROUS SPIDERS (Small dark-slate crimson hourglass vs Tiny emerald-obsidian jumping spider)
-function buildSpider(tiny: boolean, impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const bodyCol = tiny ? 0x1c2620 : 0x2b2936;
-  const markCol = tiny ? 0x3bd46b : 0xc2232c;
-  const legCol = tiny ? 0x2e4536 : 0x1b1922;
-  const eye = lit(tiny ? 0x52ff7d : 0xff2e3d);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.2, 0]);
-
-  // Cephalothorax + large bulbous banded abdomen
-  rock(body, bodyCol, [0, 0.02, 0.12], [0.115, 0.085, 0.125], [0, 0, 0], true);
-  rock(body, bodyCol, [0, 0.08, -0.14], [0.175, 0.155, 0.21], [0.12, 0, 0], true);
-  rock(body, markCol, [0, 0.21, -0.14], [0.085, 0.045, 0.11], [0, 0, 0], true); // hourglass / emerald badge
-
-  // 6 glowing spider eyes + venom fangs
-  for (const [ex, ey, ez] of [
-    [-0.036, 0.055, 0.235],
-    [0.036, 0.055, 0.235],
-    [-0.072, 0.042, 0.21],
-    [0.072, 0.042, 0.21],
-    [-0.022, 0.078, 0.22],
-    [0.022, 0.078, 0.22],
-  ] as const) {
-    rock(body, eye, [ex, ey, ez], [0.016, 0.016, 0.014], [0, 0, 0], true);
-  }
-  const fangs = SIDES.map((s) => {
-    const f = joint(body, s < 0 ? "FangR" : "FangL", [s * 0.045, -0.02, 0.22]);
-    rod(f, legCol, [0, 0, 0], [s * 0.04, -0.06, 0.06], 0.022, 0.012, 5);
-    rod(f, markCol, [s * 0.04, -0.06, 0.06], [s * 0.015, -0.1, 0.08], 0.011, 0.003, 4);
-    return { s, f };
-  });
-
-  // 8 tall arched jointed arachnid legs
-  const legSpecs = [
-    { z: 0.17, yaw: 0.55, spread: 0.24 },
-    { z: 0.11, yaw: 0.18, spread: 0.27 },
-    { z: 0.05, yaw: -0.22, spread: 0.26 },
-    { z: -0.01, yaw: -0.62, spread: 0.24 },
-  ];
-  const legs = legSpecs.flatMap((sp, ri) =>
-    SIDES.map((s) => {
-      const l = joint(body, `Leg${ri}_${s < 0 ? "R" : "L"}`, [s * 0.1, 0.01, sp.z]);
-      const midX = s * sp.spread * 0.72;
-      const midZ = Math.sin(sp.yaw) * sp.spread * 0.65;
-      const tipX = s * sp.spread * 1.25;
-      const tipZ = Math.sin(sp.yaw) * sp.spread * 1.18;
-      rod(l, legCol, [0, 0, 0], [midX, 0.16, midZ], 0.022, 0.016, 5);
-      rod(l, bodyCol, [midX, 0.16, midZ], [tipX, -0.18, tipZ], 0.016, 0.007, 5);
-      return { s, ri, l };
-    }),
-  );
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const load = attack ? bell(t, 0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(t, 0.24, 0.5, 0.85) : 0;
-    const flinch = hit ? bell(t, 0, 0.3, 1) : 0;
-    const fall = death ? smooth(t / 0.85) : 0;
-
-    body.position.set(0, 0.2 * (1 - 0.56 * fall) + (idle ? sin(u) * 0.018 : 0), strike * 0.26 - load * 0.08 - flinch * 0.08);
-    body.rotation.set(strike * 0.18 - load * 0.28 - flinch * 0.22, 0, fall * 0.12);
-    body.scale.set(1 + 0.12 * fall, 1 - 0.66 * fall, 1 + 0.12 * fall);
-    for (const fg of fangs) fg.f.rotation.set(-load * 0.35 + strike * 0.55, 0, 0);
-    for (const lg of legs) {
-      const ph = (lg.ri + (lg.s > 0 ? 1 : 0)) % 2 === 0 ? 0 : PI;
-      const frontRear = attack && lg.ri === 0 ? -load * 0.5 + strike * 0.65 : 0;
-      lg.l.rotation.set(frontRear, walk ? sin(u + ph) * 0.34 : 0, fall * lg.s * 0.9);
-    }
-    groundRoot(root);
-  }
-  return { root, clips: bakeClips(root, pose, impactCueMs) };
-}
-
 // 10. DWARF 1ST-LEVEL WARRIOR — Stocky armored dwarven warrior with braided copper beard, horned helm, dwarven waraxe & heavy shield
 function buildDwarfWarrior(impactCueMs: number) {
   const { rock, rod, box, finish } = sculpt();
@@ -312,7 +228,6 @@ const BUILDERS: Record<string, Builder> = {
   "monstrous-centipede-tiny": (c) => buildCentipede("tiny", c),
   "monstrous-scorpion-small": (c) => buildScorpion(false, c),
   "monstrous-scorpion-tiny": (c) => buildScorpion(true, c),
-  "monstrous-spider-tiny": (c) => buildSpider(true, c),
   "dwarf-1st-level-warrior": buildDwarfWarrior,
 };
 
@@ -330,7 +245,7 @@ async function main() {
   }> = [];
 
   for (const token of BESTIARIO_LOTE36_TOKENS) {
-    if (token.id === "monstrous-spider-small") {
+    if (token.id.startsWith("monstrous-spider-")) {
       const { buildSpider: forestSpider } = await import("../batch5/scripts/build-predadora-da-floresta.mjs");
       const { id, label, targetHeight, url } = token;
       const { meta, verts } = await forestSpider({

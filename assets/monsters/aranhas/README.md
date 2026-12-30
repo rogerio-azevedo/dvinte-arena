@@ -28,3 +28,21 @@ O gerador grava os ativos públicos, o manifesto desta pasta com SHA-256 e os me
 O encontro `valdoria-ch06-predator` cria a primeira inimiga como `monstrous-spider-large`, nome “A Tecelã das Raízes”. A mesa resolve a variante em `combatantVisualMiniId`. Os encontros scouts e rescue usam Pequenas e Médias. A Predadora verde permanece disponível na ficha Grande do bestiário.
 
 Teste local em cópia isolada do capítulo em desenvolvimento, com fichas preservadas. Foram gerados 27 combates por `buildCampaignChapterCombat`, cruzando três encontros, níveis 1, 5 e 15 e grupos de 1, 4 e 6. Após serializar e restaurar, o seletor identificou 63 Rastreadoras, 24 Médias e 9 Tecelãs, todas do porte esperado. A prévia exercitou os quatro GLBs e a troca direta. A caminhada manual da campanha e os efeitos de área das habilidades ficam fora deste teste de arte.
+
+## Aranhas monstruosas dos lotes 15 e 36
+
+O gerador em `morphs.mjs` compartilha a articulação das oito patas, os pedipalpos e as quelíceras da Predadora. O código mantém o tamanho e a janela de contato de cada ficha. A Miúda ocupa meia casa na escala da ficha e uma célula lógica do tabuleiro.
+
+| Porte | Espaço | Contato | Anatomia |
+| --- | --- | --- | --- |
+| Miúda | ½ casa | 410 ms | Olhos frontais grandes, abdômen compacto e cerdas |
+| Enorme | 3×3 | 530 ms | Escamas de ardósia e marcas vermelhas |
+| Imensa | 4×4 | 575 ms | Cristas curvas e ocelos verdes |
+| Colossal | 6×6 | 620 ms | Ampulheta vermelha, espinhos laterais e fêmures largos |
+
+Para reconstruir só essas quatro variantes e atualizar seus manifestos, execute na raiz do DVinte.
+
+```sh
+node --import tsx assets/monsters/aranhas/portes.mjs
+node_modules/.bin/vitest run lib/minis/aranhas.test.ts lib/minis/bestiario-lote15.test.ts lib/minis/bestiario-lote36.test.ts
+```

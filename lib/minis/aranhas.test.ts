@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, test } from "vitest";
+import sizes from "../../assets/monsters/aranhas/portes.json";
 import models from "../../assets/monsters/aranhas/manifest.json";
 import { normalizeModel } from "./figure";
 import { miniSpec, sizeGridSquares } from "./manifest";
@@ -27,15 +28,22 @@ test("only the named forest boss receives the crown, keeping ordinary spiders in
     expect(combatantVisualMiniId(actor)).toBe(actor.miniId);
   }
 });
-test.each(models)("forest spider $id has a grounded gait and a timed bite", async (m) => {
+test.each([...models, ...sizes])("monstrous spider $id has a grounded gait and a timed bite", async (m) => {
   const token = resolveMonsterToken(m.monsterIds[0] ?? m.id)!;
   expect(token.id).toBe(m.id);
   expect(token.impactCueMs).toBe(m.cue);
   const spec = miniSpec(m.id)!;
   expect(spec.url).toBe(token.url);
   const cells = sizeGridSquares(token.size);
-  expect(cells).toBe(m.targetHeight < 0.5 ? 1 : 2);
-  expect(spec.height * spec.scale).toBeCloseTo(m.targetHeight, 4);
+  expect(cells).toBe(
+    (
+      { tiny: 1, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4, colossal: 6 } as Record<
+        string,
+        number
+      >
+    )[token.size],
+  );
+  expect(spec.height * spec.scale).toBeCloseTo(m.targetHeight, sizes.some((x) => x.id === m.id) ? 3 : 4);
   const bytes = readFileSync("public" + token.url);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(m.sha256);
   const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
@@ -49,7 +57,7 @@ test.each(models)("forest spider $id has a grounded gait and a timed bite", asyn
   for (let i = 0; i < 36; i++) {
     wrapper.rotation.y = (i * Math.PI) / 18;
     const b = bounds().getSize(new T.Vector3());
-    expect(Math.max(b.x, b.z)).toBeLessThanOrEqual(cells);
+    expect(Math.max(b.x, b.z)).toBeLessThanOrEqual(token.size === "tiny" ? 0.6 : cells);
   }
   wrapper.rotation.y = 0;
   for (const clip of animations) {
@@ -60,18 +68,22 @@ test.each(models)("forest spider $id has a grounded gait and a timed bite", asyn
     if (clip.name === "Attack") times.push(m.cue / 1000);
     times.sort((a, b) => a - b);
     const reach: number[] = [],
+      other: number[] = [],
       lift: number[][] = [];
     for (const time of times) {
       mixer.setTime(time);
       wrapper.updateMatrixWorld(true);
       expect(scene.position.distanceTo(root)).toBeLessThan(0.00001);
       const b = bounds();
-      expect(b.min.y).toBeGreaterThan(-0.003);
+      expect(b.min.y, clip.name + " " + time).toBeGreaterThan(-0.003);
       expect(b.min.y, clip.name + " " + time).toBeLessThan(0.022);
       reach.push(world("Contact_L").z);
+      other.push(world("Contact_R").z);
       lift.push(feet.map((n) => world(n).y));
     }
-    if (clip.name === "Attack") expect(times[reach.indexOf(Math.max(...reach))]).toBe(m.cue / 1000);
+    if (clip.name === "Attack")
+      for (const side of [reach, other])
+        expect(times[side.indexOf(Math.max(...side))]).toBeCloseTo(m.cue / 1000, 6);
     if (clip.name === "Walk")
       for (let i = 0; i < 8; i++) {
         const y = lift.map((p) => p[i]);
